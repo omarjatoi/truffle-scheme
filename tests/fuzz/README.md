@@ -151,7 +151,7 @@ generator, the driver or the implementation changes.
 
 | Date | Commit | Modes | Programs | Wall time | Mismatches |
 |---|---|---|---|---|---|
-| 2026-12-07 | `8691faa` | `interp`, `torture`, `torture-owned`, `native` | 60,000 each: seeds 1001 to 1006, 10,000 each | 8 minutes, the 720 shards 50 at a time; a shard 20 s to 90 s | none |
+| 2026-12-07 | `8691faa` (M14-12's branch, on `60114a9`) | `interp`, `torture`, `torture-owned`, `native` | 60,000 each: seeds 1001 to 1006, 10,000 each | 8 minutes, the 720 shards 50 at a time; a shard 20 s to 90 s | none |
 
 The campaigns before that one each stopped at a mismatch, resolved before the
 next (the seeds that found them are among the 60,000 above):
