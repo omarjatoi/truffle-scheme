@@ -3874,7 +3874,9 @@ Each entry: the decision, why, and what was rejected.
     by a fixed-output derivation (`bazel vendor`, or nixpkgs'
     `buildBazelPackage`). It would build exactly what `bazel build` does,
     but in the sandbox: (1) bazelisk can't download Bazel, and nixpkgs'
-    Bazel 9 is 9.2.0, not `.bazelversion`'s 9.3.3; (2) the repositories'
+    Bazel 9 follows its own schedule, not `.bazelversion`'s (9.2.0 against
+    9.3.2 when this was decided; both 9.3.3 since #344 and the move to
+    9.3.3, by chance); (2) the repositories'
     derivation needs a sha256 per platform, updated by hand on every change
     to `MODULE.bazel` or the lock files, with no CI to say when one is stale,
     and it is only as stable as the vendored trees' bytes; (3) on Linux the
