@@ -70,8 +70,13 @@ final class PromptDriver extends Node {
     private record PendingRaise(Object condition) {
     }
 
-    /** Performs the calls and tail calls the driver makes, through an inline cache (plan.md M5-10). */
-    @Child private Trampoline calls = Trampoline.create();
+    /**
+     * Performs the calls and tail calls the driver makes, through an inline cache (plan.md M5-10);
+     * indirectly for {@code %call-with-prompt}'s ({@link #raisesInside}), whose root is every
+     * guard's: an inline cache there kept the bodies it saw first, and inlined them and what they
+     * tail-call into {@code %guard}'s compiled code (design.md D13, "A tail call to a prompt").
+     */
+    @Child private Trampoline calls;
     @Child private ResumeNode resumeNode = PromptDriverFactory.ResumeNodeGen.create();
     /** What instruments that count frames see of the pending ones (design.md D10, "Sandboxing"). */
     @Child private PendingFramesNode pendingFrames = new PendingFramesNode();
@@ -91,6 +96,7 @@ final class PromptDriver extends Node {
 
     PromptDriver(boolean raisesInside) {
         this.raisesInside = raisesInside;
+        this.calls = raisesInside ? Trampoline.createIndirect() : Trampoline.create();
     }
 
     /** The frame descriptor of a root with a prompt driver: it has the {@link #PENDING_SLOT}. */

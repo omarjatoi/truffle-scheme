@@ -80,7 +80,7 @@ public final class Trampoline extends Node {
      * {@link #executeCall}: a Truffle loop, so that a long one in a procedure that runs once is
      * compiled by on-stack replacement.
      */
-    @Child private LoopNode loop = Truffle.getRuntime().createLoopNode(new TailCallLoop());
+    @Child private LoopNode loop;
 
     /**
      * Whether a call from this non-tail call site has come back other than by a spill
@@ -101,7 +101,8 @@ public final class Trampoline extends Node {
     /** Whether this site is in its root's list of sites in a first descent. */
     private boolean registered;
 
-    private Trampoline() {
+    private Trampoline(int restLimit) {
+        loop = Truffle.getRuntime().createLoopNode(new TailCallLoop(restLimit));
     }
 
     /**
@@ -156,7 +157,18 @@ public final class Trampoline extends Node {
 
     @NeverDefault
     public static Trampoline create() {
-        return new Trampoline();
+        return new Trampoline(REST_CACHE_LIMIT);
+    }
+
+    /**
+     * A trampoline whose {@link #executeCall} and tail calls after the first call indirectly, with
+     * no inline cache: for a site whose procedures come from every caller of a shared root, where
+     * the ones it saw first are no better than the others ({@code %call-with-prompt}'s driver,
+     * design.md D13 "A tail call to a prompt").
+     */
+    @NeverDefault
+    static Trampoline createIndirect() {
+        return new Trampoline(0);
     }
 
     private TailCallLoop body() {
@@ -236,7 +248,11 @@ public final class Trampoline extends Node {
     static final class TailCallLoop extends Node implements RepeatingNode {
 
         /** Performs the tail calls after the first, and the calls of {@link #executeCall}. */
-        @Child TailCalls rest = TrampolineFactory.TailCallsNodeGen.create(false, REST_CACHE_LIMIT);
+        @Child TailCalls rest;
+
+        TailCallLoop(int limit) {
+            rest = TrampolineFactory.TailCallsNodeGen.create(false, limit);
+        }
 
         /** The auxiliary slot of the frames this loop runs in; null before the first loop. */
         @CompilationFinal private AuxiliarySlot slot;
