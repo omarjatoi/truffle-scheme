@@ -6,6 +6,7 @@ import java.util.List;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.bytecode.BytecodeNode;
 import com.oracle.truffle.api.bytecode.Instruction;
+import com.oracle.truffle.api.bytecode.LocalRangeAccessor;
 import com.oracle.truffle.api.bytecode.TagTreeNode;
 import com.oracle.truffle.api.instrumentation.StandardTags.ReadVariableTag;
 import com.oracle.truffle.api.instrumentation.StandardTags.WriteVariableTag;
@@ -72,7 +73,14 @@ final class VariableAccess implements TruffleObject {
             }
             bci = instruction.getNextBytecodeIndex();
         }
-        if (!read) {
+        if (!read && !instructions.isEmpty()) {
+            Instruction last = instructions.get(instructions.size() - 1);
+            if (last.getName().startsWith(STORE_LOCAL)) {
+                return variable(root, bytecode, last);
+            }
+            if (last.getName().startsWith(BIND_ARGUMENTS)) {
+                return parameter(bytecode, node, last);
+            }
             for (int k = instructions.size() - 1; k >= 0; k--) {
                 String operation = instructions.get(k).getName();
                 if (operation.startsWith(GLOBAL_SET) || operation.startsWith(GLOBAL_DEFINE)) {
@@ -94,6 +102,34 @@ final class VariableAccess implements TruffleObject {
         return variable(root, bytecode, first);
     }
 
+    /**
+     * The name of the parameter whose write {@code node} is, one of those nested around
+     * {@code bind}, the instruction that binds them all: the outermost is the first parameter tools
+     * show (a named local), and each encloses the next, so the writes {@code node} encloses say
+     * which it is.
+     */
+    private static String parameter(BytecodeNode bytecode, TagTreeNode node, Instruction bind) {
+        int inner = 0;
+        for (int bci = bytecode.getInstruction(node.getEnterBytecodeIndex()).getNextBytecodeIndex(); bci < bind.getBytecodeIndex();) {
+            Instruction instruction = bytecode.getInstruction(bci);
+            if (instruction.getName().equals(TAG_ENTER)) {
+                inner++;
+            }
+            bci = instruction.getNextBytecodeIndex();
+        }
+        List<String> named = new ArrayList<>();
+        for (Instruction.Argument argument : bind.getArguments()) {
+            if (argument.getKind() == Instruction.Argument.Kind.CONSTANT && argument.asConstant() instanceof LocalRangeAccessor parameters) {
+                for (int i = 0; i < parameters.getLength(); i++) {
+                    if (parameters.getLocalName(bytecode, i) instanceof String name) {
+                        named.add(name);
+                    }
+                }
+            }
+        }
+        return named.size() > inner ? named.get(named.size() - 1 - inner) : null;
+    }
+
     /** Whether {@code instruction} loads the running closure, frame argument 0. */
     private static boolean isClosure(Instruction instruction) {
         if (!instruction.getName().startsWith(LOAD_ARGUMENT)) {
@@ -108,6 +144,9 @@ final class VariableAccess implements TruffleObject {
     }
 
     private static final String LOAD_ARGUMENT = "load.argument";
+    private static final String STORE_LOCAL = "store.local";
+    private static final String BIND_ARGUMENTS = "c.BindArguments";
+    private static final String TAG_ENTER = "tag.enter";
     private static final String LOAD_CAPTURED = "c.LoadCaptured";
     private static final String BOX_SET = "c.BoxSet";
     private static final String GLOBAL_SET = "c.GlobalSet";

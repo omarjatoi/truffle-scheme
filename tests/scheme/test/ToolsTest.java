@@ -196,6 +196,7 @@ public class ToolsTest {
             Set<String> expected = new TreeSet<>(List.of(
                             "write g 2:1 (define g 1)",
                             "write counter 3:10 counter",
+                            "write n 3:18 n",
                             "write n 5:5 (set! n (+ n g))",
                             "read n 5:16 n = 10",
                             "read g 5:18 g = 2",
@@ -206,6 +207,7 @@ public class ToolsTest {
                             "read display 9:2 display = #<procedure display>",
                             "read c 9:11 c = #<procedure>",
                             "write self 10:10 self",
+                            "write f 10:26 f",
                             "read f 10:39 f = #<procedure f>",
                             "read f 10:45 f = #<procedure f>",
                             "read display 11:2 display = #<procedure display>",
@@ -220,6 +222,196 @@ public class ToolsTest {
                 String node = event.contains(" = ") ? event.substring(0, event.indexOf(" = ")) : event;
                 assertTrue(node + " in " + loaded, loaded.contains(node));
             }
+        }
+    }
+
+    /**
+     * The writes of variables in {@code program} that a Truffle instrument sees run (M14-06,
+     * design.md D13, "Variables' reads and writes"), each with the name its node object gives and
+     * its source section; every one of them loads with that name too, before it runs.
+     */
+    private static Set<String> writes(String program) {
+        try (Context context = Context.newBuilder(SCHEME).out(new ByteArrayOutputStream()).build()) {
+            VariableRecorder recorder = context.getEngine().getInstruments().get(VariableRecorder.ID).lookup(VariableRecorder.class);
+            context.eval(Source.newBuilder(SCHEME, program, "bindings.scm").buildLiteral());
+            Set<String> writes = new TreeSet<>();
+            for (String event : recorder.events) {
+                if (event.startsWith("write ")) {
+                    writes.add(event);
+                }
+            }
+            Set<String> loaded = new TreeSet<>(recorder.loaded);
+            for (String write : writes) {
+                assertTrue(write + " in " + loaded, loaded.contains(write));
+            }
+            return writes;
+        }
+    }
+
+    /** M14-06: a {@code let}'s and a {@code let*}'s bindings are writes, each at its identifier. */
+    @Test
+    public void letBindingsAreWrites() {
+        assertEquals(new TreeSet<>(List.of(
+                        "write f 2:10 f",
+                        "write p 3:8 p",
+                        "write q 3:14 q",
+                        "write r 4:11 r",
+                        "write s 4:23 s",
+                        "write s 5:5 (set! s (+ s 1))",
+                        "write y 6:38 y")),
+                        writes("""
+                                        (import (scheme base) (scheme write))
+                                        (define (f) 2)
+                                        (let ((p 1) (q (f)))
+                                          (let* ((r (+ p q)) (s r))
+                                            (set! s (+ s 1))
+                                            (display (list p q r s ((lambda (y) y) 4)))))
+                                        """));
+    }
+
+    /**
+     * M14-06: a {@code letrec}'s and a {@code letrec*}'s bindings are writes, at their identifiers:
+     * a procedure no closure sees before it is bound (fixed, design.md D2), a variable a closure
+     * captures (boxed), and one neither.
+     */
+    @Test
+    public void letrecBindingsAreWrites() {
+        assertEquals(new TreeSet<>(List.of(
+                        "write ev? 2:11 ev?",
+                        "write od? 3:11 od?",
+                        "write n 2:24 n",
+                        "write n 3:24 n",
+                        "write x 4:14 x",
+                        "write y 4:20 y",
+                        "write z 4:38 z")),
+                        writes("""
+                                        (import (scheme base) (scheme write))
+                                        (letrec ((ev? (lambda (n) (if (= n 0) #t (od? (- n 1)))))
+                                                 (od? (lambda (n) (if (= n 0) #f (ev? (- n 1))))))
+                                          (letrec* ((x 1) (y (lambda () x)) (z (+ x 1)))
+                                            (display (list (ev? 4) (y) z))))
+                                        """));
+    }
+
+    /** M14-06: a body's definitions are writes at their identifiers, as a top-level one's are. */
+    @Test
+    public void internalDefinitionsAreWrites() {
+        assertEquals(new TreeSet<>(List.of(
+                        "write outer 2:10 outer",
+                        "write a 3:11 a",
+                        "write b 4:12 b",
+                        "write c 4:14 c",
+                        "write d 5:11 d",
+                        "write a 6:3 (set! a 5)")),
+                        writes("""
+                                        (import (scheme base) (scheme write))
+                                        (define (outer)
+                                          (define a 1)
+                                          (define (b c) (+ a c))
+                                          (define d (b a))
+                                          (set! a 5)
+                                          (list a d))
+                                        (display (outer))
+                                        """));
+    }
+
+    /**
+     * M14-06: a named {@code let}'s and a {@code do}'s variables are writes at their identifiers,
+     * when the loop starts (a loop's next iteration isn't a binding, design.md D13). The named let's
+     * loop, which runs in its procedure's root (contified, plan.md M7-02), is never a value, and
+     * has no write; nor has the variable {@code do}'s template introduces.
+     */
+    @Test
+    public void loopBindingsAreWrites() {
+        assertEquals(new TreeSet<>(List.of(
+                        "write count 2:10 count",
+                        "write n 2:16 n",
+                        "write i 3:15 i",
+                        "write acc 3:21 acc",
+                        "write j 6:16 j",
+                        "write k 6:30 k")),
+                        writes("""
+                                        (import (scheme base) (scheme write))
+                                        (define (count n)
+                                          (let loop ((i 0) (acc '()))
+                                            (if (= i n) acc (loop (+ i 1) (cons i acc)))))
+                                        (display (count 3))
+                                        (display (do ((j 0 (+ j 1)) (k '() (cons j k))) ((= j 2) k)))
+                                        """));
+    }
+
+    /**
+     * M14-06: a procedure's parameters are writes at their identifiers, each time a call binds
+     * them: bound by one instruction (an assigned one boxed), a rest parameter, and only a rest
+     * parameter.
+     */
+    @Test
+    public void parametersAreWrites() {
+        assertEquals(new TreeSet<>(List.of(
+                        "write f 2:10 f",
+                        "write a 2:12 a",
+                        "write b 2:14 b",
+                        "write b 2:17 (set! b (+ a b))",
+                        "write g 3:10 g",
+                        "write x 3:12 x",
+                        "write rest 3:16 rest",
+                        "write h 4:10 h",
+                        "write all 4:14 all",
+                        "write u 5:20 u")),
+                        writes("""
+                                        (import (scheme base) (scheme write))
+                                        (define (f a b) (set! b (+ a b)) b)
+                                        (define (g x . rest) (cons x rest))
+                                        (define (h . all) all)
+                                        (display ((lambda (u) (list (f u 2) (g u 2) (h u))) 1))
+                                        """));
+    }
+
+    /**
+     * The guest frames of the error {@code program} raises, outermost last, each "name line:column
+     * text", with {@link VariableRecorder} attached or not.
+     */
+    private static List<String> errorFrames(String program, boolean recorder) {
+        try (Context context = Context.newBuilder(SCHEME).out(new ByteArrayOutputStream()).build()) {
+            if (recorder) {
+                context.getEngine().getInstruments().get(VariableRecorder.ID).lookup(VariableRecorder.class);
+            }
+            PolyglotException e = assertThrows(PolyglotException.class, () -> context.eval(Source.newBuilder(SCHEME, program, "errors.scm").buildLiteral()));
+            List<String> frames = new java.util.ArrayList<>();
+            for (PolyglotException.StackFrame frame : e.getPolyglotStackTrace()) {
+                if (frame.isGuestFrame() && frame.getSourceLocation() != null && frame.getSourceLocation().getSource().getName().equals("errors.scm")) {
+                    SourceSection s = frame.getSourceLocation();
+                    frames.add(frame.getRootName() + " " + s.getStartLine() + ":" + s.getStartColumn() + " " + s.getCharacters());
+                }
+            }
+            return frames;
+        }
+    }
+
+    /**
+     * M14-06: a binding's write leaves an error where it was, with tools or without: the arity error
+     * of the call that binds the parameters is the procedure's, and an init's error is the init's.
+     */
+    @Test
+    public void bindingsLeaveErrorsWhereTheyWere() {
+        for (String program : List.of("""
+                        (define (f a b) a)
+                        (f 1)
+                        """, """
+                        (define (g x) (let ((y (car x))) y))
+                        (g 1)
+                        """, """
+                        (define (h a . r) a)
+                        (h)
+                        """, """
+                        (define (k x)
+                          (define y (vector-ref x 1))
+                          y)
+                        (k 1)
+                        """)) {
+            List<String> without = errorFrames(program, false);
+            System.err.println("FRAMES " + without);
+            assertEquals(without, errorFrames(program, true));
         }
     }
 
