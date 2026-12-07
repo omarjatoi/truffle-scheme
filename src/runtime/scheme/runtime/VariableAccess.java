@@ -23,8 +23,8 @@ import scheme.runtime.value.SVector;
  * The node object of a read or a write of a variable, as tools see it (design.md D13, "Variables'
  * reads and writes"): its one member, {@code readVariableName} or {@code writeVariableName}, is the
  * variable's name, as Truffle's {@code ReadVariableTag} and {@code WriteVariableTag} ask. The node's
- * source section is the variable's: the identifier for a read, the {@code set!} or
- * {@code define} form for a write.
+ * source section is the variable's: the identifier for a read and a binding, the {@code set!} or
+ * {@code define} form for any other write.
  *
  * <p>The name isn't stored anywhere for it: it is found when a tool asks
  * ({@link SchemeRootNode#getInstrumentationNodeObject}), in the instructions the tag encloses
@@ -34,7 +34,10 @@ import scheme.runtime.value.SVector;
  * and a box's {@code BoxRef} if it is assigned. A write's own operation is its last
  * {@code GlobalSet}, {@code GlobalDefine} or {@code BoxSet}, after the value's instructions (which
  * may assign other variables): a global's names its cell; a box's takes the box as its first
- * operand, the load the tag begins with. A local's name is the one its scope shows
+ * operand, the load the tag begins with. A binding's write (M14-06) ends with its local's store, or
+ * a box's {@code BoxSet}; a parameter's encloses {@code BindArguments}, which binds them all, and the
+ * writes nested in it say which parameter it is ({@link #parameter}). A local's name is the one its
+ * scope shows
  * ({@link FrameVariables}), a captured variable's its root's {@code capturedNames}, the running
  * closure's its root's {@code selfName}, and a global's its cell's. Nothing on the execution path
  * makes these.
@@ -112,7 +115,7 @@ final class VariableAccess implements TruffleObject {
         int inner = 0;
         for (int bci = bytecode.getInstruction(node.getEnterBytecodeIndex()).getNextBytecodeIndex(); bci < bind.getBytecodeIndex();) {
             Instruction instruction = bytecode.getInstruction(bci);
-            if (instruction.getName().equals(TAG_ENTER)) {
+            if (instruction.getName().startsWith(TAG_ENTER)) {
                 inner++;
             }
             bci = instruction.getNextBytecodeIndex();

@@ -2361,7 +2361,7 @@ measurements don't run on this machine while a benchmark measures.
     is fixed or recorded in D13 with its reason; the bytecode without tools
     unchanged (`CallSiteTest`'s budget, the prelude image's size); every
     tools test passes.
-- [ ] **M14-06 · Bindings and parameters as writes for tools**
+- [x] **M14-06 · Bindings and parameters as writes for tools**
   - Depends on M14-05. #320's follow-up: `let`, `letrec*` and
     internal-definition bindings, and a procedure's parameters, aren't
     `WriteVariableTag`s, since the core AST keeps no source section for a

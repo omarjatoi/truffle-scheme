@@ -175,8 +175,8 @@ final class CodeGenerator {
      * call; each expression of a body sequence, a let's body and each root's body is a statement; an
      * expression in value position is an expression (in tail position its operation is a void
      * return); a reference to a variable is a read and an assignment or a top-level definition a
-     * write, if the variable is one the user's code names ({@link #named}). Tags cost nothing until
-     * a tool attaches.
+     * write, if the variable is one the user's code names ({@link #named}); a binding's write is
+     * {@link #beginWrite}'s. Tags cost nothing until a tool attaches.
      */
     private Class<?>[] tags(Expr e, Ctx ctx) {
         if (!located()) {
