@@ -79,6 +79,13 @@ public final class SchemeContext {
      * (stack-depth spill, design.md "Continuations"): see {@link StackBudget}.
      */
     int stackUse;
+    /**
+     * In code with tools, the arguments of the call that an internal prompt's driver is making
+     * ({@link PromptDriver#callThunk}): a frame called with them that ends in a tail call ends by
+     * throwing it, so that the tools see it end before the driver makes the call (design.md D13, "A
+     * tail call to a prompt"). Null otherwise, and always without tools.
+     */
+    Object[] promptCall;
     /** Past this {@link #stackUse}, a call spills instead ({@link StackBudget}). */
     int stackLimit;
     /**

@@ -78,7 +78,19 @@ final class PromptDriver extends Node {
     /** Created the first time an uncaught error unwinds (see {@link #unwind}). */
     private RootCallTarget unwindTarget;
 
+    /**
+     * Whether an error that leaves the frames this driver calls, with none of its own pending, is
+     * raised inside the prompt ({@code %call-with-prompt}'s: {@link #callThunkInside}) rather than
+     * by the prompt's caller.
+     */
+    private final boolean raisesInside;
+
     PromptDriver() {
+        this(false);
+    }
+
+    PromptDriver(boolean raisesInside) {
+        this.raisesInside = raisesInside;
     }
 
     /** The frame descriptor of a root with a prompt driver: it has the {@link #PENDING_SLOT}. */
@@ -119,7 +131,7 @@ final class PromptDriver extends Node {
                             // the error goes on to the one after it (the SchemeError catch below).
                             // Handled here, so a jump or escape out of raise leaves nothing behind. An
                             // error that leaves the driver instead unwinds through that frame too.
-                            if (e.isRaisable() && context.raise instanceof SClosure) {
+                            if (pending != null && e.isRaisable() && context.raise instanceof SClosure) {
                                 leavePending(frame, pending, pending.tail);
                                 pending = pending.tail;
                             }
@@ -328,7 +340,7 @@ final class PromptDriver extends Node {
                         // A flattened inner prompt: the error leaves it, to the frame that installed it.
                         pending = pending.tail;
                     }
-                    if (!e.isRaisable() || !(context.raise instanceof SClosure) || pending == null) {
+                    if (!e.isRaisable() || !(context.raise instanceof SClosure) || (pending == null && !raisesInside)) {
                         // The frames it unwinds through are resumed, so they leave first.
                         SegmentList unwound = pending;
                         leavePending(frame, unwound, null);
@@ -388,7 +400,7 @@ final class PromptDriver extends Node {
             return resumeSegment(segment, value, context);
         } catch (AbandonedFrames e) {
             // The resumed frames got an abandoning capture, in code with tools (design.md D13).
-            return e.capture;
+            return e.value;
         }
     }
 
@@ -643,24 +655,61 @@ final class PromptDriver extends Node {
      * with a capture returned.
      */
     Object callThunk(Object procedure) {
+        return callWithProcedure(procedure, new Object[]{procedure});
+    }
+
+    /**
+     * {@link #callThunk}, for a prompt whose thunk runs inside it ({@code %call-with-prompt}): an
+     * error that leaves the thunk's frame is raised inside the prompt, by the prompt, as the call
+     * site that called a frame raises the error that left it (design.md D8), so the handlers
+     * installed around the prompt get it with the prompt still there ({@code guard}'s capture goes
+     * up to it: design.md D4). What {@link #run} then starts from.
+     */
+    Object callThunkInside(Object procedure, SchemeContext context) {
+        assert raisesInside;
         try {
-            return calls.executeCall(procedure, new Object[]{procedure});
-        } catch (AbandonedFrames e) {
-            return e.capture;
+            return callThunk(procedure);
+        } catch (SchemeError e) {
+            if (e.isRaisable() && context.raise instanceof SClosure) {
+                return new PendingRaise(e.getRaised());
+            }
+            throw e;
         }
     }
 
     /**
      * Index 0 of {@code arguments} is (or is set to) the procedure. As {@link #callThunk}, an
-     * {@link AbandonedFrames} is its capture.
+     * {@link AbandonedFrames} is its capture, or the tail call it ended with.
+     *
+     * <p>In code with tools, the driver of an internal prompt ({@code call/cc}'s, {@code guard}'s)
+     * marks the call as its own ({@link SchemeContext#promptCall}): a frame it calls ends by throwing
+     * the tail call it ends with ({@code MakeTailCall}), which the driver then makes. Returned, the
+     * tail call is a return to the debugger, which then stops after the call in the nearest frame
+     * that isn't internal, in the program, as if that call had returned (design.md D13, "A tail call
+     * to a prompt").
      */
     Object callWithProcedure(Object procedure, Object[] arguments) {
         // Not a closure: a foreign executable, or the "not a procedure" error (ForeignNodes.CallNode).
         arguments[0] = procedure;
+        if (!language().noTags.isValid() && getRootNode().isInternal()) {
+            return callMarked(procedure, arguments, SchemeContext.get(this));
+        }
         try {
             return calls.executeCall(procedure, arguments);
         } catch (AbandonedFrames e) {
-            return e.capture;
+            return e.value;
+        }
+    }
+
+    private Object callMarked(Object procedure, Object[] arguments, SchemeContext context) {
+        Object[] outer = context.promptCall;
+        context.promptCall = arguments;
+        try {
+            return calls.executeCall(procedure, arguments);
+        } catch (AbandonedFrames e) {
+            return e.value;
+        } finally {
+            context.promptCall = outer;
         }
     }
 

@@ -148,21 +148,26 @@
 (define %guard-raised (list 'raised))
 
 (define (%guard body clauses)
-  (let ((tag (list 'guard)))
+  (let* ((tag (list 'guard))
+         (outer (%current-dynamic-env))
+         (handler (lambda (condition)
+                    ((%capture-to-prompt tag (lambda (k) (cons %guard-raised (cons condition k))))))))
+    ;; The prompt calls the body itself, and its values come back as one object, so the body's
+    ;; last expression is a tail call of the body's to the prompt (design.md D13, "A tail call
+    ;; to a prompt"). The handler is installed around the prompt, and the clauses run, and the
+    ;; guard returns, in the guard's own dynamic environment.
     (define (run thunk)
       (let ((r (%call-with-prompt tag thunk)))
+        (%set-dynamic-env! outer)
         (if (and (pair? r) (eq? (car r) %guard-raised))
             (let ((condition (car (cdr r)))
                   (k (cdr (cdr r))))
               (clauses condition
                        (lambda ()
                          (run (lambda () (k (lambda () (raise-continuable condition))))))))
-            (apply values r))))
-    (run (lambda ()
-           (with-exception-handler
-            (lambda (condition)
-              ((%capture-to-prompt tag (lambda (k) (cons %guard-raised (cons condition k))))))
-            (lambda () (call-with-values body list)))))))
+            r)))
+    (%set-dynamic-env! (%with-handlers outer (cons handler (%dynamic-env-handlers outer))))
+    (run body)))
 
 (define-syntax guard
   (syntax-rules ()
