@@ -730,10 +730,17 @@ class Gen:
                  ['let', [[x, ['car', l]]], [loop, ['cdr', l], self.loop_step(t, d, inner)]]]]
 
     def loop_step(self, t, d, env):
-        """A loop's next accumulator: a modest expression, bounded if it is an exact integer."""
+        """A loop's next accumulator: a modest expression, bounded if it is exact. Unbounded, a
+        step like (* acc acc) over a string of 25 characters squares a number 25 times, and has
+        2^25 times its digits: neither implementation finishes."""
         e = self.expr(t, min(d, 2), env)
         if t == INT:
             return ['modulo', e, str(self.pick([1000003, 2**61 - 1, 97]))]
+        if t == RAT:
+            x, limit = self.fresh('x'), str(10**30)
+            return ['let', [[x, e]],
+                    ['if', ['and', ['<', ['abs', ['numerator', x]], limit], ['<', ['denominator', x], limit]], x,
+                     f'{self.r.randint(-50, 50)}/{self.r.randint(1, 30)}']]
         return e
 
     def p_do(self, t, d, env):
