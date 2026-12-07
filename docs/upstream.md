@@ -58,7 +58,7 @@ listener's filter names the tags a test chooses.
 | [Nested root source sections](#nested-root-source-sections) | `UpstreamNestedRootSourceTest` | `CodeGenerator.usable` (`src/compiler/scheme/compiler/CodeGenerator.java`) |
 | [Empty asynchronous stacks](#empty-asynchronous-stacks) | `UpstreamAsyncStacksTest` | `DebuggerTest.frameNames`, `SpilledFramesTest.everyFrameOnceAtEveryLevelDownAndBackUp` and `describe` (`tests/scheme/test/`) |
 | [ThreadDeath in generated roots](#threaddeath-in-generated-roots) | none (a compiler warning, not behavior) | `BYTECODE_ROOT_JAVACOPTS` (`bazel/java.bzl`) |
-| [Interrupting a Bytecode DSL root as it returns](#interrupting-a-bytecode-dsl-root-as-it-returns) | `UpstreamInterruptTest` | `InterruptTest`'s static initializer (`tests/scheme/test/`) |
+| [Interrupting a Bytecode DSL root as it returns](#interrupting-a-bytecode-dsl-root-as-it-returns) | `UpstreamInterruptTest` | `UpstreamWorkarounds.interruptsAtARootsReturn`, which `InterruptTest`'s and `EmbeddingTest`'s static initializers call (`tests/scheme/test/`) |
 | [Context pre-initialization with synchronous compilation](#context-pre-initialization-with-synchronous-compilation) | `UpstreamPreinitializationDeadlockTest` | `ContextPreinitializationTest`'s child JVMs (`tests/scheme/test/`) |
 | [Instrumented compilations fail in libgraal](#instrumented-compilations-fail-in-libgraal) | `UpstreamInstrumentedBoundaryTest` | `bazel-bin/scheme` runs Graal compiled for HotSpot for it (`launcher_vm_args`, `tests/harness/harness.py`); `SchemeMain` rejects it with libgraal and in the native launcher |
 | [A full heap during a libgraal compilation](#a-full-heap-during-a-libgraal-compilation) | none (a race with the heap; the reproducer is below) | `bazel-bin/scheme`'s JVM writes its console output on standard error, and only when the options ask for it (`launcher_vm_args`, `tests/harness/harness.py`; design.md D17, "The VM's output") |
@@ -427,8 +427,10 @@ asserts it isn't one.
   `PolyglotImpl.guestToHostException`. Without assertions the interrupt is
   right (the generated method reads the bytecode index from the frame).
 - **Our workaround:** in tests only. The launcher runs without assertions.
-  `InterruptTest` turns assertions off in `scheme.runtime.SchemeRootNodeGen`
-  before the class is loaded (each test class runs in its own JVM). Any
+  The test classes that interrupt, `InterruptTest` and `EmbeddingTest`, turn
+  assertions off in `scheme.runtime.SchemeRootNodeGen` before the class is
+  initialized (each test class runs in its own JVM), through
+  `UpstreamWorkarounds.interruptsAtARootsReturn`. Any
   embedder that interrupts with assertions on can hit it: in a Scheme loop of
   calls, most interrupts land at a return.
 

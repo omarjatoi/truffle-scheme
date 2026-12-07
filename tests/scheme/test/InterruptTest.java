@@ -32,11 +32,7 @@ import scheme.launcher.SchemeMain;
 public class InterruptTest {
 
     static {
-        // Truffle 25.5 fails an assertion in the generated root when an interrupt lands at the
-        // safepoint after a root returns (docs/upstream.md, "Interrupting a Bytecode DSL root as it
-        // returns"; UpstreamInterruptTest). Without assertions, as the launcher runs, the
-        // interrupt is right. Before the class is loaded: this test's JVM runs only this class.
-        SchemeMain.class.getClassLoader().setClassAssertionStatus("scheme.runtime.SchemeRootNodeGen", false);
+        UpstreamWorkarounds.interruptsAtARootsReturn();
     }
 
     private static final long TIMEOUT_SECONDS = 120;

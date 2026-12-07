@@ -20,7 +20,8 @@ import com.oracle.truffle.api.debug.SuspendedEvent;
  * Truffle 25.5 bug: {@code Context.interrupt} that lands in a Bytecode DSL root at the safepoint
  * Truffle polls when the root returns throws an {@code AssertionError} instead of the interrupt,
  * when assertions are on (docs/upstream.md, "Interrupting a Bytecode DSL root as it returns").
- * Our workaround: InterruptTest runs with assertions off in the generated Scheme root.
+ * Our workaround: InterruptTest and EmbeddingTest run with assertions off in the generated Scheme
+ * root ({@code UpstreamWorkarounds.interruptsAtARootsReturn}).
  *
  * <p>Inverted, like every test in this package: it passes while the bug is there. When a Truffle
  * upgrade fixes the bug, it fails; then remove the workaround, this test and its entry in
