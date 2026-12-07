@@ -648,7 +648,8 @@ final class CodeGenerator {
      * ({@code BindArguments}), nested in order, each enclosing the next: a tool finds which
      * parameter a write is by how many writes it encloses ({@code VariableAccess}). Either every
      * parameter tools show has its write, or none does, so that the count names the right one.
-     * Returns what ends each, in the order they began.
+     * The instruction stays in the procedure's section. Returns what ends each, in the order they
+     * began.
      */
     private List<Runnable> parameterWrites(List<Var> params) {
         for (Var v : params) {
@@ -656,11 +657,16 @@ final class CodeGenerator {
                 return List.of();
             }
         }
-        List<Runnable> writes = new ArrayList<>();
+        List<Var> visible = new ArrayList<>();
         for (Var v : params) {
             if (v.visible()) {
-                writes.add(beginWrite(v, true));
+                visible.add(v);
             }
+        }
+        // Only the innermost goes back into the procedure's section: the others enclose it.
+        List<Runnable> writes = new ArrayList<>();
+        for (int i = 0; i < visible.size(); i++) {
+            writes.add(beginWrite(visible.get(i), i == visible.size() - 1));
         }
         return writes;
     }
