@@ -1028,15 +1028,29 @@ class Gen:
         # (/ a b) on copies: chibi-scheme's / negates negative bignums in place when the
         # quotient is a ratio, which changes the variable (or the literal) they came from.
         operands = [['-', ['-', a]], ['-', ['-', b]]] if op == '/' else [a, b]
+        e = [op] + operands
+        if op == '/':
+            # Not a ratio whose denominator is 2^62, where chibi-scheme's fixnums end: it keeps a
+            # negative one as -n/-2^62, which its arithmetic takes for n/2^62, so
+            # (+ (/ -5 (expt 2 62)) 1) is (2^62+5)/2^62 there.
+            q = self.fresh('q')
+            e = ['let', [[q, e]], ['if', ['=', ['abs', ['denominator', q]], str(2**62)], a, q]]
         return ['let', [[a, self.expr(t, d, env.calm())], [b, self.expr(t, d, env.calm())]],
-                ['if', test, a, [op] + operands]]
+                ['if', test, a, e]]
 
     def string_to_number(self, d, env):
         """string->number of a string without whitespace: chibi-scheme skips it, and reads
-        "\n100" as 100, not #f."""
-        s = self.fresh('s')
+        "\n100" as 100, not #f; nor with a sign and a 0 after its first character: chibi-scheme
+        reads "1-0" and "1+0" as 1, a real part with an exact 0 for imaginary part and no i."""
+        s, cs, loop = self.fresh('s'), self.fresh('cs'), self.fresh('loop')
+        signed_zero = ['let', loop, [[cs, ['cdr', ['string->list', s]]]],
+                       ['and', ['pair?', cs], ['pair?', ['cdr', cs]],
+                        ['or', ['and', ['memv', ['car', cs], "'(#\\+ #\\-)"], ['char=?', ['cadr', cs], '#\\0']],
+                         [loop, ['cdr', cs]]]]]
         return ['let', [[s, self.expr(STR, d, env)]],
-                ['if', ['memv', '#t', ['map', 'char-whitespace?', ['string->list', s]]], '#f', ['string->number', s]]]
+                ['if', ['or', ['memv', '#t', ['map', 'char-whitespace?', ['string->list', s]]],
+                        ['and', ['positive?', ['string-length', s]], signed_zero]],
+                 '#f', ['string->number', s]]]
 
     def flo_abs(self, d, env):
         """abs of a flonum that isn't -0.0, by adding 0.0: chibi-scheme's (abs -0.0) is -0.0."""
