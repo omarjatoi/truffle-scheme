@@ -4617,7 +4617,8 @@ Each entry: the decision, why, and what was rejected.
       frame, where the arguments array is one already).
   - *Variables' reads and writes (M13-14).* Every reference to a variable
     the user's code names is tagged `ReadVariableTag`, and every `set!` of
-    one and every top-level definition `WriteVariableTag`, each with a node
+    one, every top-level definition and every binding (M14-06, below)
+    `WriteVariableTag`, each with a node
     object whose one member, `readVariableName` or `writeVariableName`, is
     the variable's name, as `StandardTags` asks of both. Until Truffle 25.6
     a Bytecode DSL root couldn't give a tagged node a node object, so the
@@ -4652,13 +4653,58 @@ Each entry: the decision, why, and what was rejected.
       it was written, as other code its user wrote is ("Macros"): else
       `or`'s last operand, whose use `(or x)` is in the prelude's template,
       had no location in the program.
-      Not writes: the bindings of `let`, `letrec*`, an internal definition
-      and a procedure's parameters, which initialize a variable and are no
-      form of their own (the core AST keeps no section for a binding's
-      identifier). A read's node is the identifier; a write's is its `set!`
-      or `define` form, whose name is a string, which `WriteVariableTag`
-      takes to mean the variable is at the node's section. A read in value
-      position is one node with its `ExpressionTag`.
+      A read's node is the identifier; a write's is its `set!` or `define`
+      form, or a binding's identifier (below), whose name is a string,
+      which `WriteVariableTag` takes to mean the variable is at the node's
+      section. A read in value position is one node with its
+      `ExpressionTag`.
+    - *Bindings (M14-06).* The core AST keeps where a binding's identifier
+      is (`Var.source`, which the expander sets as it binds the
+      identifier), and each binding of a variable a frame's scope shows is
+      a write at its identifier: a `let`'s, `let*`'s, `letrec`'s and
+      `letrec*`'s, an internal definition's, a named `let`'s and a `do`'s
+      variables as the loop starts, and a procedure's parameters, a rest
+      parameter included, each time a call binds them. Until M14-06 none
+      was, as the core AST kept no section for a binding's identifier: the
+      Language Server's "definition" of a local found nothing. The write
+      encloses its init's instructions and the store, as a `set!`'s does; a
+      parameter's encloses the one instruction that binds every argument
+      (`BindArguments`), or its own store where there is none (a rest
+      parameter, or more than 31).
+      - *Nothing else moves.* The identifier's section opens around the
+        write's tag, so the code the write encloses goes back into the
+        section that was open around the binding wherever it would
+        otherwise report the identifier: an init with no section of its own
+        (a library macro's template's, "Macros"), and `BindArguments`,
+        whose arity error and samples are the procedure's. Only the store,
+        which can't fail, reports the identifier. Errors, stack traces, line
+        breakpoints and steps are where they were.
+      - *Parameters bound by one instruction.* Their writes nest around it,
+        in order, each enclosing the next, and the hook finds which one a
+        write is by how many writes it encloses: the outermost is the first
+        parameter a scope shows. Either each of those has its write or none
+        does (one whose identifier has no location in the root's source), so
+        that the count never names the wrong one. A tool sees them return
+        innermost first, the last parameter's first.
+      - *Not writes.* A loop's next iteration: a self tail call ("Calls and
+        tail calls") or a contified loop's call (plan.md M7-02) stores the
+        new arguments and jumps back, and a possible self tail call stores
+        them before it knows whether it loops, so they would be writes of a
+        frame the call may leave. A contified loop's own variable (a named
+        `let`'s `loop`), which has no storage and is never a value.
+        `letrec*`'s placeholders, the unspecified values its variables hold
+        before their inits run. A variable a macro's template introduces
+        (`do`'s loop), as for reads.
+      - *Rejected:* the binding's form as the write's node, with a node
+        object that names the variable at its identifier (`StandardTags`
+        allows a name with a source location), and one write at the
+        procedure for every parameter, with their names in an array (which
+        it also allows): both need each identifier's section where the hook
+        can find it, a side table (below). Binding each parameter with an
+        instruction of its own in bytecode with tools: the code generator
+        doesn't know which tags a root is built with (the Bytecode DSL
+        reparses it with the same builder calls), and the bytecode without
+        tools must stay as it is.
     - *Names found when asked.* Nothing stores them: the hook reads the
       instructions the tag encloses, when a tool asks for the node object
       (Truffle keeps it per event context). A read encloses only the
@@ -4669,9 +4715,13 @@ Each entry: the decision, why, and what was rejected.
       instructions, which can assign other variables: a global's cell has
       the name, and a box's load is the write's first instruction. A local's
       name is the bytecode's local name, a captured variable's and the
-      running closure's the root's names that scopes use (M6-05). Which
-      other tags are among the instructions depends on what tools asked for,
-      so the hook doesn't rely on them.
+      running closure's the root's names that scopes use (M6-05). A
+      binding's write ends with its local's store (`StoreLocal`), or a box's
+      `BoxSet` for an assigned `letrec*` variable; a parameter's encloses
+      `BindArguments`, whose locals are the parameters, of which it is the
+      one its nesting names (above). Which other tags are among the
+      instructions depends on what tools asked for, so the hook doesn't rely
+      on them.
     - *What it costs.* Nothing without a tool that asks for them: the
       compiler makes the builder calls, but the Bytecode DSL's builder
       emits nothing for a tag the root's configuration doesn't hold
@@ -4683,7 +4733,11 @@ Each entry: the decision, why, and what was rejected.
       "`sandbox.MaxASTDepth` under `UNTRUSTED`"), they are built with every
       tag but these two, so that the sandbox's interpreter runs no more tag
       instructions and `MaxASTDepth` measures the depth it did; a tool there
-      that asks for them still gets them.
+      that asks for them still gets them. A binding's write also opens
+      source sections, which a root keeps whatever tags it has: its
+      identifier's, and the one it goes back into where it does. They make
+      the roots' source tables and the prelude image larger, by what M14-06
+      measured and records here, and the instructions don't change.
     - *Rejected:* a side table of names per root, built with its code (in
       every root and the prelude image, for a tool that may never attach);
       the identifier's text in the source section (a macro's use, `|a b|`,
