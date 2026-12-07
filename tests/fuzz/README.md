@@ -11,6 +11,8 @@ bazel run //:r7rs -- fuzz --seed 7 --start 130 --count 10 --print  # the program
 bazel test //tests/fuzz:fuzz_smoke                                 # a fixed seed's 300 programs
 bazel test //tests/fuzz:fuzz_smoke_native                          # the same, native (Linux, executors)
 bazel test --platforms=//bazel/platforms:macos_arm64 //tests/fuzz:fuzz_smoke_native   # native, here
+bazel test //tests/fuzz:fuzz_campaign                              # the campaigns (below), every mode
+bazel test //tests/fuzz:fuzz_campaign_torture_1003                 # one mode's, one seed's
 ```
 
 - **Programs** (`gen.py`) are typed expression trees over the base library and
@@ -83,7 +85,7 @@ around; M13-02 those of `atan` and of writing a NaN imaginary part, which
 | What | chibi-scheme | R7RS |
 |---|---|---|
 | A flonum of one digit and an exponent | `1e+21` | §6.2.7: the result "contains a decimal point" (D9); ours writes `1.0e+21` |
-| A negative ratio whose denominator is 2^62 | `-1/-4611686018427387904` | §6.2.7, §2.1: `-1/4611686018427387904` |
+| A negative ratio whose denominator is 2^62 | `-1/-4611686018427387904`, and computes with it as if it were positive: `(+ (/ -5 (expt 2 62)) 1)` is `(2^62+5)/2^62` | §6.2.7, §2.1: `-1/4611686018427387904`; §6.2.6: `(2^62-5)/2^62` |
 | Bytevectors | `#u8(#x28 #xA4)` | §6.9 leaves the notation of the bytes open; ours writes `#u8(40 164)` (not a bug) |
 | `/` of negative bignums, with a ratio for quotient | negates them **in place**: `(define g -9223372036854775809) (/ 5 g)` leaves `g` positive, and a literal dividend changes sign each time its code runs | §6.2.6: numbers are values; §3.4: literals are constants |
 | `-` of a ratio and a complex number | crashes (SIGSEGV, exit status 139): `(- 1/2 1+2i)`, `(- 1/2 3.+4.i)`; its `sexp_sub` turns the ratio into a flonum and passes that on as a complex number | §6.2.6: the difference, `-1/2-2i` and `-2.5-4.0i` |
@@ -103,6 +105,7 @@ around; M13-02 those of `atan` and of writing a NaN imaginary part, which
 | `inexact` of a bignum | `(inexact 291803963674569850706)` is `2.9180396367456987e+20` | §6.2.6: the closest inexact number, `2.9180396367456983e+20` |
 | `string->number` in radix 16 of a ratio with a bignum numerator | `#f` | §6.2.7: the number `number->string` wrote |
 | `string->number` of a string with whitespace | `"\n100"` gives `100` | §6.2.7: `#f` for what isn't the notation of a number |
+| `string->number` of a real, a sign and an exact 0, with no `i` | `"1-0"`, `"1+0"` and `"1.5-0"` give the real part | §6.2.7: `#f`, since `<complex>` needs the `i` (`"1-0i"` is 1) |
 | `char-upcase` of `ß` | `ẞ` | §6.6: Unicode's simple case mapping, which has none for `ß` |
 | `string-downcase` of `Σ` before a non-letter | `"Σ#"` gives `"ς#"` | §6.7: Unicode's full lowercasing, whose Final_Sigma needs a cased letter before it |
 | `display` of a list with characters or strings, or of a symbol like `\|a b\|` | writes them as `write` does | §6.13.3: as if by `write-char` and `write-string`, symbols not escaped |
@@ -128,3 +131,51 @@ and fdlibm's `(exp 1)` is `2.7182818284590455`. Neither side is always the
 nearest: on a sample, fdlibm's `exp` isn't in 9% of cases, and chibi-scheme's
 `(asin 0.5)` isn't on macOS. So comparing them would only find which library
 rounds a given argument better.
+
+## Campaigns
+
+`//tests/fuzz:fuzz_campaign` runs the long campaigns on the executors, only
+when named (they are `manual`): a test per mode and seed,
+`fuzz_campaign_<mode>_<seed>`, and one per mode, `fuzz_campaign_<mode>`. Each
+seed is 10,000 programs, 10 a file: seeds 1001 to 1005 with the defaults, and
+1006 with deeper programs that write more cases (`--depth 7 --cases 12`). A
+test's shards split them into whole files, 500 programs a shard, or 250 for
+the modes with the detailed assertions, whose files get `--timeout 600`
+(compiling every procedure at once can take a file minutes). A shard
+minimises what differs, but not a timeout, whose every smaller program could
+take as long, and fails with the command that runs the file again: `bazel run
+//:r7rs -- fuzz --seed S --start N --count 10 --batch 10 ...`. Its log has the
+minimised program; the program files are in its outputs when they are
+downloaded. A shard is cached on its inputs, so a campaign runs again when the
+generator, the driver or the implementation changes.
+
+| Date | Commit | Modes | Programs | Wall time | Mismatches |
+|---|---|---|---|---|---|
+| 2026-12-07 | `8691faa` | `interp`, `torture`, `torture-owned`, `native` | 60,000 each: seeds 1001 to 1006, 10,000 each | 8 minutes, the 720 shards 50 at a time; a shard 20 s to 90 s | none |
+
+The campaigns before that one each stopped at a mismatch, resolved before the
+next (the seeds that found them are among the 60,000 above):
+
+- **seed 1001, program 5068** (`interp`, `compile`, `native`): `(min 725.7 (*
+  -inf.0 0.))`, a NaN, which chibi-scheme's `min` drops. Its row above was
+  there, but the generator still made NaNs from flonum products; now no
+  argument of `max` or `min` is a NaN. The minimiser drifted to `(*
+  -1234567.875 0)`, `0` and `-0.0`, which R7RS leaves open: it now keeps no
+  smaller program whose only difference is an exact 0 written as `0.0` or
+  `-0.0`.
+- **seed 1002, program 5946** (`interp`, `native`): `(string->number "1-0")`
+  is 1 in chibi-scheme; a row above, and the generator's `string->number`
+  stays clear of a sign before a 0.
+- **seed 1005, program 4756** (`interp`, `native`): `(- (/ 10 (- (expt 2 63)))
+  -15/4)`, chibi-scheme's arithmetic on a negative ratio over 2^62; its row
+  above, and the generator's `/` makes no ratio over 2^62.
+- **seed 1003, program 7821** (every mode but `compile`, as a timeout of
+  chibi-scheme's, and ours): a generator bug. A `string-for-each` over a
+  string of 25 characters squared an exact rational accumulator each time,
+  2^25 times its digits; a loop's rational accumulator is now bounded, as its
+  integer one was.
+- **seed 1004, program 9564** (every mode but `compile`): a driver bug. The
+  string `"-7/-1"` (`string-copy!` of `"-7/11"`'s `-` to its index 3) looked
+  like chibi-scheme's ratio over 2^62, and the driver rewrote chibi-scheme's
+  output to `"-7/1"`. It now rewrites only ratios over 2^62
+  (`//tests:fuzz_driver`).
