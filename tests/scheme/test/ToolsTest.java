@@ -7,6 +7,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -377,7 +378,7 @@ public class ToolsTest {
                 context.getEngine().getInstruments().get(VariableRecorder.ID).lookup(VariableRecorder.class);
             }
             PolyglotException e = assertThrows(PolyglotException.class, () -> context.eval(Source.newBuilder(SCHEME, program, "errors.scm").buildLiteral()));
-            List<String> frames = new java.util.ArrayList<>();
+            List<String> frames = new ArrayList<>();
             for (PolyglotException.StackFrame frame : e.getPolyglotStackTrace()) {
                 if (frame.isGuestFrame() && frame.getSourceLocation() != null && frame.getSourceLocation().getSource().getName().equals("errors.scm")) {
                     SourceSection s = frame.getSourceLocation();
@@ -394,24 +395,15 @@ public class ToolsTest {
      */
     @Test
     public void bindingsLeaveErrorsWhereTheyWere() {
-        for (String program : List.of("""
-                        (define (f a b) a)
-                        (f 1)
-                        """, """
-                        (define (g x) (let ((y (car x))) y))
-                        (g 1)
-                        """, """
-                        (define (h a . r) a)
-                        (h)
-                        """, """
-                        (define (k x)
-                          (define y (vector-ref x 1))
-                          y)
-                        (k 1)
-                        """)) {
-            List<String> without = errorFrames(program, false);
-            System.err.println("FRAMES " + without);
-            assertEquals(without, errorFrames(program, true));
+        String[][] cases = {
+                        {"(define (f a b) a)\n(f 1)\n", "<program> 2:1 (f 1)"},
+                        {"(define (g x) (let ((y (car x))) y))\n(g 1)\n", "g 1:24 (car x)"},
+                        {"(define (h a . r) a)\n(h)\n", "<program> 2:1 (h)"},
+                        {"(define (k x)\n  (define y (vector-ref x 1))\n  y)\n(k 1)\n", "k 2:13 (vector-ref x 1)"}};
+        for (String[] c : cases) {
+            List<String> without = errorFrames(c[0], false);
+            assertEquals(c[0], c[1], without.get(0));
+            assertEquals(c[0], without, errorFrames(c[0], true));
         }
     }
 
