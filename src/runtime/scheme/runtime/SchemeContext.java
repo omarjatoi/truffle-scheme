@@ -84,7 +84,7 @@ public final class SchemeContext {
      * ({@link PromptDriver#callWithProcedure}): its procedure, and the {@link #stackUse} its frame
      * runs at, which no frame nested in it shares (each non-tail call adds to it). That frame, when
      * it ends in a tail call, ends by throwing it, so that the tools see it end before the driver
-     * makes the call (design.md D13, "A tail call to a prompt"). The arguments array can't say
+     * makes the call (design.md D13, "A tail call to an internal prompt"). The arguments array can't say
      * which frame it is: compiled code may run on a copy of it ({@link SchemeRootNode}'s
      * {@code releaseArguments}). Null and -1 otherwise, and always without tools.
      */

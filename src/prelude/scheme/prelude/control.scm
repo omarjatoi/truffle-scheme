@@ -152,10 +152,10 @@
          (outer (%current-dynamic-env))
          (handler (lambda (condition)
                     ((%capture-to-prompt tag (lambda (k) (cons %guard-raised (cons condition k))))))))
-    ;; The prompt calls the body itself, and its values come back as one object, so the body's
-    ;; last expression is a tail call of the body's to the prompt (design.md D13, "A tail call
-    ;; to a prompt"). The handler is installed around the prompt, and the clauses run, and the
-    ;; guard returns, in the guard's own dynamic environment.
+    ;; The prompt calls the body, whose values come back as one object, so the body's last
+    ;; expression is a tail call to the prompt (design.md D13, "A tail call to an internal
+    ;; prompt"). The handler is around the prompt; the clauses run, and the guard returns, in
+    ;; the guard's own dynamic environment.
     (define (run thunk)
       (let ((r (%call-with-prompt tag thunk)))
         (%set-dynamic-env! outer)

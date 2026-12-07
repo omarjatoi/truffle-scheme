@@ -164,7 +164,7 @@ public final class Trampoline extends Node {
      * A trampoline whose {@link #executeCall} and tail calls after the first call indirectly, with
      * no inline cache: for a site whose procedures come from every caller of a shared root, where
      * the ones it saw first are no better than the others ({@code %call-with-prompt}'s driver,
-     * design.md D13 "A tail call to a prompt").
+     * design.md D13 "A tail call to an internal prompt").
      */
     @NeverDefault
     static Trampoline createIndirect() {

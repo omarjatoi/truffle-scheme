@@ -849,7 +849,7 @@ public class DebuggerTest {
     @Test
     public void aStepOverARaiseThatIsAGuardBodysLastExpressionStopsInTheClauses() {
         // The body's frame ends as it makes the tail call, which the guard's prompt then makes
-        // (design.md D13, "A tail call to a prompt"); raise's capture holds none of the program's
+        // (design.md D13, "A tail call to an internal prompt"); raise's capture holds none of the program's
         // frames, and the step stops at the next statement that runs: the guard's clauses, as when
         // a statement follows the raise. (Before, it stopped after the guard's call in tail, with
         // the tail call as the value, and the clauses ran unseen.)

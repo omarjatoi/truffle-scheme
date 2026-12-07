@@ -55,7 +55,7 @@ final class AbandonedFrames extends ControlFlowException {
      * Whether a frame of {@code bytecode} called with {@code arguments} ends its tail call by throwing
      * it ({@link #tailCall}) instead of returning it: in code with tools, when the driver of an
      * internal prompt called it ({@link PromptDriver#callWithProcedure}, design.md D13, "A tail call
-     * to a prompt"), and the frame has tags; not under {@code UNTRUSTED}, as {@link #unwinds}.
+     * to an internal prompt"), and the frame has tags; not under {@code UNTRUSTED}, as {@link #unwinds}.
      */
     static boolean endsTailCall(Object[] arguments, BytecodeNode bytecode, SchemeContext context) {
         return context.promptCallUse == context.stackUse && context.promptCallProcedure == arguments[0] && bytecode.getTagTree() != null && !context.materializesTags();

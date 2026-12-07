@@ -74,7 +74,7 @@ final class PromptDriver extends Node {
      * Performs the calls and tail calls the driver makes, through an inline cache (plan.md M5-10);
      * indirectly for {@code %call-with-prompt}'s ({@link #raisesInside}), whose root is every
      * guard's: an inline cache there kept the bodies it saw first, and inlined them and what they
-     * tail-call into {@code %guard}'s compiled code (design.md D13, "A tail call to a prompt").
+     * tail-call into {@code %guard}'s compiled code (design.md D13, "A tail call to an internal prompt").
      */
     @Child private Trampoline calls;
     @Child private ResumeNode resumeNode = PromptDriverFactory.ResumeNodeGen.create();
@@ -697,7 +697,7 @@ final class PromptDriver extends Node {
      * the tail call it ends with ({@code MakeTailCall}), which the driver then makes. Returned, the
      * tail call is a return to the debugger, which then stops after the call in the nearest frame
      * that isn't internal, in the program, as if that call had returned (design.md D13, "A tail call
-     * to a prompt").
+     * to an internal prompt").
      */
     Object callWithProcedure(Object procedure, Object[] arguments) {
         // Not a closure: a foreign executable, or the "not a procedure" error (ForeignNodes.CallNode).
