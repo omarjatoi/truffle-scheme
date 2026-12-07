@@ -682,7 +682,7 @@ final class PromptDriver extends Node {
      * {@link AbandonedFrames} is its capture, or the tail call it ended with.
      *
      * <p>In code with tools, the driver of an internal prompt ({@code call/cc}'s, {@code guard}'s)
-     * marks the call as its own ({@link SchemeContext#promptCall}): a frame it calls ends by throwing
+     * marks the call as its own ({@link SchemeContext#promptCallUse}): a frame it calls ends by throwing
      * the tail call it ends with ({@code MakeTailCall}), which the driver then makes. Returned, the
      * tail call is a return to the debugger, which then stops after the call in the nearest frame
      * that isn't internal, in the program, as if that call had returned (design.md D13, "A tail call
@@ -702,14 +702,17 @@ final class PromptDriver extends Node {
     }
 
     private Object callMarked(Object procedure, Object[] arguments, SchemeContext context) {
-        Object[] outer = context.promptCall;
-        context.promptCall = arguments;
+        Object outerProcedure = context.promptCallProcedure;
+        int outerUse = context.promptCallUse;
+        context.promptCallProcedure = procedure;
+        context.promptCallUse = context.stackUse;
         try {
             return calls.executeCall(procedure, arguments);
         } catch (AbandonedFrames e) {
             return e.value;
         } finally {
-            context.promptCall = outer;
+            context.promptCallProcedure = outerProcedure;
+            context.promptCallUse = outerUse;
         }
     }
 

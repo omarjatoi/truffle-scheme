@@ -58,7 +58,7 @@ final class AbandonedFrames extends ControlFlowException {
      * to a prompt"), and the frame has tags; not under {@code UNTRUSTED}, as {@link #unwinds}.
      */
     static boolean endsTailCall(Object[] arguments, BytecodeNode bytecode, SchemeContext context) {
-        return context.promptCall == arguments && bytecode.getTagTree() != null && !context.materializesTags();
+        return context.promptCallUse == context.stackUse && context.promptCallProcedure == arguments[0] && bytecode.getTagTree() != null && !context.materializesTags();
     }
 
     /** A frame that ends in {@code call}, for the internal prompt that called it ({@link #endsTailCall}). */
