@@ -234,6 +234,52 @@ follow it or deviate, with the decision below that says why.
     are no better than the others. With only the trampolines' entries
     kept, every test passed (`bazel test //...`, and `test --compile`,
     `--torture` and `--torture-owned`).
+  - *Measured and not kept: the second tail call out of the loop too
+    (M13-08).* A chain of tail calls keeps only its first request virtual:
+    the ones after it go through the loop's phi, so their argument arrays
+    are allocated and their fixnums boxed (`matrix`'s row arithmetic:
+    `coef-+`, then `reduce`, then `mod`; bench/README.md, "`compiler`,
+    `matrix` and `dynamic`"). A second cache out of the loop
+    (`Trampoline.run` calls the second tail call through a `TailCalls` of its
+    own before the loop, which doesn't report polymorphism, as the loop's
+    doesn't) kept the arrays of a chain of two virtual: `matrix`'s `fold`
+    callback compiled to 1,540 nodes instead of 1,920, with no argument
+    array left. Every test passed (`bazel test //...`, with
+    `StableWarmupTest`'s cache sizes changed to three caches). Measured with
+    the kept changes of bench/README.md as the base (A/B below, the steady
+    state / first iteration, the medians of each round's ratio):
+    `matrix` 0.86 / 1.03 on the JVM and 0.87 / 1.05 natively, but `compiler`
+    1.01 / 1.01 and 1.04 / 1.02 (its A/A pair 0.97-1.03), `dynamic` 0.99 /
+    1.04 and 0.99 / 1.05; on `bench-check`'s 20 JIT programs a geometric
+    mean of 1.00, steady state and first iteration, JIT and native, with no
+    program beyond its A/A pair's spread but `parsing`'s first iteration on
+    the JVM (1.16) and its native steady state (1.05). One program's gain
+    against a loss on the largest compilation of the three, so the loop
+    keeps one peeled call. Peeling only at sites whose tail calls come back
+    in chains would be the way back to it.
+  - *Measured and not kept: a larger inlining expansion budget (M13-07,
+    M13-08).* M13-07 found `fibc`'s last-tier compilation reaching
+    `compiler.InliningExpansionBudget` (12,000) sooner since #237, and
+    20,000 giving `fibc` back its time and costing `peval` 1.07. Measured
+    again with 16,000 and 20,000 (measured as below): `matrix` 0.97 and 0.96 of the
+    base on the JVM, 0.96 and 0.95 natively, `dynamic` 0.96 and 0.95, 0.98
+    and 0.97, but `compiler` 1.00 and 1.06 on the JVM and 1.10 and 1.18
+    natively; over `bench-check`'s
+    20 programs, 20,000 had a geometric mean of 1.01 on the JVM (`quicksort`
+    1.13, `fibc` 1.04, `parsing` 1.04) and 1.00 natively, with `fibc` 0.97
+    there. It is an engine option an embedder's engine wouldn't take from
+    the launcher, and an experimental one (`--experimental-options`), so
+    the default stays.
+  - *How these were measured.* Copies of each build (the module path's
+    jars, the native launcher and its library) and the budgets as options
+    of the base build, interleaved in a rotating order, a fresh process per
+    run, with an A/A copy of the base; the 1-minute load read at each run's
+    start and every second while it ran, and a run that passed 10 left out.
+    `compiler`, `matrix` and `dynamic` at the report's counts, 5
+    iterations, 6 rounds (249 runs kept, load 6.6-9.9); `bench-check`'s 20
+    JIT programs as it runs them (25 iterations, the median of the last 10;
+    natively the same program and input with `--vm.Xmx2g`), 3 rounds (599
+    runs kept, load 3.9-9.2).
 - **Calls Truffle doesn't inline (M13-04).** Where a callee isn't inlined
   (a recursion, the inlining budget, a megamorphic site), a tail call it
   makes comes back across the call to the trampoline that called it, as
@@ -6738,6 +6784,73 @@ Each entry: the decision, why, and what was rejected.
       GraalVM's native-image only, "The native image's collector").
       Oracle GraalVM's profile-guided optimization (`--pgo`) and
       ML-inferred profiles are also Oracle-only, and weren't tried.
+    - *`compiler`, `matrix` and `dynamic` (M13-08).* M12's report had
+      the native launcher's steady state behind the JVM's on all three
+      (`compiler` 0.66 against 0.55 s, `matrix` 0.34 against 0.27,
+      `dynamic` 0.43 against 0.29). Each was profiled as `parsing` was
+      (M12-04, above): macOS's `sample` of the steady state (iterations 5
+      to 12 of 40 at the report's counts) on an executable whose library
+      keeps its symbols, the native launcher's `--vm.XX:+PrintGC` against
+      the JVM's `-Xlog:gc`, and `--vm.XX:+TraceCodeCache` and
+      `--engine.TraceCompilation` for the compilations; on a quiet machine
+      (a 1-minute load of 6.3 to 8.2). The share of the evaluation thread's
+      samples, natively:
+
+      | | Runtime-compiled code | `memq`, `assv` (`Member.find`) | Collection | `map`'s and `apply`'s lists | Waiting on the VM's mutex | Other code behind boundaries |
+      |---|--:|--:|--:|--:|--:|--:|
+      | `compiler` | 59% | 11% | 5% | 3% | 3% | 20% |
+      | `matrix` | 77% | | 2% | 9% | | 12% |
+      | `dynamic` | 29% | 16% | 12% | 6% | 7% | 29% (the reader 17%) |
+
+      - *`memq` and `assv`.* `dynamic` looks every variable up with `assv`
+        in an association list that grows with each definition read
+        (`dynamic-top-level-env`), and `compiler` walks its declarations
+        and environments with `memq` and `assq`. The primitives' loop
+        (`ListVectorPrimitives.Member.find`, behind a `@TruffleBoundary`)
+        is compiled ahead of time in the native image, without the
+        profile and inlining HotSpot gives it on the JVM. *Measured and
+        not kept:* a loop without a boundary for a key compared by
+        identity or by its code point (`memq`, `assq`, and `memv` and
+        `assv` of anything but a number), which the Truffle compiler
+        compiles with each caller, natively as on the JVM. Against the
+        same build without it (4 interleaved rounds with an A/A copy, 5
+        iterations at the report's counts, load 6.8-8.2), the steady
+        state: `dynamic` 0.94 natively (A/A 1.02) and 1.03 on the JVM
+        (1.02), but `compiler` 1.05 natively (0.97) and 1.11 on the JVM
+        (1.03), `matrix` unchanged; `bench-check`'s 20 JIT programs (2
+        rounds, load 3.9-7.6) a geometric mean of 1.01 on the JVM and 1.00
+        natively. The walks stay behind the boundary.
+      - *The reader.* `dynamic` reads its input file in each iteration,
+        with the reader behind boundaries: most of the 29% of other
+        boundaries in its row above.
+      - *The collector.* With the serial collector's default policy
+        (`Adaptive2`, "Not changed: the collector, ...", above) the native
+        launcher collected 116 times in 10 iterations of `dynamic` (558 ms
+        of pauses) against the JVM's 12 (146 ms), and 227 times in
+        `compiler` (454 ms) against 16 (287 ms); `matrix` 126 (91 ms)
+        against 24 (100 ms). M12-04 measured the policies on `dynamic`
+        (above): its time was the same under each, so the default stays.
+      - *`map`'s and `apply`'s lists.* `map` over two lists called its
+        procedure with `apply` (`Lists.toArray`, an `ArrayList`,
+        `Apply.tailCall`, and the circular-list check): 9% of `matrix`'s
+        native steady state, and `equiv!`'s in `dynamic`. `map`
+        and `for-each` now have a loop for two lists (bench/README.md,
+        "`compiler`, `matrix` and `dynamic`"), which takes `matrix`'s
+        native steady state from 0.244 to 0.204 s and `dynamic`'s from
+        0.396 to 0.343.
+      - *The rest.* `matrix`'s native gap after that is in runtime-compiled
+        code (0.204 s against the JVM's 0.183), with `reverse` (3%) and
+        `make-vector`'s fill (3%) behind boundaries. `compiler`'s native
+        iterations are still falling at the tenth (0.39 s, the JVM's 0.26),
+        with 958 code installations in its first 5. The waits on the VM's
+        mutex (`RuntimeVMMutex`, in SubstrateVM's safepoint and thread
+        code) grew to 12-31% of the samples under load, which is why these
+        profiles were taken on a quiet machine.
+      - *So:* `matrix`'s gap was mostly `apply`'s lists (fixed); `dynamic`'s
+        is the association-list walks and the reader, compiled ahead of
+        time, and its collections (12%, which no policy shortened);
+        `compiler`'s the same walks and its slower warm-up. Those are
+        recorded here.
   - **Rejected: a 1 GB minimum heap for the native launcher (#189).** The
     image was built for a while with `-R:MinHeapSize=1g`, a default for the
     executable's minimum heap that its own `-Xms` or `-XX:MinHeapSize=`
