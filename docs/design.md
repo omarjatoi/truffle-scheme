@@ -847,6 +847,49 @@ follow it or deviate, with the decision below that says why.
   - Not covered: an operand already on the operand stack (the procedure of a
     call that runs) stays there until the call returns.
 
+- **An argument profile only compiled code meets can cycle, and isn't
+  worked around (M14-12).** Truffle profiles the argument types of a call
+  that isn't inlined in its callee (`OptimizedCallTarget.profileArguments`):
+  compiled code that passes a type the profile hasn't seen transfers to the
+  interpreter, which widens the profile when it makes the call again. In
+  `call-with-values` compiled immediately, with `raise-continuable` inlined
+  into it and its call of `%with-handlers` not (a recursion through
+  `call-with-values` ends the inlining there), that call passed `()` where
+  the profile held a pair. HotSpot's compilation log puts the trap at the
+  call of `raise-continuable` (`Call.doDirect`, after its `stackUse`
+  store): the interpreter made that call again, which ran
+  `raise-continuable`'s own compiled code, where `%with-handlers` is
+  inlined, so nothing widened the profile, and each compilation of
+  `call-with-values` took the same trap until Graal gave up ("Deopt taken
+  too many times"; the fuzzer's `compile` mode, seed 1005, program 5930). A
+  handler that re-raises in a non-tail position is enough:
+
+  ```scheme
+  (define (g i)
+    (with-exception-handler
+      (lambda (e) e)
+      (lambda ()
+        (with-exception-handler
+          (lambda (e) (let ((r (raise-continuable e))) r))
+          (lambda () (raise-continuable i))))))
+  (do ((i 0 (+ i 1))) ((= i 40)) (write (g i)) (newline))
+  ```
+
+  Checked from compiled code, the argument is `()`; no interpreted call of
+  `%with-handlers` happened between the traps, and its profile didn't change;
+  a call out of compiled code just before `%with-handlers`' call, when its
+  argument isn't a pair, gives the trap a place of its own, and the profile
+  widens once and the cycle ends. `engine.ArgumentTypeSpeculation=false` or
+  `compiler.InliningRecursionDepth=0` avoid it too. It takes a type first met
+  in compiled code: in the JIT, 200,000 iterations of the same procedure
+  compile without a failure, the interpreter having seen both types first. Not
+  a wrong result: the root stays interpreted after the bailout.
+  - *Not worked around.* The levers are engine-wide (no argument type
+    speculation; no recursive inlining, which made `tak` 1.2 times slower,
+    "Continuations" below), or a call out of compiled code before every call.
+    Program 5930's batch no longer reaches it on `main` (6 reruns of its 10
+    programs). Not reduced to Truffle alone, so not in docs/upstream.md.
+
 ### Continuations: a segmented stack
 
 - `call/cc` returns a `Capture` marker. At each non-tail call site,
@@ -1004,6 +1047,69 @@ follow it or deviate, with the decision below that says why.
     `continueAt`'s "bytecode or tier changed" path), and
     `--engine.TraceDeoptimizeFrame` traces frames deoptimized on request, not
     traps, so neither named it.
+- **A resumed frame's stack operands (M14-12).** No operand that an
+  operation may read unboxed waits on the operand stack across a non-tail
+  call that can suspend the frame. With boxing elimination, an operation
+  quickened to primitive operands reads them with the tag it quickened their
+  producers to write (`FRAMES.expectLong`), and a frame suspended while such
+  an operand waits keeps it with the tag it was written with. The Bytecode
+  DSL's continuation root reconciles a resumed frame's locals with the
+  bytecode's current quickening (`reconcileContinuationLocals`), but copies
+  its stack operands as they are (docs/upstream.md, "A resumed frame's stack
+  operands keep their old tags"). A frame suspended before the operation was
+  quickened, and resumed after, deoptimizes the compiled continuation root,
+  and the interpreter, whose operation has nothing to generalize (the value
+  fits the specialization it has), leaves the quickening as it was: the root
+  is compiled the same way again, every such frame invalidates it, and Graal
+  gives up after 16 compilations ("Deopt taken too many times"; the fuzzer's
+  `compile` mode, seed 1002, programs 9000 to 9009, failed on it, as
+  `CompilationFailureAction=Throw` makes it an error). Not a wrong result:
+  in the JIT the root stays interpreted after that.
+  - *What the compiler does* (`CodeGenerator.heldOperands`). Only the
+    intrinsic operations (M7-03) have a primitive operand before their last:
+    arithmetic's, the comparisons' and `eq?`'s first, `vector-set!`'s index.
+    When such an operand comes before one with a non-tail call in it (a call
+    in a lambda counts: a contified loop's body runs in the frame), the
+    operands from it to that one are evaluated into locals, in order, and
+    the operation reads them from the locals, which the DSL reconciles: a
+    store and a load each. A constant, or a variable that is never assigned,
+    needs no local: it is evaluated after the call instead (R7RS §4.1.3
+    leaves the order of a call's operands unspecified, and neither has an
+    effect or changes in the call). Nothing changes where the operation is
+    never quickened: the DSL quickens arithmetic or a comparison only when
+    each operand comes from an instruction it can quicken to produce a
+    primitive, and a call's value comes from a call site, so `fib`'s
+    `(+ (fib (- n 1)) (fib (- n 2)))`, `(* n (fact (- n 1)))` and `mbrot`'s
+    `(+ r (* (inexact x) step))` compile as before. `vector-set!` into a
+    vector of objects reads its index unboxed wherever its value comes from,
+    so `(vector-set! v i (f i))` evaluates `(f i)` into a local first.
+  - *Where.* 58 sites in ecraven's set, none in the standard libraries: 49
+    `vector-set!`s of a call's value (22 in `scheme`'s interpreter, such as
+    `(vector-set! rte 0 (code rte))`; `mbrot`'s `(vector-set! (vector-ref
+    matrix x) y (count r i step x y))`; `quicksort`'s fill with `(random
+    r)`), and 9 operations whose later operand has a call (`compiler`'s
+    arithmetic, `matrix`'s `*`). Each takes one local, 5 take two.
+    Measured on one machine (bench/README.md "Thresholds"), `main` and the
+    change interleaved, runs whose 1-minute load was 10 or less, over the
+    13 programs with sites whose harness runs (not `slatex`'s, either way)
+    and `fib` and `tak`: the median steady state's ratio is 0.96 to 1.02 in
+    the JIT (geometric mean 0.999) and 0.94 to 1.01 natively (0.992), 3 runs
+    each, 8 or 9 for `earley`, `mbrotZ`, `paraffins` and `quicksort`, whose
+    first 3 differed most; all within the runs' spread.
+  - *Rejected.* Repairing the tags in `PromptDriver` before a resume: the
+    tag the bytecode at the resume location expects is the DSL's internal
+    state (the quickened instructions), not an API. An operation with only
+    an object specialization around the operand: one instruction where a
+    local takes two, but the operation is then never quickened, and its
+    arithmetic boxes in the interpreter. Boxing elimination off: every
+    operation boxes in the interpreter (it is what makes `fib` and `tak`
+    fast there). Living with it: each continuation root that meets such
+    frames loses its compilation for good.
+  - `ResumedOperandRecompilationTest` counts the compilations of the
+    continuation roots in each shape (arithmetic, a comparison, an
+    operation's value held, `vector-set!`'s index with an operation's value
+    and with a call's), at most three each and none failed, in all four
+    modes: 16 and a failure each before.
 - **Owned segments are resumed in place, once.** The frames a stack-depth
   spill suspends are reachable from nothing but the root prompt's pending
   list until something captures them, and the driver resumes each of them
