@@ -349,6 +349,7 @@ public final class Expander {
             local.bind(symbol(id), scopes(id), binding);
             if (binding instanceof Var v) {
                 v.introduced = introduced(id);
+                v.source = sourceOf(id);
             }
         }
     }

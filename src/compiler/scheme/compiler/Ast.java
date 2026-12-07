@@ -42,6 +42,11 @@ final class Ast {
          * (plan.md M6-05): its argument is that Box itself, so {@code set!} writes the frame's variable.
          */
         boolean preboxed;
+        /**
+         * Where the identifier that binds it is in the program text, or null: its binding is a write
+         * there for tools (design.md D13, "Variables' reads and writes").
+         */
+        SourceSection source;
 
         Var(SSymbol name, Lambda owner, boolean letrec) {
             this.name = name;

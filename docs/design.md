@@ -4735,9 +4735,12 @@ Each entry: the decision, why, and what was rejected.
       instructions and `MaxASTDepth` measures the depth it did; a tool there
       that asks for them still gets them. A binding's write also opens
       source sections, which a root keeps whatever tags it has: its
-      identifier's, and the one it goes back into where it does. They make
-      the roots' source tables and the prelude image larger, by what M14-06
-      measured and records here, and the instructions don't change.
+      identifier's, and the one it goes back into where it does. M14-06
+      measured them: the 417 roots of a probe (a program with every binding
+      form, and the prelude units of `map`, `assoc` and `for-each`) have the
+      same 13,183 instructions, and 9,526 source table entries where they
+      had 8,181 (+16%); the prelude image is 345,976 bytes where it was
+      333,148 (+12,828, +3.9%).
     - *Rejected:* a side table of names per root, built with its code (in
       every root and the prelude image, for a tool that may never attach);
       the identifier's text in the source section (a macro's use, `|a b|`,

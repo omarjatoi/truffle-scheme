@@ -59,6 +59,8 @@ final class CodeGenerator {
         final Map<Lambda, BytecodeLabel> loops = new HashMap<>();
         /** The Source the open source sections belong to (design.md D13), or null. */
         Source source;
+        /** The open source sections of this root, innermost first. */
+        final Deque<SourceSection> sections = new ArrayDeque<>();
 
         State(Lambda lambda) {
             this.lambda = lambda;
@@ -144,6 +146,7 @@ final class CodeGenerator {
                         st.source = source;
                     }
                     b.beginSourceSection(section.getCharIndex(), section.getCharLength());
+                    st.sections.push(section);
                 }
                 if (tags.length > 0) {
                     b.beginTag(tags);
@@ -156,6 +159,7 @@ final class CodeGenerator {
                 }
                 if (section != null) {
                     b.endSourceSection();
+                    st.sections.pop();
                     if (source != outer) {
                         b.endSource();
                         st.source = outer;
@@ -171,8 +175,8 @@ final class CodeGenerator {
      * call; each expression of a body sequence, a let's body and each root's body is a statement; an
      * expression in value position is an expression (in tail position its operation is a void
      * return); a reference to a variable is a read and an assignment or a top-level definition a
-     * write, if the variable is one the user's code names ({@link #named}). Tags cost nothing until
-     * a tool attaches.
+     * write, if the variable is one the user's code names ({@link #named}); a binding's write is
+     * {@link #beginWrite}'s. Tags cost nothing until a tool attaches.
      */
     private Class<?>[] tags(Expr e, Ctx ctx) {
         if (!located()) {
@@ -338,6 +342,7 @@ final class CodeGenerator {
                     b.beginSourceSection(section.getCharIndex(), section.getCharLength());
                 }
                 st.source = section.getSource();
+                st.sections.push(section);
             }
             // The parameters' locals are the root's; a let's or letrec*'s are its block's.
             for (Var v : fn.params) {
@@ -359,16 +364,25 @@ final class CodeGenerator {
                             boxed |= 1 << i;
                         }
                     }
+                    // Each parameter's write encloses it (design.md D13, "Variables' reads and writes").
+                    List<Runnable> writes = parameterWrites(fn.params);
                     b.emitBindArguments(parameters, boxed);
+                    for (int i = writes.size() - 1; i >= 0; i--) {
+                        writes.get(i).run();
+                    }
                 } else {
                     b.emitCheckArity(n, fn.rest == null ? n : -1);
                     for (int i = 0; i < n; i++) {
                         Var v = fn.params.get(i);
                         int argument = i + 1;
+                        Runnable write = beginWrite(v, false);
                         store(v, () -> b.emitLoadArgument(argument));
+                        write.run();
                     }
                     if (fn.rest != null) {
+                        Runnable write = beginWrite(fn.rest, false);
                         store(fn.rest, () -> b.emitRestList(n + 1));
+                        write.run();
                     }
                     if (n > 0 || fn.rest != null) {
                         b.emitReleaseArguments();
@@ -586,6 +600,78 @@ final class CodeGenerator {
     }
 
     /**
+     * Begins the write of {@code v} that its binding is for tools (design.md D13, "Variables' reads
+     * and writes"), if they show it ({@link Var#visible}) and its identifier has a location in the
+     * source the code being built is in: the identifier's section, and in it the write's tag. With
+     * {@code reopen}, what the write encloses goes back into the section that was open, so that an
+     * error in it or the code it runs reports what it did without the write (an init with no section
+     * of its own, the arguments' binding, whose arity error is the procedure's). Only source
+     * sections and a tag: no instruction without a tool that asks for the tag. Returns what ends it.
+     */
+    private Runnable beginWrite(Var v, boolean reopen) {
+        SourceSection id = writeSection(v);
+        if (id == null) {
+            return () -> {
+            };
+        }
+        Deque<SourceSection> sections = state().sections;
+        SourceSection around = reopen ? sections.peek() : null;
+        b.beginSourceSection(id.getCharIndex(), id.getCharLength());
+        sections.push(id);
+        b.beginTag(StandardTags.WriteVariableTag.class);
+        if (around != null) {
+            b.beginSourceSection(around.getCharIndex(), around.getCharLength());
+            sections.push(around);
+        }
+        return () -> {
+            if (around != null) {
+                b.endSourceSection();
+                sections.pop();
+            }
+            b.endTag(StandardTags.WriteVariableTag.class);
+            b.endSourceSection();
+            sections.pop();
+        };
+    }
+
+    /** Where {@code v}'s binding is a write ({@link #beginWrite}), or null if it is none. */
+    private SourceSection writeSection(Var v) {
+        if (!located() || !v.visible()) {
+            return null;
+        }
+        SourceSection section = usable(v.source);
+        return section != null && section.getSource().equals(openSource()) ? section : null;
+    }
+
+    /**
+     * Begins the parameters' writes around the instruction that binds them all
+     * ({@code BindArguments}), nested in order, each enclosing the next: a tool finds which
+     * parameter a write is by how many writes it encloses ({@code VariableAccess}). Either every
+     * parameter tools show has its write, or none does, so that the count names the right one.
+     * The instruction stays in the procedure's section. Returns what ends each, in the order they
+     * began.
+     */
+    private List<Runnable> parameterWrites(List<Var> params) {
+        for (Var v : params) {
+            if (v.visible() && writeSection(v) == null) {
+                return List.of();
+            }
+        }
+        List<Var> visible = new ArrayList<>();
+        for (Var v : params) {
+            if (v.visible()) {
+                visible.add(v);
+            }
+        }
+        // Only the innermost goes back into the procedure's section: the others enclose it.
+        List<Runnable> writes = new ArrayList<>();
+        for (int i = 0; i < visible.size(); i++) {
+            writes.add(beginWrite(visible.get(i), i == visible.size() - 1));
+        }
+        return writes;
+    }
+
+    /**
      * A local for a variable owned by the current root, scoped to the block being built (design.md
      * D2). Named if tools show it ({@link Var#visible}), so that the debugger's scope has it; a
      * temporary or a macro's own variable stays unnamed (plan.md M6-05).
@@ -784,18 +870,30 @@ final class CodeGenerator {
             });
             for (int k = 0; k < l.vars.size(); k++) {
                 Var v = l.vars.get(k);
-                nameValue(l.inits.get(k), v);
+                Expr init = l.inits.get(k);
+                nameValue(init, v);
+                Runnable[] write = new Runnable[1];
                 if (v.boxed()) {
                     seq.add(() -> {
+                        write[0] = beginWrite(v, usable(init) == null);
                         b.beginBoxSet();
                         loadRaw(v);
                     });
-                    seq.add(gen(l.inits.get(k), Ctx.VALUE));
-                    seq.add(b::endBoxSet);
+                    seq.add(gen(init, Ctx.VALUE));
+                    seq.add(() -> {
+                        b.endBoxSet();
+                        write[0].run();
+                    });
                 } else {
-                    seq.add(() -> b.beginStoreLocal(state().locals.get(v)));
-                    seq.add(gen(l.inits.get(k), Ctx.VALUE));
-                    seq.add(b::endStoreLocal);
+                    seq.add(() -> {
+                        write[0] = beginWrite(v, usable(init) == null);
+                        b.beginStoreLocal(state().locals.get(v));
+                    });
+                    seq.add(gen(init, Ctx.VALUE));
+                    seq.add(() -> {
+                        b.endStoreLocal();
+                        write[0].run();
+                    });
                 }
                 if (v.fixed) {
                     int j = k;
@@ -856,20 +954,24 @@ final class CodeGenerator {
         for (int k = 0; k < n; k++) {
             Var v = vars.get(k);
             nameValue(inits.get(k), v);
+            Expr init = inits.get(k);
             boolean boxNow = v.boxed() && k == n - 1;
+            Runnable[] write = new Runnable[1];
             seq.add(() -> {
                 createLocal(state(), v);
+                write[0] = beginWrite(v, usable(init) == null);
                 b.beginStoreLocal(state().locals.get(v));
                 if (boxNow) {
                     b.beginMakeBox();
                 }
             });
-            seq.add(gen(inits.get(k), Ctx.VALUE));
+            seq.add(gen(init, Ctx.VALUE));
             seq.add(() -> {
                 if (boxNow) {
                     b.endMakeBox();
                 }
                 b.endStoreLocal();
+                write[0].run();
             });
         }
         seq.add(() -> {
