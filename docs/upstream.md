@@ -9,7 +9,7 @@ status** line: what oracle/graal's issues, pull requests and `master` say
 about it, on the date given. The issue texts name the release each bug was
 found in, 25.5.5.0.3, and 25.6.5.1, which still has it.
 
-All fifteen are in Truffle 25.6.5.1 (Maven Central), on GraalVM CE 25.6.5.1
+All sixteen are in Truffle 25.6.5.1 (Maven Central), on GraalVM CE 25.6.5.1
 (JDK 25.0.5.1, `nix develop`), as they were in 25.5.5.0.3; one is Graal's
 compiler's (the guard moved out of its loop). Checked on the upgrade to 25.6
 (2026-11-25): every inverted test below still passes; the libgraal
@@ -26,7 +26,7 @@ now `@ReportPolymorphism.Megamorphic`). The section on a full heap during a
 libgraal compilation (M14-08's flake, libgraal's `org.graalvm.jniutils`) was
 found on 25.6.5.1, and so was the section on on-stack replacement that splits
 a call (M14-12), a bug that came with 25.6 and is already reverted on
-`master`.
+`master`, and the section on a resumed frame's stack operands (M14-12).
 
 ## The reproducers are inverted tests
 
@@ -36,7 +36,7 @@ the bug is there**. It runs with every other unit test in `bazel test //...`, an
 alone with:
 
 ```
-bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest
+bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest
 ```
 
 When a Truffle upgrade fixes a bug, its test fails. Then remove the
@@ -70,6 +70,7 @@ listener's filter names the tags a test chooses.
 | [A guard that can only fail is moved out of its loop](#a-guard-that-can-only-fail-is-moved-out-of-its-loop) | `UpstreamHoistedNullGuardTest` | `BoxRef`, `BoxSet`, `LoadCaptured` and `PatchCaptured` test their operand's type instead of casting it (`SchemeRootNode`, `src/runtime/scheme/runtime/`) |
 | [Tags the language doesn't provide](#tags-the-language-doesnt-provide) | `UpstreamUnprovidedTagTest` | `SchemeLanguage` provides every tag a tool we know of names: `DebuggerTags.AlwaysHalt`, which no node carries, and the variable tags (`src/runtime/scheme/runtime/SchemeLanguage.java`, design.md D13) |
 | [On-stack replacement that splits a call, with synchronous compilation](#on-stack-replacement-that-splits-a-call-with-synchronous-compilation) | `UpstreamOsrSplitDeadlockTest` | The compile modes run without on-stack replacement (`-Dpolyglot.engine.OSR=false`: `bazel/junit.bzl`, `Launch.COMPILE_VM_ARGS` in `tests/driver/`, `COMPILE_VM_ARGS` in `tests/harness/harness.py`) |
+| [A resumed frame's stack operands keep their old tags](#a-resumed-frames-stack-operands-keep-their-old-tags) | `UpstreamResumedOperandTest` | An operand an operation may read unboxed is evaluated into a local before a call that can suspend the frame, or after it (`CodeGenerator.heldOperands`, `src/compiler/scheme/compiler/CodeGenerator.java`) |
 | [A resumed frame returns to what resumed it](#a-resumed-frame-returns-to-what-resumed-it) (a feature request) | `SteppingTest.aStepOutOfAFrameResumedFromTheHeapStopsInThePrompt` (Scheme) | none: docs/usage.md says to step into from the prompt |
 | [A context exit's stack trace is the Java stack's](#a-context-exits-stack-trace-is-the-java-stacks) (a feature request) | `UpstreamExitStackTraceTest` | none: design.md D8 says an exit's trace leaves out a prompt's pending frames, and `EmbeddingTest.exitsAreLocatedAtTheProgramsCall` asserts each mode's trace, without them under torture |
 
@@ -1747,3 +1748,135 @@ deadlocks when its compilation splits a call in the loop's body.
   its next call. The tests that check an OSR compilation set `engine.OSR`
   themselves, as they set the other options they need. Background
   compilation, the JIT mode's and every launcher's, is unaffected.
+
+## A resumed frame's stack operands keep their old tags
+
+**Found in** M14-12, by the fuzzer's compile mode (tests/fuzz/README.md,
+"Campaigns"), on 25.6.5.1. **Test:** `UpstreamResumedOperandTest`.
+
+**Upstream status** (checked 2026-12-07): still present on `master`
+(8644eaea7767), and unreported (no issue or pull request found). Since
+4416342e1e8a ("Reconcile local frame differences on continuation resume",
+2026-05-01) a continuation root reconciles the resumed frame's locals with
+the bytecode's cached local tags (`reconcileContinuationLocals`, generated
+by `ContinuationRootNodeImplElement`); its stack operands below the resumed
+value are copied as they are (`root.stackBase` to `sp - 1`), on 25.6.5.1
+and on `master`. The issue text is ready to file.
+
+With boxing elimination, the instruction that consumes a stack operand reads
+it with the tag its producer is quickened to write (`FRAMES.expectLong`): an
+operation quickened to `long` operands quickens the instructions that
+produce them to write `long`s. A frame that yields while an operand waits on
+its operand stack keeps the operand as it was written. If the consumer is
+quickened after the frame yielded, the resumed frame's operand has the
+other tag.
+
+- **Expected:** the resumed frame runs on, as the interpreter does (it reads
+  the value with `getValue` and goes on), and compiled code that meets such
+  a frame isn't compiled the same way again.
+- **Actual:** the consumer's `UnexpectedResultException` handler calls
+  `transferToInterpreterAndInvalidate` and respecializes, which changes
+  nothing: the value fits the specialization already active, and the
+  quickening stays. Each such frame invalidates the compiled continuation
+  root, which is compiled the same way again, until Graal gives up ("Deopt
+  taken too many times", a permanent bailout, which
+  `CompilationFailureAction=Throw` makes an error). In the test, a root
+  `Add(1, Unbox(Yield(0)))` yields 3,000 times before `Add` has run, so each
+  frame holds the `1` as an object; the frames are then resumed, and the
+  first quickens `Add` and the constant to `long`. The continuation root is
+  compiled 16 times, and the 17th fails. Resumed after one frame has run
+  `Add` first (the control case), the frames hold a `long`, and it is
+  compiled once.
+- **In Scheme:** `(+ 1 (vector-ref (vector (f (- n 1))) 0))` in a recursion
+  that captures a continuation at every level: every frame suspends before
+  `+` has run, with the `1` on its operand stack, and `f`'s continuation
+  root (`f(resume_bci=...)`) was compiled 16 times before Graal gave up.
+  Seed 1002's programs 9000 to 9009 failed the fuzzer's compile mode so.
+- **Our workaround:** no operand that an operation may read unboxed waits on
+  the operand stack across a call that can suspend the frame: the compiler
+  evaluates it into a local first, which the DSL does reconcile, or, if it
+  is a constant or a variable that is never assigned, after the call
+  (`CodeGenerator.heldOperands`, `src/compiler/scheme/compiler/`; design.md
+  "Continuations", "A resumed frame's stack operands").
+  `ResumedOperandRecompilationTest` checks it in Scheme.
+
+### Issue text
+
+````markdown
+**Title:** Bytecode DSL: a resumed continuation's stack operands aren't reconciled with the bytecode's quickening, so its compiled code deoptimizes in a cycle
+
+**Version:** Truffle 25.6.5.1 (GraalVM CE 25.6.5.1, JDK 25.0.5.1); unchanged on `master` (8644eaea7767)
+
+With `boxingEliminationTypes`, an operation quickened to primitive operands reads them with the
+tags it quickened their producers to write (`FRAMES.expectLong(frame, sp - 2)`). A frame that
+yields while an operand waits on its operand stack keeps that operand with the tag it was written
+with. 4416342e1e8a made the continuation root reconcile a resumed frame's locals with the cached
+local tags (`reconcileContinuationLocals`), but the stack operands below the resumed value are
+copied as they are. When the consumer has been quickened since the frame yielded, its
+`UnexpectedResultException` path calls
+`transferToInterpreterAndInvalidate` and respecializes, which changes nothing, since the value
+fits the active specialization. The continuation root is recompiled the same way, and every such
+frame invalidates it again, until Graal bails out with "Deopt taken too many times".
+
+Reproducer: a root with yields and `long` boxing elimination:
+
+```java
+@GenerateBytecode(languageClass = UpstreamLanguage.class, enableYield = true, boxingEliminationTypes = {long.class})
+public abstract class UpstreamUnboxedYieldRoot extends RootNode implements BytecodeRootNode {
+    protected UpstreamUnboxedYieldRoot(UpstreamLanguage language, FrameDescriptor frameDescriptor) {
+        super(language, frameDescriptor);
+    }
+
+    @Operation
+    public static final class Add {
+        @Specialization
+        static long doLong(long a, long b) {
+            return a + b;
+        }
+    }
+
+    @Operation
+    public static final class Unbox {
+        @Specialization
+        static long doLong(Object value) {
+            return (Long) value;
+        }
+    }
+}
+```
+
+```java
+// Options: engine.BackgroundCompilation=false, engine.MultiTier=false,
+// engine.SingleTierCompilationThreshold=100, engine.TraceCompilation=true.
+UpstreamUnboxedYieldRoot root = UpstreamUnboxedYieldRootGen.create(language, BytecodeConfig.DEFAULT, b -> {
+    b.beginRoot();
+    b.beginReturn();
+    b.beginAdd();
+    b.emitLoadConstant(1L);              // waits on the operand stack across the yield
+    b.beginUnbox();
+    b.beginYield();
+    b.emitLoadConstant(0L);
+    b.endYield();
+    b.endUnbox();
+    b.endAdd();
+    b.endReturn();
+    b.endRoot();
+}).getNode(0);
+List<ContinuationResult> suspended = new ArrayList<>();
+for (int i = 0; i < 3000; i++) {
+    suspended.add((ContinuationResult) root.getCallTarget().call());   // Add hasn't run: the 1 is an Object
+}
+for (ContinuationResult frame : suspended) {
+    frame.continueWith(41L);   // the first resume quickens Add and the constant to long
+}
+// The continuation root is compiled 16 times, each invalidated by the next frame at
+// FrameWithoutBoxing.expectLong in Add's quickened handler, and the 17th compilation fails:
+// "Deopt taken too many times". With one frame yielded and resumed before the 3,000 yield,
+// it is compiled once.
+```
+
+The continuation root could reconcile the stack operands as it does the locals, from the tags the
+bytecode at the resume location expects, or a quickened instruction's slow path could, when it
+finds a stack operand whose tag doesn't match although the value fits, repair the frame and go on
+without invalidating the compiled code.
+````

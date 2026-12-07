@@ -110,6 +110,7 @@ unit_tests(
         "UpstreamPreinitializationDeadlockTest": "upstream",
         "UpstreamResumedBreakpointTest": "upstream",
         "UpstreamResumedEntriesTest": "upstream_tools",
+        "UpstreamResumedOperandTest": "upstream",
         "UpstreamUnprovidedTagTest": "upstream",
         "ValuesTest": "core",
     },
