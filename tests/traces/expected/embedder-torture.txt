@@ -78,10 +78,10 @@ parameterize error: error at parameterize.scm:5 (car 'x) | <lambda@parameterize.
 parameterize raise: error at parameterize.scm:5 (raise 'boom) | <lambda@parameterize.scm:5:9> parameterize.scm:5, f parameterize.scm:5, g parameterize.scm:6, <program> parameterize.scm:7, <prompt> parameterize.scm:1
 parameterize exit: exit 3 at parameterize.scm:5 (exit 3) | exit ?, <prompt> parameterize.scm:1
 parameterize emergency-exit: exit 3 at parameterize.scm:5 (emergency-exit 3) | <lambda@parameterize.scm:5:9> ?, <prompt> parameterize.scm:1
-converter error: error at converter.scm:3 (car 'x) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:209:25> prelude/control.scm:211, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
-converter raise: error at converter.scm:3 (raise 'boom) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:209:25> prelude/control.scm:211, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
+converter error: error at converter.scm:3 (car 'x) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:214:25> prelude/control.scm:216, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
+converter raise: error at converter.scm:3 (raise 'boom) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:214:25> prelude/control.scm:216, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
 converter exit: exit 3 at converter.scm:3 (exit 3) | exit ?, <prompt> converter.scm:1
-converter emergency-exit: exit 3 at converter.scm:3 (emergency-exit 3) | <lambda@converter.scm:3:29> ?, ~<lambda@prelude/control.scm:209:25> prelude/control.scm:211, <prompt> converter.scm:1
+converter emergency-exit: exit 3 at converter.scm:3 (emergency-exit 3) | <lambda@converter.scm:3:29> ?, ~<lambda@prelude/control.scm:214:25> prelude/control.scm:216, <prompt> converter.scm:1
 eval error: error at eval.scm:3 (car 'x) | h eval.scm:3, f eval.scm:5, g eval.scm:6, <program> eval.scm:7, <prompt> eval.scm:1
 eval raise: error at eval.scm:3 (raise 'boom) | h eval.scm:3, f eval.scm:5, g eval.scm:6, <program> eval.scm:7, <prompt> eval.scm:1
 eval exit: exit 3 at eval.scm:3 (exit 3) | exit ?, <prompt> eval.scm:1

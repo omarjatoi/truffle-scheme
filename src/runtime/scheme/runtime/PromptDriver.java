@@ -121,8 +121,12 @@ final class PromptDriver extends Node {
         enterPending(frame, pending, null);
         try {
             while (true) {
+                // Whether raise itself failed, for the prompt's own frame (raisesInside): the error
+                // then leaves the prompt.
+                boolean raiseFailed = false;
                 try {
                     if (value instanceof PendingRaise r) {
+                        raiseFailed = pending == null;
                         try {
                             frame.setObject(PENDING_SLOT, pending);
                             value = callWithProcedure(context.raise, new Object[]{null, r.condition()});
@@ -189,7 +193,7 @@ final class PromptDriver extends Node {
                             }
                             case TORTURE: {
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
                                     return capture;
                                 }
                                 context.tortureCaptures++;
@@ -209,7 +213,7 @@ final class PromptDriver extends Node {
                             case SPILL: {
                                 // Only the root prompt resets the depth: inner prompts pass it on.
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
                                     return capture;
                                 }
                                 context.spills++;
@@ -228,7 +232,7 @@ final class PromptDriver extends Node {
                             }
                             case FULL: {
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
                                     return capture;
                                 }
                                 Continuation k = Continuation.capture(capture.segmentsBefore(pending), capture.dynEnv, false, context);
@@ -249,7 +253,7 @@ final class PromptDriver extends Node {
                                     if (tag == Capture.ROOT_TAG) {
                                         throw noPrompt(capture.tag);
                                     }
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
                                     return capture;
                                 }
                                 SegmentList outer = pending;
@@ -336,11 +340,12 @@ final class PromptDriver extends Node {
                     // frame, which raises it there (design.md D8): so raise it for that frame. If raise
                     // itself fails, that frame is unwound too, and the error goes to the one after it
                     // (the PendingRaise case drops it).
-                    while (pending != null && !(pending.head instanceof Capture.Segment)) {
+                    while (pending != null && pending.head instanceof Capture.PromptMarker marker && !marker.raisesInside()) {
                         // A flattened inner prompt: the error leaves it, to the frame that installed it.
+                        // Not %call-with-prompt's, which raises it inside (callThunkInside).
                         pending = pending.tail;
                     }
-                    if (!e.isRaisable() || !(context.raise instanceof SClosure) || (pending == null && !raisesInside)) {
+                    if (!e.isRaisable() || !(context.raise instanceof SClosure) || (pending == null && (!raisesInside || raiseFailed))) {
                         // The frames it unwinds through are resumed, so they leave first.
                         SegmentList unwound = pending;
                         leavePending(frame, unwound, null);
