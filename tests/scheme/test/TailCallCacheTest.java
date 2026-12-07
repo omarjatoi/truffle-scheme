@@ -52,6 +52,8 @@ public class TailCallCacheTest {
         Path log = Files.createTempFile("tail-call-cache", ".log");
         Context.Builder builder = Context.newBuilder(SCHEME).allowExperimentalOptions(true).option("log.file", log.toString()).out(new ByteArrayOutputStream());
         builder.option("engine.Compilation", "true").option("engine.CompileImmediately", "false").option("engine.BackgroundCompilation", "false");
+        // On-stack replacement, which the compile mode turns off (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+        builder.option("engine.OSR", "true");
         builder.option("engine.MultiTier", "false").option("engine.SingleTierCompilationThreshold", "100");
         for (int i = 0; i < options.length; i += 2) {
             builder.option(options[i], options[i + 1]);
@@ -178,6 +180,8 @@ public class TailCallCacheTest {
         com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         Context.Builder builder = Context.newBuilder(SCHEME).allowExperimentalOptions(true).out(new ByteArrayOutputStream());
         builder.option("engine.Compilation", "true").option("engine.CompileImmediately", "false").option("engine.BackgroundCompilation", "false");
+        // On-stack replacement, which the compile mode turns off (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+        builder.option("engine.OSR", "true");
         Context context;
         try {
             context = builder.build();
@@ -235,6 +239,8 @@ public class TailCallCacheTest {
         com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
         Context.Builder builder = Context.newBuilder(SCHEME).allowExperimentalOptions(true).out(new ByteArrayOutputStream());
         builder.option("engine.Compilation", "true").option("engine.CompileImmediately", "false").option("engine.BackgroundCompilation", "false");
+        // On-stack replacement, which the compile mode turns off (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+        builder.option("engine.OSR", "true");
         Context context;
         try {
             context = builder.build();

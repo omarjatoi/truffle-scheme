@@ -21,6 +21,9 @@ _UNIT_MODES = {
         "-Dpolyglot.engine.CompileImmediately=true",
         "-Dpolyglot.engine.BackgroundCompilation=false",
         "-Dpolyglot.engine.CompilationFailureAction=Throw",
+        # No on-stack replacement: with synchronous compilation, Truffle 25.6's OSR deadlocks when it
+        # splits a call in the loop (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+        "-Dpolyglot.engine.OSR=false",
         _DETAILED_ASSERTIONS,
     ], "large", []),
     # Torture (the constant option scheme.Torture, design.md D17 "Constant options").

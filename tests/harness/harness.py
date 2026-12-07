@@ -22,6 +22,9 @@ COMPILE_VM_ARGS = [
     '-Dpolyglot.engine.CompileImmediately=true',
     '-Dpolyglot.engine.BackgroundCompilation=false',
     '-Dpolyglot.engine.CompilationFailureAction=Throw',
+    # No on-stack replacement: with synchronous compilation, Truffle 25.6's OSR deadlocks when it
+    # splits a call in the loop (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+    '-Dpolyglot.engine.OSR=false',
 ]
 # Interpreter only.
 INTERPRETER_VM_ARGS = [
