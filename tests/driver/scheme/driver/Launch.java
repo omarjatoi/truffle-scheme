@@ -22,12 +22,17 @@ final class Launch {
     static final List<String> TRUFFLE_VM_ARGS = List.of(
                     "--enable-native-access=org.graalvm.truffle,org.graalvm.shadowed.jline",
                     "--sun-misc-unsafe-memory-access=allow");
-    /** Compile immediately; compilation failures are errors. */
+    /**
+     * Compile immediately; compilation failures are errors. No on-stack replacement: with
+     * synchronous compilation, Truffle 25.6's OSR deadlocks when it splits a call in the loop
+     * (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+     */
     static final List<String> COMPILE_VM_ARGS = List.of(
                     "-Dpolyglot.engine.AllowExperimentalOptions=true",
                     "-Dpolyglot.engine.CompileImmediately=true",
                     "-Dpolyglot.engine.BackgroundCompilation=false",
-                    "-Dpolyglot.engine.CompilationFailureAction=Throw");
+                    "-Dpolyglot.engine.CompilationFailureAction=Throw",
+                    "-Dpolyglot.engine.OSR=false");
     /**
      * The compile and torture modes' assertions: Java's, and Truffle's expensive ones, which since
      * GraalVM 25.6 only {@code truffle.DetailedAssertions} turns on (GR-80770): among them, that a

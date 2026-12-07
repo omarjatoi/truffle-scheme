@@ -24,7 +24,9 @@ missing feature, M14-03) and its test. 25.6 fixed a sixteenth, *ReportPolymorphi
 section, test and workaround went with the upgrade (`Call`'s `doIndirect` is
 now `@ReportPolymorphism.Megamorphic`). The section on a full heap during a
 libgraal compilation (M14-08's flake, libgraal's `org.graalvm.jniutils`) was
-found on 25.6.5.1.
+found on 25.6.5.1, and so was the section on on-stack replacement that splits
+a call (M14-12), a bug that came with 25.6 and is already reverted on
+`master`.
 
 ## The reproducers are inverted tests
 
@@ -34,7 +36,7 @@ the bug is there**. It runs with every other unit test in `bazel test //...`, an
 alone with:
 
 ```
-bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest
+bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest
 ```
 
 When a Truffle upgrade fixes a bug, its test fails. Then remove the
@@ -67,6 +69,7 @@ listener's filter names the tags a test chooses.
 | [A breakpoint is hit again when its frame resumes](#a-breakpoint-is-hit-again-when-its-frame-resumes) | `UpstreamResumedBreakpointTest` | none: docs/usage.md's tools table says so |
 | [A guard that can only fail is moved out of its loop](#a-guard-that-can-only-fail-is-moved-out-of-its-loop) | `UpstreamHoistedNullGuardTest` | `BoxRef`, `BoxSet`, `LoadCaptured` and `PatchCaptured` test their operand's type instead of casting it (`SchemeRootNode`, `src/runtime/scheme/runtime/`) |
 | [Tags the language doesn't provide](#tags-the-language-doesnt-provide) | `UpstreamUnprovidedTagTest` | `SchemeLanguage` provides every tag a tool we know of names: `DebuggerTags.AlwaysHalt`, which no node carries, and the variable tags (`src/runtime/scheme/runtime/SchemeLanguage.java`, design.md D13) |
+| [On-stack replacement that splits a call, with synchronous compilation](#on-stack-replacement-that-splits-a-call-with-synchronous-compilation) | `UpstreamOsrSplitDeadlockTest` | The compile modes run without on-stack replacement (`-Dpolyglot.engine.OSR=false`: `bazel/junit.bzl`, `Launch.COMPILE_VM_ARGS` in `tests/driver/`, `COMPILE_VM_ARGS` in `tests/harness/harness.py`) |
 | [A resumed frame returns to what resumed it](#a-resumed-frame-returns-to-what-resumed-it) (a feature request) | `SteppingTest.aStepOutOfAFrameResumedFromTheHeapStopsInThePrompt` (Scheme) | none: docs/usage.md says to step into from the prompt |
 | [A context exit's stack trace is the Java stack's](#a-context-exits-stack-trace-is-the-java-stacks) (a feature request) | `UpstreamExitStackTraceTest` | none: design.md D8 says an exit's trace leaves out a prompt's pending frames, and `EmbeddingTest.exitsAreLocatedAtTheProgramsCall` asserts each mode's trace, without them under torture |
 
@@ -1694,3 +1697,51 @@ Either of these would do: record an exit's frames lazily as a guest exception's 
 stack only for the frames left when the trace is asked for), or have the stack walk that fills in a
 trace include each root's asynchronous frames (`findAsynchronousFrames`) after its frame.
 ````
+
+## On-stack replacement that splits a call, with synchronous compilation
+
+**Found in** M14-12, by the fuzzer's compile mode (tests/fuzz/README.md,
+"Campaigns"). **Test:** `UpstreamOsrSplitDeadlockTest`.
+
+**Upstream status** (checked 2026-12-07): fixed on `master`, not in a
+release yet. 25.6 moved splitting from the interpreter's calls to the
+preparation of a compilation (9c47342e4b8a, "Defer splitting until
+compilation preparation"), which is where this deadlock is;
+[oracle/graal#15092](https://github.com/oracle/graal/pull/15092) (GR-79412,
+"Restore interpreter-triggered splitting", 9789b8f81bbf, merged 2026-11-18)
+moved it back. `OptimizedOSRLoopNode.compileLoop` still compiles inside
+`atomic` on `master`, so a compilation preparation that took the root's lock
+would deadlock it again. Nothing to file while the fix is on its way.
+
+With `engine.BackgroundCompilation=false` (our compile modes: the unit,
+conformance, diff and spec tests' `compile`, and `bazel run //:r7rs -- test
+--compile` and `fuzz --mode compile`), a `LoopNode`'s on-stack replacement
+deadlocks when its compilation splits a call in the loop's body.
+
+- **Expected:** the loop is compiled and goes on, as it does with background
+  compilation or without splitting (the test's control cases).
+- **Actual:** the program hangs, with no CPU used:
+  - the thread running the loop is in `OptimizedOSRLoopNode.compileLoop`,
+    which compiles the loop inside `Node.atomic`, holding the loop's root's
+    lock, and waits for the compilation
+    (`OptimizedTruffleRuntime.finishCompilation` →
+    `CompilationTask.awaitCompletion`);
+  - the compiler thread, preparing that compilation
+    (`OptimizedCallTarget.prepareForCompilation` →
+    `TruffleSplittingStrategy.splitForCompilation`), splits the body's call
+    (`doSplit` → `OptimizedDirectCallNode.installClonedCallTarget`), which
+    takes the same lock with `Node.atomic`.
+- **In Scheme:** the loop is a trampoline's (`scheme.runtime.Trampoline`, a
+  `LoopNode`), running in the interpreter, as a resumed continuation's root
+  does under `CompileImmediately`, when a procedure it calls has turned
+  polymorphic and is called from more than one site. The fuzzer's compile
+  campaign hung on about one file in 80 (33 of the first 2,625 files of 10
+  programs); run again with the workaround, the first seven match
+  chibi-scheme.
+- **Our workaround:** the compile modes run without on-stack replacement
+  (`-Dpolyglot.engine.OSR=false`: `bazel/junit.bzl`, `Launch.COMPILE_VM_ARGS`
+  in tests/driver, `harness.COMPILE_VM_ARGS`). A loop there runs in the
+  interpreter until its root is compiled, which `CompileImmediately` does at
+  its next call. The tests that check an OSR compilation set `engine.OSR`
+  themselves, as they set the other options they need. Background
+  compilation, the JIT mode's and every launcher's, is unaffected.

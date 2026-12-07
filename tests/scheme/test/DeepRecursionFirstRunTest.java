@@ -48,6 +48,8 @@ public class DeepRecursionFirstRunTest {
                 builder.option(options[i], options[i + 1]);
             }
             builder.option("engine.Compilation", "true").option("engine.CompileImmediately", "false").option("engine.BackgroundCompilation", "false");
+            // On-stack replacement, which the compile mode turns off (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
+            builder.option("engine.OSR", "true");
             builder.option("engine.MultiTier", "false").option("engine.SingleTierCompilationThreshold", "100").option("engine.TraceCompilation", "true");
             Context built;
             try {

@@ -105,6 +105,7 @@ unit_tests(
         "UpstreamInstrumentedBoundaryTest": "upstream",
         "UpstreamInterruptTest": "upstream",
         "UpstreamNestedRootSourceTest": "upstream",
+        "UpstreamOsrSplitDeadlockTest": "upstream",
         "UpstreamPreinitializationDeadlockTest": "upstream",
         "UpstreamResumedBreakpointTest": "upstream",
         "UpstreamResumedEntriesTest": "upstream_tools",
