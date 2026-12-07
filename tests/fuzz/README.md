@@ -152,8 +152,10 @@ generator, the driver or the implementation changes.
 | Date | Commit | Modes | Programs | Wall time | Mismatches |
 |---|---|---|---|---|---|
 | 2026-12-07 | `8691faa` (M14-12's branch, on `60114a9`) | `interp`, `torture`, `torture-owned`, `native` | 60,000 each: seeds 1001 to 1006, 10,000 each | 8 minutes, the 720 shards 50 at a time; a shard 20 s to 90 s | none |
+| 2026-12-07 | `9b92e03` (M14-12's branch, on `d6daf97`, with #350's compile modes) | the same four | 60,000 each, as above | a shard 7 s to 100 s | none |
+| 2026-12-07 | `9b92e03` | `compile` | 59,190: seeds 1001 and 1002 10,000 each, 1003, 1004 and 1006 9,750 (a shard each lost, below), 1005 9,940 | 2 hours 4 minutes for the run of all five modes; a shard 2.5 to 15 minutes, and 20 to 60 minutes when it minimises | 2, unresolved (below) |
 
-The campaigns before that one each stopped at a mismatch, resolved before the
+The campaigns before the first each stopped at a mismatch, resolved before the
 next (the seeds that found them are among the 60,000 above):
 
 - **seed 1001, program 5068** (`interp`, `compile`, `native`): `(min 725.7 (*
@@ -179,3 +181,51 @@ next (the seeds that found them are among the 60,000 above):
   like chibi-scheme's ratio over 2^62, and the driver rewrote chibi-scheme's
   output to `"-7/1"`. It now rewrites only ratios over 2^62
   (`//tests:fuzz_driver`).
+
+
+The `compile` campaign before #350 hung on about one file in 80: a deadlock in
+Truffle 25.6, which the compile modes now avoid (docs/upstream.md, "On-stack
+replacement that splits a call, with synchronous compilation"); with the
+workaround, no file of the campaign above hung.
+
+### Unresolved: deoptimization cycles in the `compile` campaign
+
+Two files failed in `compile` only, with Graal's "Deopt taken too many times"
+(a compilation fails under `CompilationFailureAction=Throw`; the other modes
+and chibi-scheme agree). Neither is a wrong result: in the JIT they would cost
+recompilations, not correctness. The minimiser can't reduce them (any
+difference counts, so it drifted to `(case 'a)`, a clause-less `case`, which
+we reject and chibi-scheme accepts), and minimising them took the shards past
+their timeouts.
+
+- **seed 1002, programs 9000 to 9009** (`bazel run //:r7rs -- fuzz --seed 1002
+  --start 9000 --count 10 --batch 10 --mode compile`): a resumed frame's
+  stale stack operand. By hand:
+
+  ```scheme
+  (define g #f)
+  (define (f n)
+    (if (= n 0)
+        0
+        (begin (call/cc (lambda (k) (set! g k) 2))
+               (+ 1 (vector-ref (vector (f (- n 1))) 0)))))
+  (f 100)
+  ```
+
+  Each level captures the stack. The levels captured before `+` was quickened
+  hold the `1` on their operand stack as an object; once `+` reads its
+  operands as `long`s, the compiled continuation root (`f(resume_bci=...)`)
+  deoptimizes on each of those frames, and the interpreter, whose `+` still
+  takes the boxed `1`, never generalizes it, so it is compiled the same again.
+  Warming `f` up before the captures avoids it. The Bytecode DSL reconciles a
+  resumed frame's locals with their current tags
+  (`reconcileContinuationLocals`, since oracle/graal 4416342e1e8a) but not its
+  stack operands, on 25.6 and on `master`.
+- **seed 1005, programs 5930 to 5939**: a cycle in `call-with-values`, at
+  `OptimizedCallTarget.areArgumentTypesValid` (the argument type profile of
+  a direct call), not yet reduced.
+
+Three shards didn't finish, their programs not run: 1004's 3750 to 3999 (the
+executor's out-of-memory killer), 1003's 250 to 499 and 1006's 3250 to 3499
+(no result when the run ended); and 1005's shard of 5750 to 5999 timed out
+minimising, after 190 programs.
