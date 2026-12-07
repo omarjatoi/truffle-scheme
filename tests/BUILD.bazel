@@ -516,6 +516,17 @@ harness_test(
     size = "small",
 )
 
+# The fuzzer's driver (tests/fuzz/README.md, plan.md M14-12): chibi-scheme's departures undone and
+# nothing else, the minimiser's drift, a campaign's shards. No program runs.
+harness_test(
+    name = "fuzz_driver",
+    check = "fuzz",
+    args = [],
+    data = [],
+    deps = ["//tests/fuzz"],
+    size = "small",
+)
+
 # The load rule (bench/README.md "Thresholds"): bench-check reads the load during each benchmark,
 # --update leaves out a run whose peak passed 10, and bench-report gives the load next to its times.
 harness_test(

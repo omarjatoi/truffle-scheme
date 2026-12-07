@@ -730,10 +730,17 @@ class Gen:
                  ['let', [[x, ['car', l]]], [loop, ['cdr', l], self.loop_step(t, d, inner)]]]]
 
     def loop_step(self, t, d, env):
-        """A loop's next accumulator: a modest expression, bounded if it is an exact integer."""
+        """A loop's next accumulator: a modest expression, bounded if it is exact. Unbounded, a
+        step like (* acc acc) over a string of 25 characters squares a number 25 times, and has
+        2^25 times its digits: neither implementation finishes."""
         e = self.expr(t, min(d, 2), env)
         if t == INT:
             return ['modulo', e, str(self.pick([1000003, 2**61 - 1, 97]))]
+        if t == RAT:
+            x, limit = self.fresh('x'), str(10**30)
+            return ['let', [[x, e]],
+                    ['if', ['and', ['<', ['abs', ['numerator', x]], limit], ['<', ['denominator', x], limit]], x,
+                     f'{self.r.randint(-50, 50)}/{self.r.randint(1, 30)}']]
         return e
 
     def p_do(self, t, d, env):
@@ -1028,19 +1035,38 @@ class Gen:
         # (/ a b) on copies: chibi-scheme's / negates negative bignums in place when the
         # quotient is a ratio, which changes the variable (or the literal) they came from.
         operands = [['-', ['-', a]], ['-', ['-', b]]] if op == '/' else [a, b]
+        e = [op] + operands
+        if op == '/':
+            # Not a ratio whose denominator is 2^62, where chibi-scheme's fixnums end: it keeps a
+            # negative one as -n/-2^62, which its arithmetic takes for n/2^62, so
+            # (+ (/ -5 (expt 2 62)) 1) is (2^62+5)/2^62 there.
+            q = self.fresh('q')
+            e = ['let', [[q, e]], ['if', ['=', ['abs', ['denominator', q]], str(2**62)], a, q]]
         return ['let', [[a, self.expr(t, d, env.calm())], [b, self.expr(t, d, env.calm())]],
-                ['if', test, a, [op] + operands]]
+                ['if', test, a, e]]
 
     def string_to_number(self, d, env):
         """string->number of a string without whitespace: chibi-scheme skips it, and reads
-        "\n100" as 100, not #f."""
-        s = self.fresh('s')
+        "\n100" as 100, not #f; nor with a sign and a 0 after its first character: chibi-scheme
+        reads "1-0" and "1+0" as 1, a real part with an exact 0 for imaginary part and no i."""
+        s, cs, loop = self.fresh('s'), self.fresh('cs'), self.fresh('loop')
+        signed_zero = ['let', loop, [[cs, ['cdr', ['string->list', s]]]],
+                       ['and', ['pair?', cs], ['pair?', ['cdr', cs]],
+                        ['or', ['and', ['memv', ['car', cs], "'(#\\+ #\\-)"], ['char=?', ['cadr', cs], '#\\0']],
+                         [loop, ['cdr', cs]]]]]
         return ['let', [[s, self.expr(STR, d, env)]],
-                ['if', ['memv', '#t', ['map', 'char-whitespace?', ['string->list', s]]], '#f', ['string->number', s]]]
+                ['if', ['or', ['memv', '#t', ['map', 'char-whitespace?', ['string->list', s]]],
+                        ['and', ['positive?', ['string-length', s]], signed_zero]],
+                 '#f', ['string->number', s]]]
 
     def flo_abs(self, d, env):
         """abs of a flonum that isn't -0.0, by adding 0.0: chibi-scheme's (abs -0.0) is -0.0."""
         return ['abs', ['+', self.expr(FLO, d, env), '0.0']]
+
+    def not_nan(self, e):
+        """The flonum expression e, or 0.5 where its value is a NaN."""
+        x = self.fresh('x')
+        return ['let', [[x, e]], ['if', ['nan?', x], '0.5', x]]
 
     def small_rat(self, d, env):
         """An exact rational whose numerator and denominator are flonums too: chibi-scheme's
@@ -1280,6 +1306,10 @@ class Gen:
         def arith(t, d, env):
             op = self.pick(['+', '-', '*', 'max', 'min'])
             e = [op] + self.args([FLO] * self.r.randint(1, 3), d, env)
+            if op in ('max', 'min'):
+                # No NaN among the arguments: chibi-scheme's (max 1. +nan.0) is 1.0, and R7RS
+                # 6.2.4 says an operation with a NaN operand returns a NaN (README.md's table).
+                e = [op] + [self.not_nan(a) for a in e[1:]]
             # Plus 0.0, which makes -0.0 0.0: R7RS doesn't say which of -0.0 and 0.0 max and min
             # return; chibi-scheme returns the first, ours what IEEE 754-2019's maximum and minimum do.
             return ['+', e, '0.0'] if op in ('max', 'min') else e
