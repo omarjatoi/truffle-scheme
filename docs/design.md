@@ -3874,7 +3874,7 @@ Each entry: the decision, why, and what was rejected.
     by a fixed-output derivation (`bazel vendor`, or nixpkgs'
     `buildBazelPackage`). It would build exactly what `bazel build` does,
     but in the sandbox: (1) bazelisk can't download Bazel, and nixpkgs'
-    Bazel 9 is 9.2.0, not `.bazelversion`'s 9.3.2; (2) the repositories'
+    Bazel 9 is 9.2.0, not `.bazelversion`'s 9.3.3; (2) the repositories'
     derivation needs a sha256 per platform, updated by hand on every change
     to `MODULE.bazel` or the lock files, with no CI to say when one is stale,
     and it is only as stable as the vendored trees' bytes; (3) on Linux the
@@ -3942,7 +3942,7 @@ Each entry: the decision, why, and what was rejected.
   | CI, no cache | 4.9 min on 7 runners (17 runner-min) | 10.3 min on 2 runners (13.7 runner-min) |
   | CI, cache from an earlier run of the same change | same | 1.7 min (all cached) |
 
-- **Bazel 9** (9.3.1, from 8.8.2, now 9.3.2; the maintainer: *"any gains from
+- **Bazel 9** (9.3.1, from 8.8.2, then 9.3.2, now 9.3.3; the maintainer: *"any gains from
   upgrading to bazel 9? if so, lets go ahead and do that"*). 9.3.1 was the
   newest 9.x at least two weeks old (9.3.2, 2026-11-05, wasn't yet).
   - *What it took.* No Starlark: the repository already loaded every rule
@@ -4031,6 +4031,16 @@ Each entry: the decision, why, and what was rejected.
     that depend on another artifact, `org.hamcrest:hamcrest`, a new
     library for nothing; the lint tools stay at GraalVM's ("Other
     versions", above).
+  - *9.3.3* (2026-11-19, taken 2026-12-07, two weeks old from 2026-12-03).
+    A patch release with one change: the JDK embedded in Bazel moves to
+    25.0.5.1 for CVE-2026-114938 (bazelbuild/bazel#32792). That JDK runs
+    only Bazel's own server; javac, the tests and the tools run on the
+    GraalVM toolchains (`--java_runtime_version` and
+    `--tool_java_runtime_version`, .bazelrc), so nothing else changes:
+    no flag, no Starlark, and `MODULE.bazel.lock` stays as it was. The
+    modules stay: their newer releases (apple_support 2.13.0, rules_cc
+    0.2.29, rules_python 2.5.2, rules_java 10.0.0) came out on 2026-12-01
+    to 2026-12-03, under two weeks ago.
 
 - **GraalVM 25.6** (25.6.5.1, released 2026-11-24, taken 2026-11-25 at the
   maintainer's request; GraalVM's releases are pinned by this section, not
