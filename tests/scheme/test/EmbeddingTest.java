@@ -47,6 +47,11 @@ import scheme.runtime.SchemeLanguage;
  */
 public class EmbeddingTest {
 
+    static {
+        // interruptAndCancelAreNotSchemeErrors interrupts a loop of calls.
+        UpstreamWorkarounds.interruptsAtARootsReturn();
+    }
+
     private static final String SCHEME = "scheme";
 
     private static Context context() {

@@ -36,7 +36,7 @@ scheme_java_library(
     ],
 )
 
-# What the test classes share (instruments, recorders): in each "full" test class's module.
+# What the test classes share (instruments, recorders, upstream workarounds): in each "full" test class's module.
 java_library(
     name = "test_support",
     srcs = [
@@ -44,6 +44,7 @@ java_library(
         "scheme/test/EventRecorder.java",
         "scheme/test/ResultProbe.java",
         "scheme/test/SectionRecorder.java",
+        "scheme/test/UpstreamWorkarounds.java",
         "scheme/test/VariableRecorder.java",
     ],
     javacopts = SCHEME_JAVACOPTS,
