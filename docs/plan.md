@@ -2223,6 +2223,68 @@ why it isn't; `docs/benchmarks.md` and `bench/thresholds.json` are regenerated
 on the final M13 code; both suites pass in every mode, including through the
 native launcher.
 
+**Exit met** (2026-12-07, at `98e8704`, locally): every task is ticked; M13-10
+is measured and not kept, its note and design.md say why, and M13-11, never
+added to this plan, was skipped on M13-10's evidence. "The final M13 code" is
+`main` after M13-08 (#347), the last M13 merge, with what landed on it since
+M13's draft: GraalVM 25.6 (#316), Bazel 9.3.3 (#346), nixpkgs `c555305`
+(#344) and M14's merges up to #353 (guard's restructuring among them). The JIT
+and the native launcher first (design.md's preamble), against M12's report
+(`docs/benchmarks.md` at `21be262a34b8`): `docs/benchmarks.md` was regenerated
+on that code plus the new thresholds (its commit, `09cf60184b4f`; `--scale 0.1
+--interpreter-timeout 60` with the native column, as M12's; 85 minutes,
+1-minute load 7.59 at the start, 21.1 at most, 9.17 at the end; 9 of the 57
+programs' JIT runs and 11 of their native runs passed 10, marked ‡).
+Geometric mean ×fastest: JIT first run 4.04 → 4.05, steady state 1.57 → 1.55,
+native first run 2.95 → 2.86, native steady 1.88 → 1.86, native with startup
+3.26 → 3.19; Chez 1.22 → 1.21. The other implementations' raw times were 1.005
+times M12's; ours over M12's were JIT first run 1.01, steady 1.00, native first
+run 0.98, native steady 1.00, native with startup 0.99. M13's gains are on the
+programs its tasks targeted: in the steady state, JIT / native, as a fraction
+of M12's time, `sboyer` 0.89 / 0.79, `fibc` 0.79 / 0.79, `ctak` 0.85 / 0.90,
+`nboyer` 0.92 / 0.87, `graphs` 0.84 / 1.00, `cpstak` 0.90 / 1.00, `matrix`
+1.08 / 0.82 (M13-04, M13-08); `pi` 0.85 / 0.54, and natively a first run of
+0.037 s in the report and 0.028 s in three re-runs, against the 0.038 s M12's
+exit re-measured (M13-06). `chudnovsky`, at 0.023-0.050 s a run, was 1.06-1.30
+times M12's and `compiler`'s JIT steady state 1.13, neither re-run. Ten
+programs the report put furthest from M12 were run again three times on the
+same build, JIT and native, at a 1-minute load of 5.2-6.9: most of the
+report's slowdowns were the load (`maze`'s JIT steady state 1.66 → 0.99 times
+M12's, `scheme`'s JIT first run 1.67 → 1.02, `mazefun`'s 1.40 → 1.02,
+`parsing`'s JIT steady state 1.39 → 1.02, `quicksort`'s native first run
+1.28 → 0.97, `primes`' JIT first run 1.28 → 1.01), but some held: `read1`'s
+JIT first run 1.50 (two runs of three; the third 1.02), `mperm`'s 1.28,
+`scheme`'s JIT steady state 1.18 and native first run 1.13, `paraffins`'
+native steady state 1.38 (0.97-1.33 s across the runs, against 0.90), and
+`maze`'s and `quicksort`'s native steady states 1.16 and 1.15 (the report's
+1.17 and 1.56), all left for M14's follow-ups. The worst ratios left, steady ×fastest on
+the JIT: `pi` 7.1, `compiler` 6.6, `cpstak` 5.4, `matrix` 4.4, `sboyer` 4.3;
+natively: `compiler` 7.3, `cpstak` 6.1, `sboyer` 5.3, `pi` 5.1. Median peak
+RSS: JIT 954 → 948 MB, native 189 → 195. The interpreter, not a target:
+45.78 → 44.58 ×fastest, raw times 0.99 times M12's, 53 of 57 within its 60 s
+limit (`tak` back within it), peak RSS 723 → 702 MB.
+`bench/thresholds.json` was re-measured on `98e8704` (14 runs, one after
+another; the load rule, M13-01's, left out 2 whose 1-minute load peaked at
+11.16 and 11.38; the 12 used peaked at 6.17-9.57): the geometric mean of the
+25 baselines is 0.99 times M12's, each 0.89-1.06 of its M12 baseline, with
+`deriv` 102.5 → 92.2 ms (0.90), `ctak` 97.6 → 86.8 (0.89) and `fibc` 57.6 →
+53.3 (0.93) faster (M13-04), and `takl` 108.8 → 115.2 (1.06) and `startup`
+303.6 → 320.6 (1.06) slower. `startup` rose across the runs, 275.6 ms in
+the first and 320-332 in the last eight, while the load rose; 12 runs of
+`9bb7276` (before #348-#353) two hours earlier, at a load of 5-7, gave
+277-314 (median 289.3), so it needs an A/B before it is called a regression.
+`peval`'s runs were 87.6-118.0 ms, two of them above 115, so its threshold is
+1.48 times its baseline. Suites, on `98e8704`: `bazel test //...` with `//tests:readme_native`,
+`//tests:conformance_native`, `//tests:space_native`, `//tests:memory_native`,
+`//tests:launcher_vm_native` and `//tests:compile_bound_native` passes (798
+tests, every conformance section interpreted, compiled and under both
+tortures); `//tests:launcher_vm_native` passes for this Mac
+(`--platforms=//bazel/platforms:macos_arm64`); `bazel run //:r7rs -- test`
+with `--compile`, `--torture` and `--torture-owned` passes chibi 1225/1225
+and Larceny 2160/2166 (the six listed exceptions); the native launcher the
+report used (`bazel-bin/scheme-native`, built on the M3 Max) passes the same
+both interpreted and with `--compile`.
+
 ## M14 · Memory, errors and robustness
 
 What M13's "Not here" left for M14, and the follow-ups of M13's PRs
