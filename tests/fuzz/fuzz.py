@@ -48,35 +48,21 @@ _CHIBI_ONE_DIGIT_EXPONENT = re.compile(r'(?<![\w.#\\|])(-?\d)e(?=[+-]\d)')
 
 
 # - A negative rational whose denominator is 2^62, where chibi's fixnums end: chibi writes
-#   (/ -1 (expt 2 62)) as -1/-4611686018427387904.
-_CHIBI_NEGATIVE_DENOMINATOR = re.compile(r'(?<![\w.#\\|])(-\d+)/-(\d+)')
+#   (/ -1 (expt 2 62)) as -1/-4611686018427387904. Only that denominator: `"-7/-1"`, a string, is
+#   no ratio (M14-12's campaign found the driver turning it into `"-7/1"`). The rewrites apply
+#   inside strings too, which `number->string` makes and `display` writes without quotes.
+_CHIBI_NEGATIVE_DENOMINATOR = re.compile(r'(?<![\w.#\\|])(-\d+)/-(4611686018427387904)(?![\w./])')
 # - Bytevectors: chibi writes their bytes in hexadecimal, `#u8(#x28 #xA4)`; R7RS 6.9 leaves the
 #   notation of the numbers to the implementation, and ours writes `#u8(40 164)`.
 _CHIBI_BYTEVECTOR = re.compile(r'#u8\(([^()]*)\)')
 _HEX_BYTE = re.compile(r'#x([0-9A-Fa-f]+)')
 
 
-# What the rewrites leave alone: string literals and |symbols| as `write` writes them, and
-# characters (`#\"` doesn't start a string). `"-7/-1"` is a string, not a ratio: M14-12's
-# campaign found the driver turning it into `"-7/1"`.
-_LITERAL = re.compile(r'#\\.|"(?:[^"\\]|\\.)*"|\|(?:[^|\\]|\\.)*\|', re.DOTALL)
-
-
-def _normalize_datum(out):
+def normalize_chibi(out):
     out = _CHIBI_ONE_DIGIT_EXPONENT.sub(r'\1.0e', out)
     out = _CHIBI_NEGATIVE_DENOMINATOR.sub(r'\1/\2', out)
     return _CHIBI_BYTEVECTOR.sub(lambda m: '#u8(' + _HEX_BYTE.sub(lambda h: str(int(h.group(1), 16)), m.group(1)) + ')',
                                  out)
-
-
-def normalize_chibi(out):
-    """chibi-scheme's stdout with its known departures undone, outside strings, symbols and
-    characters."""
-    parts, end = [], 0
-    for m in _LITERAL.finditer(out):
-        parts += [_normalize_datum(out[end:m.start()]), m.group(0)]
-        end = m.end()
-    return ''.join(parts + [_normalize_datum(out[end:])])
 
 
 class Result:

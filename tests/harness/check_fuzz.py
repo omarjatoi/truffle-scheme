@@ -11,23 +11,20 @@ import smoke
 
 
 class NormalizeChibi(unittest.TestCase):
-    """fuzz.normalize_chibi: chibi-scheme's notation rewritten to ours, but only in its data."""
+    """fuzz.normalize_chibi: chibi-scheme's notation rewritten to ours, and nothing else."""
 
     def test_the_departures_are_undone(self):
         self.assertEqual(fuzz.normalize_chibi('1e+21 -2e-07\n'), '1.0e+21 -2.0e-07\n')
         self.assertEqual(fuzz.normalize_chibi('(-1/-4611686018427387904)\n'), '(-1/4611686018427387904)\n')
         self.assertEqual(fuzz.normalize_chibi('#u8(#x28 #xA4)\n'), '#u8(40 164)\n')
+        # In a string too: number->string writes them the same way.
+        self.assertEqual(fuzz.normalize_chibi('"1e+21"\n'), '"1.0e+21"\n')
 
-    def test_strings_are_left_alone(self):
-        # The campaign's seed 1004 wrote the string "-7/-1": it is no ratio.
-        for text in ('"-7/-1"\n', '"1e+21"\n', '"#u8(#x28)"\n', '("a\\"-7/-1" . "\\\\")\n'):
+    def test_a_string_like_a_ratio_is_left_alone(self):
+        # The campaign's seed 1004 wrote the string "-7/-1" (string-copy! of its "-" into
+        # number->string's "-7/11"): no ratio of chibi-scheme's.
+        for text in ('"-7/-1"\n', '-7/-1\n', '"-1/-46116860184273879040"\n', '"-1/-4611686018427387904.5"\n'):
             self.assertEqual(fuzz.normalize_chibi(text), text)
-
-    def test_symbols_and_characters_are_left_alone(self):
-        self.assertEqual(fuzz.normalize_chibi('|1e+21|\n'), '|1e+21|\n')
-        # A character `"` or `|` doesn't start a string or a symbol.
-        self.assertEqual(fuzz.normalize_chibi('(#\\" 1e+21 #\\| -1/-4611686018427387904)\n'),
-                         '(#\\" 1.0e+21 #\\| -1/4611686018427387904)\n')
 
 
 class Minimiser(unittest.TestCase):

@@ -516,8 +516,8 @@ harness_test(
     size = "small",
 )
 
-# The fuzzer's driver (tests/fuzz/README.md, plan.md M14-12): chibi-scheme's departures undone only
-# in its data, the minimiser's drift, a campaign's shards. No program runs.
+# The fuzzer's driver (tests/fuzz/README.md, plan.md M14-12): chibi-scheme's departures undone and
+# nothing else, the minimiser's drift, a campaign's shards. No program runs.
 harness_test(
     name = "fuzz_driver",
     check = "fuzz",
