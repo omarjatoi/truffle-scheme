@@ -2315,8 +2315,9 @@ Each entry: the decision, why, and what was rejected.
 - The runtime supports prompts with tags. A capture stops at the nearest
   prompt with a matching tag.
 - `guard` is a prelude macro over the procedure `%guard`, which takes the
-  body as a thunk and the clauses as a procedure. It installs a prompt (with
-  a fresh tag) and a handler.
+  body as a thunk and the clauses as a procedure. It installs a handler, and
+  inside it a prompt (with a fresh tag), which calls the body (D13, "A tail
+  call to an internal prompt").
   On `raise`, the handler captures up to the guard's prompt (only the frames
   between `raise` and `guard`), returns to the guard frame, rewinds `DynEnv`,
   and evaluates the clauses there, in the guard's own continuation as the spec
@@ -4345,7 +4346,7 @@ Each entry: the decision, why, and what was rejected.
   | A macro that defines a procedure, `(def-getter get)` | The procedure's root and code at the defining use; its frames named by the user's name, `get` | A breakpoint on the defining use's line stops in the procedure too |
   | `do` | The loop's procedure at the `do`, named by its location (`<lambda@do.scm:2:3>`); the test, steps, commands and result where written | Each command is a statement; the loop's test and next iteration are statements at the `do` |
   | `case` | Each clause's code where written | A clause is an `if`'s branch, no statement: a breakpoint on its line stops at the `case` |
-  | `guard` | The body and the clauses are procedures located at the guard; an error in a clause where written | The body's expressions are statements; a breakpoint on a caught `raise` is hit again as its frame ends, then a step stops in the clauses, at the guard ("Ending a guard's frames for tools") |
+  | `guard` | The body and the clauses are procedures located at the guard; an error in a clause where written | The body's expressions are statements; a breakpoint on a caught `raise` is hit again as its frame ends, then a step stops in the clauses, at the guard ("Ending a guard's frames for tools"), as it does over a `raise` that is the body's last expression ("A tail call to an internal prompt") |
   | `parameterize` | The body is a procedure located at the `parameterize`; its code where written | The body's expressions are statements |
   | `define-record-type` | Its procedures are primitives: an error is at their call | The definition is statements at the form |
   | `delay` | The promise's procedure at the `delay`, its expression where written | The expression is no statement (an operand in the template): a breakpoint on its line stops at the enclosing statement; a step over `force` stops in the promise's procedure, at the `delay` |
@@ -4523,7 +4524,9 @@ Each entry: the decision, why, and what was rejected.
       traces (the error messages were the same), and a step out of a frame
       resumed from the heap then ran to the end instead of stopping in
       `<prompt>` (M12-07's `SteppingTest`). So M7-02's budget stays 6 and
-      the prompts stay external.
+      the prompts stay external. (M14-04 then made `call/cc`'s and
+      `%call-with-prompt`'s internal, for traces, D8's (c): "A tail call to
+      an internal prompt", below.)
     - *Measured.* Copies of each build, an Apple M3 Max shared with other
       agents. Each program in a process of its own, 15 iterations at
       `bench-check`'s workloads, the first iteration and the median of the
@@ -4615,6 +4618,85 @@ Each entry: the decision, why, and what was rejected.
       the original frames to end them (rule 3: the continuation may yet be
       reinstated); a frame slot for a frame's identity (a slot in every
       frame, where the arguments array is one already).
+  - *A tail call to an internal prompt (M14-04's follow-up).* `call/cc`'s
+    prompt (`EscapeRootNode`) and `guard`'s (`%call-with-prompt`) are
+    internal roots (M14-04, D8's (c)), and Truffle's debugger looks past an
+    internal frame for the caller of a frame that returns
+    (`DebuggerSession.findCurrentCaller`). A frame that such a prompt's
+    driver called, and that ended in a tail call, returned the call to the
+    driver, which makes it. To the debugger the frame had returned, so a
+    step in it stopped after the call in the nearest frame that isn't
+    internal, the program's call of the `guard` or `call/cc`, with the tail
+    call as that call's value (`tail:3=#<tail call (raise oops)>`), though
+    that call goes on. A step over a `raise` that is a guard body's last
+    expression stopped there, and the guard's clauses ran unseen (#343's
+    follow-up). Before M14-04 it stopped in `%call-with-prompt`, at no
+    location.
+    - *The frame ends.* With tools, such a frame ends by throwing its tail
+      call (`AbandonedFrames`, the unwind exception above, carrying the
+      `TailCall`) instead of returning it, and the driver catches it and
+      makes the call. To the tools the frame has ended, as an escaped one
+      has, and the procedure it tail-calls runs in its place, at its depth:
+      a step over the tail call stops at that procedure's first statement,
+      and over a call of `raise` that the guard catches, in the clauses. A
+      frame whose caller is shown keeps the convention below (D13's
+      `#<tail call (g 2)>`): it returns its tail call, and a step stops
+      after the call in the caller, which makes it. Not under `UNTRUSTED`,
+      as above.
+    - *Which frame.* The driver of an internal prompt marks the call it
+      makes with its procedure and the stack use the frame runs at
+      (`SchemeContext.promptCallUse`; each non-tail call adds to the stack
+      use, "Stack-depth spill", so no frame nested in it has the same), and
+      unmarks it when the call ends; a frame of that procedure at that stack
+      use throws. Not the arguments array's identity: compiled code may run
+      on a copy of it (`SchemeRootNode.releaseArguments`).
+    - *`guard`'s body is its prompt's thunk.* The prompt called a prelude
+      thunk that installed the handler (`with-exception-handler`) and
+      called the body (`call-with-values`), so the body's tail call went to
+      an internal frame that isn't a prompt, which only returns it.
+      `%guard` now installs the handler around the prompt, which calls the
+      body; the body's values come back as one object, and the guard sets
+      its own dynamic environment back when the prompt returns or aborts.
+      A guard has two frames fewer, and no `apply` of the body's values.
+      An error that leaves a frame `%call-with-prompt`'s driver called (a
+      primitive run in place as the body's last expression, D8's (g)) is
+      raised inside the prompt, by the driver, as the call site that called
+      the frame would raise it, so the guard's handler gets it with the
+      prompt still there; so is one that leaves the frame before a
+      flattened `%call-with-prompt` in a resumed continuation.
+    - *`%call-with-prompt` calls indirectly.* Its root is every guard's, so
+      its driver's inline cache kept the first bodies it saw, and inlined
+      them and what they tail-call into `%guard`'s compiled code. Compiled
+      immediately, Larceny's `write` section, whose tests all run in one
+      guard, then failed: its `call-with-values`' `(producer)` site (M13-04,
+      above) recompiled `%guard`'s `run` until Truffle's deoptimization
+      cycle detection bailed out. With no cache, a body is a call target of
+      its own, as it was behind `call-with-values`.
+    - *What it costs.* Nothing without tools: the check is on
+      `MakeTailCall`'s path with tools, after `noTags`, and the driver marks
+      its calls only behind `noTags`. With tools, two loads and compares
+      per tail call. `guard` without tools is faster, with two frames,
+      `with-exception-handler`, `call-with-values` and an `apply` fewer.
+      Copies of each build, an Apple M3 Max shared with other agents, JIT:
+      a loop of 100,000 caught raises (half a symbol raised as the body's
+      last expression, half a number raised five calls down) and one of a
+      million guards whose body returns, 15 iterations a process, the
+      first and the median of the last five, in 6 interleaved rounds that
+      run `main` twice (an A/A pair), load 4.4-6.6. Caught raises: first
+      iteration 265 ms against `main`'s 303 and 276, steady state 15.9
+      against 28.1 and 28.4; guards entered: 288 against 544 and 540, and
+      22.0 against 144.5 and 143.1.
+    - *Rejected:* the prompt roots external again (the step stopped in
+      `%call-with-prompt`, at no location, and the roots showed in traces);
+      a guard body's last expression as a non-tail call (a frame more in
+      every caught raise's capture, with or without tools); every tail call
+      thrown, with tools (no stop after a tail call in a shown caller, and
+      an exception per tail call, under the coverage tool too); the caller
+      found by a stack walk at each tail call, with tools (as costly). A
+      frame that an internal frame which isn't a prompt called (`map`'s
+      procedure) still returns its tail call to it, and a step stops after
+      the call in the program, as Truffle does past every internal frame
+      (`SteppingTest.preludeFramesAreSkipped`).
   - *Variables' reads and writes (M13-14).* Every reference to a variable
     the user's code names is tagged `ReadVariableTag`, and every `set!` of
     one, every top-level definition and every binding (M14-06, below)
@@ -4835,7 +4917,9 @@ Each entry: the decision, why, and what was rejected.
   place;
   `write` still shows only binding names. A `TailCall` (what a procedure
   ending in a tail call returns, so a debugger's return value after stepping
-  out of it) shows as the call it stands for, `#<tail call (g 2)>`.
+  out of it) shows as the call it stands for, `#<tail call (g 2)>` (a frame
+  an internal prompt called throws it instead, "A tail call to an internal
+  prompt").
 - Why: Truffle already does this well; positions and tags are data we have
   (syntax objects) handed to machinery we don't have to write.
 - *Rejected:* the Bytecode DSL's default scope (raw slots: temporaries as
