@@ -1059,9 +1059,55 @@ final class CodeGenerator {
             GlobalCell cell = ((Ast.GlobalRef) c.procedure).cell;
             List<Runnable> seq = new ArrayList<>();
             boolean tail = ctx == Ctx.TAIL && !state().lambda.program;
-            seq.add(() -> intrinsic.begin(b, cell, tail));
-            seq.addAll(arguments);
-            seq.add(() -> intrinsic.end(b));
+            int[] held = heldOperands(intrinsic, c.arguments);
+            if (held == null) {
+                seq.add(() -> intrinsic.begin(b, cell, tail));
+                seq.addAll(arguments);
+                seq.add(() -> intrinsic.end(b));
+                return valued(seq, ctx);
+            }
+            // Operands first..last into temporaries, in order, as operand first's value; then
+            // first's value and the others', each from its temporary. One whose evaluation has no
+            // effect and whose value no call changes (a constant, a variable that is never
+            // assigned) needs none: it is evaluated after the others instead.
+            int first = held[0];
+            int last = held[1];
+            BytecodeLocal[] temps = new BytecodeLocal[last + 1];
+            seq.add(() -> {
+                b.beginBlock();
+                for (int k = first; k <= last; k++) {
+                    if (!unchanging(c.arguments.get(k))) {
+                        temps[k] = b.createLocal();
+                    }
+                }
+                intrinsic.begin(b, cell, tail);
+            });
+            seq.addAll(arguments.subList(0, first));
+            seq.add(b::beginBlock);
+            for (int k = first; k <= last; k++) {
+                if (!unchanging(c.arguments.get(k))) {
+                    int index = k;
+                    seq.add(() -> b.beginStoreLocal(temps[index]));
+                    seq.add(arguments.get(k));
+                    seq.add(b::endStoreLocal);
+                }
+            }
+            for (int k = first; k <= last; k++) {
+                if (unchanging(c.arguments.get(k))) {
+                    seq.add(arguments.get(k));
+                } else {
+                    int index = k;
+                    seq.add(() -> b.emitLoadLocal(temps[index]));
+                }
+                if (k == first) {
+                    seq.add(b::endBlock);
+                }
+            }
+            seq.addAll(arguments.subList(last + 1, arguments.size()));
+            seq.add(() -> {
+                intrinsic.end(b);
+                b.endBlock();
+            });
             return valued(seq, ctx);
         }
         if (ctx == Ctx.VALUE || state().lambda.program) {
@@ -1176,6 +1222,89 @@ final class CodeGenerator {
             later.addAll(referenced(argument));
         }
         return direct;
+    }
+
+    /**
+     * The operands of an intrinsic operation that go through temporaries, {@code {first, last}}, or
+     * null for none: so that no operand the operation may read unboxed waits on the operand stack
+     * across a non-tail call that can suspend the frame (design.md "Continuations", "A resumed
+     * frame's stack operands"). A frame suspended there keeps the operand with the tag it was
+     * written with. The Bytecode DSL reconciles a resumed frame's locals with the bytecode's current
+     * quickening, but not its stack operands, so a frame suspended before the operation was
+     * quickened would deoptimize its compiled resumption, every time, compiled the same way again
+     * (docs/upstream.md, "A resumed frame's stack operands keep their old tags").
+     *
+     * <p>{@code last} is the last operand with a call in it, a call in a lambda too (a contified
+     * loop's body runs in this frame), and {@code first} the first operand before it that the
+     * operation may read unboxed ({@link Intrinsic#unboxedBeforeLast}); the operands before
+     * {@code first} are objects, as they are. None if there is no such operand, or if the operation
+     * is never quickened: the Bytecode DSL quickens an operation only when each operand it reads
+     * unboxed comes from an instruction it can quicken to produce a primitive
+     * ({@link Intrinsic#quickenedOnlyWith}), and a call's value comes from a call site (as in
+     * {@code fib}'s {@code (+ (fib (- n 1)) (fib (- n 2)))}), and the value of arithmetic or a
+     * comparison that is never quickened from its generic instruction ({@link #boxedValue}).
+     */
+    private static int[] heldOperands(Intrinsic intrinsic, List<Expr> operands) {
+        int last = -1;
+        for (int k = 0; k < operands.size(); k++) {
+            if (intrinsic.quickenedOnlyWith(k) && boxedValue(operands.get(k))) {
+                return null;
+            }
+            if (containsCall(operands.get(k))) {
+                last = k;
+            }
+        }
+        for (int k = 0; k < last; k++) {
+            if (intrinsic.unboxedBeforeLast(k)) {
+                return new int[]{k, last};
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether {@code e}'s value never comes from an instruction the Bytecode DSL can quicken to
+     * produce a primitive: a call's (a call site's), or that of arithmetic or a comparison with
+     * such an operand, which is never quickened ({@link Intrinsic#boxedUnlessQuickened}).
+     */
+    private static boolean boxedValue(Expr e) {
+        Deque<Expr> todo = new ArrayDeque<>();
+        todo.push(e);
+        while (!todo.isEmpty()) {
+            Expr x = todo.pop();
+            if (isCall(x)) {
+                return true;
+            }
+            if (x instanceof Ast.Call c && Intrinsic.of(c) instanceof Intrinsic i && i.boxedUnlessQuickened()) {
+                for (Expr operand : c.arguments) {
+                    todo.push(operand);
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether evaluating {@code e} has no effect, and gives the same value before a call as after
+     * it: a constant, or a reference to a variable that is never assigned (and isn't a letrec*
+     * variable, which an earlier reference would find uninitialized).
+     */
+    private static boolean unchanging(Expr e) {
+        return e instanceof Ast.Const || e instanceof Ast.LocalRef r && !r.var.boxed() && !r.var.letrec;
+    }
+
+    /** Whether {@code e} has a call that a call site makes in it, in its lambdas too. */
+    private static boolean containsCall(Expr e) {
+        Deque<Expr> todo = new ArrayDeque<>();
+        todo.push(e);
+        while (!todo.isEmpty()) {
+            Expr x = todo.pop();
+            if (isCall(x)) {
+                return true;
+            }
+            Closures.pushChildren(x, todo);
+        }
+        return false;
     }
 
     /** Whether {@code e} is a call that a call site makes: one not compiled to an operation of its own. */

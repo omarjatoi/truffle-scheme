@@ -84,6 +84,46 @@ enum Intrinsic {
     }
 
     /**
+     * Whether the operation may read operand {@code index} unboxed (a {@code long}, {@code double}
+     * or {@code boolean}, the root's boxing elimination) while a later operand is still to be
+     * evaluated: an operand before the last that one of its specializations takes as a primitive
+     * ({@code Intrinsics}). Such an operand mustn't wait on the operand stack across a call that can
+     * suspend the frame ({@code CodeGenerator}, design.md "Continuations").
+     */
+    boolean unboxedBeforeLast(int index) {
+        return switch (this) {
+            case ADD, SUB, MUL, DIV, QUOTIENT, REMAINDER, MODULO, NUM_EQ, LT, GT, LE, GE, EQ -> index == 0;
+            case VECTOR_SET -> index == 1;
+            default -> false;
+        };
+    }
+
+    /**
+     * Whether the Bytecode DSL quickens the operation only when operand {@code index} comes from an
+     * instruction it can quicken to produce a primitive: each operand of arithmetic and comparisons;
+     * {@code vector-set!}'s index (it stores an object, from anywhere, at an unboxed index).
+     */
+    boolean quickenedOnlyWith(int index) {
+        return switch (this) {
+            case ADD, SUB, MUL, DIV, QUOTIENT, REMAINDER, MODULO, NUM_EQ, LT, GT, LE, GE, EQ -> true;
+            case VECTOR_SET -> index == 1;
+            default -> false;
+        };
+    }
+
+    /**
+     * Whether the operation's value is a primitive only when it is quickened: arithmetic and the
+     * comparisons, whose generic instructions produce objects ({@code eq?}'s generic instruction
+     * can produce an unboxed boolean).
+     */
+    boolean boxedUnlessQuickened() {
+        return switch (this) {
+            case ADD, SUB, MUL, DIV, QUOTIENT, REMAINDER, MODULO, NUM_EQ, LT, GT, LE, GE -> true;
+            default -> false;
+        };
+    }
+
+    /**
      * Begins the operation; its operands, the arguments, follow. {@code tail}: whether the call is
      * in tail position, where the primitive's error leaves the frame ({@code Intrinsics}).
      */
