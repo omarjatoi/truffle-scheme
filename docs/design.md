@@ -3899,7 +3899,21 @@ Each entry: the decision, why, and what was rejected.
     `scheme-native` is native-image's shared library with `//:schemevm`'s
     options, and the pinned release's `launcher.cc` (its tag, at
     `bazel/graalvm.bzl`'s sha256) compiled with `//:scheme-native`'s flags by
-    the C++ compiler of Nix's stdenv.
+    the C++ compiler of Nix's stdenv. native-image is the release's
+    (`lib/svm/bin/native-image`), not nixpkgs' wrapper of it, which on Linux
+    adds glibc's static libraries to `-H:CLibraryPath`: 25.6's native-image
+    wants a symbol manifest beside each static library there, and stopped
+    with *"Missing static library symbol manifest
+    .../glibc-2.44-57-static/lib/libutil.a.symbols"*. The wrapper's `-E`
+    options, which pass stdenv's `NIX_` variables to the image builder for
+    the C compiler's wrapper, are kept. The builds set `user.home` to the
+    build's directory: Java takes it from the password database, where the
+    sandbox's user has none to write, and Truffle unpacks its attach library
+    under it (without it, the prelude image's run fell back to the
+    interpreter-only runtime and stopped at `engine.Compilation`, and on macOS
+    native-image stopped with *"Failed to create the optimized Truffle
+    runtime"*): with `JAVA_TOOL_OPTIONS`, and for native-image's builder,
+    whose JVM gets neither that nor the rest of the environment, with `-J`.
   - *What keeps it Bazel's build.* What the steps take from the BUILD files
     is data, in `nix/packages.json`: the GraalVM archives and `launcher.cc`,
     the processors, each module path's Maven artifacts, each library's
@@ -3915,7 +3929,12 @@ Each entry: the decision, why, and what was rejected.
   - *Checked.* `nix flake check` runs docs/usage.md's Nix blocks (`<!--
     readme: run nix -->`, which `//tests:readme` skips) with `nix` a shim
     that runs the packages, and a section of chibi-scheme's suite through
-    each launcher, every test passing.
+    each launcher, every test passing. Checked (2026-11-26) on this Mac
+    (aarch64-darwin), and for aarch64-linux and x86_64-linux in `nixos/nix`
+    containers with Nix's sandbox on (x86-64 under emulation: its native image
+    took 12 to 19 minutes, aarch64's 2); Determinate's Linux builder on this
+    Mac failed to start then (*"Failed to fetch Native Linux Builder guest
+    store paths"*).
   - *Rejected: Bazel inside the derivation*, with its repositories fetched
     by a fixed-output derivation (`bazel vendor`, or nixpkgs'
     `buildBazelPackage`). It would build exactly what `bazel build` does,
