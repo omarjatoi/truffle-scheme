@@ -19,7 +19,7 @@ public final class PromptProcedureRootNode extends RootNode {
 
     PromptProcedureRootNode(SchemeLanguage language) {
         super(language, PromptDriver.frameDescriptor());
-        this.driver = new PromptDriver();
+        this.driver = new PromptDriver(true);
     }
 
     @Override
@@ -33,7 +33,7 @@ public final class PromptProcedureRootNode extends RootNode {
         int use = context.stackUse;
         context.stackUse = use + StackBudget.promptCost(context);
         try {
-            Object first = driver.callThunk(arguments[2]);
+            Object first = driver.callThunkInside(arguments[2], context);
             return driver.run(frame, arguments[1], first, null, context);
         } finally {
             context.stackUse = use;

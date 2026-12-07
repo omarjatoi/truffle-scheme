@@ -147,8 +147,12 @@ public final class Capture implements TruffleObject {
         long epoch = SHARED;
     }
 
-    /** A prompt that a capture crossed, flattened into a segment list: {@code tag} and its dynamic environment. */
-    public record PromptMarker(Object tag, DynEnv dynEnv) {
+    /**
+     * A prompt that a capture crossed, flattened into a segment list: {@code tag} and its dynamic
+     * environment, and whether an error that leaves the frame before it is raised inside it
+     * ({@code %call-with-prompt}'s, {@link PromptDriver#callThunkInside}).
+     */
+    public record PromptMarker(Object tag, DynEnv dynEnv, boolean raisesInside) {
     }
 
     /** The tag of the program's prompt (design.md D6). */

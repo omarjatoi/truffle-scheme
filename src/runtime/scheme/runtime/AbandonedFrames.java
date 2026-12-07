@@ -26,10 +26,14 @@ final class AbandonedFrames extends ControlFlowException {
 
     private static final long serialVersionUID = 1L;
 
-    final transient Capture capture;
+    /**
+     * What the prompt goes on with: the capture, or the {@link TailCall} a frame its driver called
+     * ended with ({@link #endsTailCall}); null for {@link #ending}.
+     */
+    final transient Object value;
 
-    private AbandonedFrames(Capture capture) {
-        this.capture = capture;
+    private AbandonedFrames(Object value) {
+        this.value = value;
     }
 
     /**
@@ -45,6 +49,22 @@ final class AbandonedFrames extends ControlFlowException {
     @TruffleBoundary
     static AbandonedFrames of(Capture capture) {
         return new AbandonedFrames(capture);
+    }
+
+    /**
+     * Whether a frame of {@code bytecode} called with {@code arguments} ends its tail call by throwing
+     * it ({@link #tailCall}) instead of returning it: in code with tools, when the driver of an
+     * internal prompt called it ({@link PromptDriver#callWithProcedure}, design.md D13, "A tail call
+     * to an internal prompt"), and the frame has tags; not under {@code UNTRUSTED}, as {@link #unwinds}.
+     */
+    static boolean endsTailCall(Object[] arguments, BytecodeNode bytecode, SchemeContext context) {
+        return context.promptCallUse == context.stackUse && context.promptCallProcedure == arguments[0] && bytecode.getTagTree() != null && !context.materializesTags();
+    }
+
+    /** A frame that ends in {@code call}, for the internal prompt that called it ({@link #endsTailCall}). */
+    @TruffleBoundary
+    static AbandonedFrames tailCall(TailCall call) {
+        return new AbandonedFrames(call);
     }
 
     /** What the frames a guard's capture left end with, for tools: no capture ({@link Ending}). */

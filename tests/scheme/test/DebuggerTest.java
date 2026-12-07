@@ -781,10 +781,10 @@ public class DebuggerTest {
         // The frames the guard's capture suspended end for tools (design.md D13, "Ending a guard's
         // frames for tools"), and the step stops at the next statement that runs: the guard's
         // clauses, which are located at the guard, in the procedure the guard makes of them.
-        assertGuardSteps(List.of("<lambda@steps.scm:3:12>:4 @8", "<lambda@steps.scm:3:12>:5 @8", "<lambda@steps.scm:3:12>:3 @4", GUARDS_VALUE), 4, "oo");
+        assertGuardSteps(List.of("<lambda@steps.scm:3:12>:4 @6", "<lambda@steps.scm:3:12>:5 @6", "<lambda@steps.scm:3:12>:3 @4", GUARDS_VALUE), 4, "oo");
         // From a procedure the guard's body called: its frame ends, then its caller's, which
         // doesn't stop on the way.
-        assertGuardSteps(List.of("thrower:9 @9", "thrower:10 @9", "<lambda@steps.scm:13:12>:13 @4", GUARDS_VALUE), 9, "oo");
+        assertGuardSteps(List.of("thrower:9 @7", "thrower:10 @7", "<lambda@steps.scm:13:12>:13 @4", GUARDS_VALUE), 9, "oo");
         // 10,000 frames down, most of them on the heap.
         List<String> deep = steps(GUARDS, 17, "oo", false, false);
         assertEquals(deep.toString(), 4, deep.size());
@@ -812,11 +812,75 @@ public class DebuggerTest {
         assertEquals(List.of("f:7 @3", "f:8 @3", "f:9 @2", "3"), steps(program, 7, "oo", false, false));
     }
 
+    /**
+     * As {@link #GUARDS}, but each raise is a tail call: the guard body's last expression, or the
+     * last expression of a procedure the body calls, so the frame that called {@code raise} has
+     * returned before it raises.
+     */
+    private static final String TAIL_GUARDS = """
+                    (import (scheme base))
+                    (define (tail)
+                      (let ((r (guard (e ((symbol? e) 2))
+                                 (car '(1))
+                                 (raise 'oops))))
+                        (+ r 1)))
+                    (define (thrower)
+                      (car '(1))
+                      (raise 'deep))
+                    (define (nested)
+                      (let ((r (guard (e (#t 4))
+                                 (+ 1 (thrower)))))
+                        (+ r 1)))
+                    (define (direct)
+                      (let ((r (guard (e (#t 6))
+                                 (car '(1))
+                                 (thrower))))
+                        (+ r 1)))
+                    (list (tail) (nested) (direct))
+                    """;
+
+    private static final String TAIL_GUARDS_VALUE = "(3 5 7)";
+
+    private static void assertTailGuardSteps(List<String> expected, int line, String steps) {
+        assertEquals(expected, steps(TAIL_GUARDS, line, steps, false, false));
+        assertEquals(expected, steps(TAIL_GUARDS, line, steps, true, false));
+    }
+
+    @Test
+    public void aStepOverARaiseThatIsAGuardBodysLastExpressionStopsInTheClauses() {
+        // The body's frame ends as it makes the tail call, which the guard's prompt then makes
+        // (design.md D13, "A tail call to an internal prompt"); raise's capture holds none of the program's
+        // frames, and the step stops at the next statement that runs: the guard's clauses, as when
+        // a statement follows the raise. (Before, it stopped after the guard's call in tail, with
+        // the tail call as the value, and the clauses ran unseen.)
+        assertTailGuardSteps(List.of("<lambda@steps.scm:3:12>:4 @6", "<lambda@steps.scm:3:12>:5 @6", "<lambda@steps.scm:3:12>:3 @4", TAIL_GUARDS_VALUE), 4, "oo");
+    }
+
+    @Test
+    public void aStepOverARaiseThatIsTheLastExpressionOfAProcedureTheGuardBodyCallsStopsInTheClauses() {
+        // thrower returns the tail call to the body's call site, which makes it: the step stops
+        // there first, with the tail call as thrower's value (design.md D13). The body's frame is
+        // then the capture's, and ends for tools; the next step stops in the clauses. (The
+        // breakpoint is in thrower, which direct then calls: one on the body's line would be hit
+        // again as its frame ends, design.md D13.)
+        assertTailGuardSteps(List.of("thrower:8 @7", "thrower:9 @7", "<lambda@steps.scm:11:12>:12=#<tail call (raise deep)> @6", "<lambda@steps.scm:11:12>:11 @4",
+                        "thrower:8 @6", TAIL_GUARDS_VALUE), 8, "ooo");
+    }
+
+    @Test
+    public void aStepOverAGuardBodysLastCallGoesOnInTheProcedureItCalls() {
+        // The body's tail call is made by the guard's prompt, in the body's place: the body's frame
+        // ends, and the step stops at thrower's first statement. thrower's own tail call to raise
+        // is the prompt's too, so the step over it stops in the clauses.
+        assertTailGuardSteps(List.of("<lambda@steps.scm:15:12>:16 @6", "<lambda@steps.scm:15:12>:17 @6", "thrower:8 @6", "thrower:9 @6", "<lambda@steps.scm:15:12>:15 @4",
+                        TAIL_GUARDS_VALUE), 16, "oooo");
+    }
+
     @Test
     public void aBreakpointOnACaughtRaiseIsHitAgainAsItsFrameEnds() {
         // Known limitation (docs/upstream.md, "A breakpoint is hit again when its frame resumes"):
         // the frame ends by resuming, inside the statement that has the breakpoint.
-        assertGuardSteps(List.of("<lambda@steps.scm:3:12>:5 @8", "<lambda@steps.scm:3:12>:5 @8", GUARDS_VALUE), 5, "o");
+        assertGuardSteps(List.of("<lambda@steps.scm:3:12>:5 @6", "<lambda@steps.scm:3:12>:5 @6", GUARDS_VALUE), 5, "o");
     }
 
     @Test

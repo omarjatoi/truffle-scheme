@@ -561,12 +561,25 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
         }
 
         @Specialization
-        static Object doMake(Object procedure, @Variadic(startOffset = 1) Object[] arguments, @Bind Node node) {
+        static Object doMake(Object procedure, @Variadic(startOffset = 1) Object[] arguments, @Bind Node node, @Bind VirtualFrame frame, @Bind BytecodeNode bytecode) {
             arguments[0] = procedure;
             if (SchemeLanguage.get(node).noTags.isValid()) {
                 return arguments;
             }
-            return new TailCall(procedure, arguments);
+            return withTools(new TailCall(procedure, arguments), node, frame.getArguments(), bytecode);
+        }
+
+        /**
+         * With a tool attached, the tail call is returned, unless an internal prompt's driver called
+         * this frame: then the frame ends by throwing it, for the driver to make (design.md D13, "A
+         * tail call to a prompt").
+         */
+        @TruffleBoundary
+        private static TailCall withTools(TailCall call, Node node, Object[] frameArguments, BytecodeNode bytecode) {
+            if (AbandonedFrames.endsTailCall(frameArguments, bytecode, SchemeContext.get(node))) {
+                throw AbandonedFrames.tailCall(call);
+            }
+            return call;
         }
 
         static PrimitiveSpec inPlace(RootCallTarget target) {

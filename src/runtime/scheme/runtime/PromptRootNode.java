@@ -48,7 +48,7 @@ public final class PromptRootNode extends RootNode {
                 first = body.call(NO_ARGUMENTS);
             } catch (AbandonedFrames e) {
                 // The program's frames got an abandoning capture, in code with tools (design.md D13).
-                first = e.capture;
+                first = e.value;
             }
             return driver.run(frame, Capture.ROOT_TAG, first, null, context);
         } catch (SchemeError e) {
