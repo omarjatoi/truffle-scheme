@@ -1,0 +1,6 @@
+# SRFI 116: its repository's test, an R7RS program over SRFI 64 that imports the sample as (ilists
+# ilists), which ilists/ilists.sld here makes (srfi 116), counted from SRFI 64's summary (chibi-scheme
+# has no (ilists ilists), so vendored.tsv has no count); and ours, for what
+# tests/diff/srfi-116-immutable-lists.scm cannot compare with chibi (tests/srfi-ours/README.md).
+tests	srfi-116-test.scm	658
+file	departures.scm	r7rs-program	33

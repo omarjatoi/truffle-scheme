@@ -154,6 +154,8 @@ Don't edit it by hand.
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 86 | `mu-and-nu.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 95 | `chibi.scm` (r7rs-program), `sort.scm` (r7rs-program), `merge.scm` (r7rs-program) | 84 | 84 | 0 |
+| SRFI 101 | `srfi-101-tests.sls` (r6rs-program), `api.scm` (r7rs-program), `shapes.scm` (r7rs-program), `quote.scm` (r7rs-program) | 86 | 86 | 0 |
+| SRFI 116 | `srfi-116-test.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
@@ -186,7 +188,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **12174** | **12173** | **1** |
+| **Total** | | **12951** | **12950** | **1** |
 <!-- srfi-tests:end -->
 
 ## The survey
@@ -266,7 +268,7 @@ Don't edit it by hand.
 | 98 | An interface to access environment variables | b | INF | — | `os-environment-variables` | yes |  | R7RS's `get-environment-variable(s)`; re-export. |
 | 99 | ERR5RS Records | a | REC | T | `records`² | yes |  | Procedural, inspection and syntactic records with single inheritance: the record runtime (D1's Static Object Model shapes) gains parents and first-class descriptors. |
 | 100 | define-lambda-object | a | REC | S | `define-lambda-object` |  |  | `define-lambda-object`: a large `syntax-rules` sample implementation. |
-| 101 | Purely Functional Random-Access Pairs and Lists | a | LIST | S | `random-access-lists` | yes | yes | Random-access lists; exports its own `pair?`, `cons`, `car`, ... Sample implementation (R6RS) and tests. |
+| 101 | Purely Functional Random-Access Pairs and Lists | a | LIST | S | `random-access-lists` | yes | yes | Random-access lists; exports its own `pair?`, `cons`, `car`, `quote`, ... Sample implementation (R6RS) and tests. Sublibraries `(srfi 101 procedures)`, `(srfi 101 syntax)` (the SRFI's `random-access-lists procedures` and `syntax`). |
 | 105 | Curly-infix-expressions | a | RDR | R | — |  |  | Curly-infix: `{` is reserved by R7RS, so reading `{a + b}` changes no valid program; on with `#!curly-infix`. |
 | 106 | Basic socket interface | a | IO | J | — |  |  | JDK socket channels, only when `Env.isSocketIOAllowed()` (the embedder's `IOAccess`), the one exception to D10's "all I/O through the Env"; blocking calls interruptible (D21, "The maintainer's calls"). |
 | 107 | XML reader syntax | a | RDR | R | — |  |  | XML literals `#<tag>...</tag>`: `#<` is an error in R7RS; expands into 108's constructors. |

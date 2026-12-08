@@ -2858,7 +2858,7 @@ list below missed it.
   - **Done when** the bar; SRFI 1's non-tail-recursive procedures (`filter`,
     `delete`, `append-map`, `fold-right`) on a list of a million elements
     under `//tests:space`'s limits.
-- [ ] **M15-10 · Immutable and random-access lists: SRFI 116 and 101**
+- [x] **M15-10 · Immutable and random-access lists: SRFI 116 and 101**
   - Depends on M15-09. 116: immutable pairs as a record type of their own
     (the sample, MIT). 101: random-access lists, from its R6RS sample,
     ported; it exports its own `pair?`, `cons`, `car`, `list` and the rest,
