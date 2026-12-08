@@ -159,7 +159,7 @@ Don't edit it by hand.
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **6063** | **6063** | **0** |
+| **Total** | | **6131** | **6131** | **0** |
 <!-- srfi-tests:end -->
 
 ## The survey
