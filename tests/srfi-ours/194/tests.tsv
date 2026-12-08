@@ -9,4 +9,6 @@ file	srfi-194-test-5.scm	r7rs-program	84
 file	srfi-194-test-6.scm	r7rs-program	162
 file	srfi-194-test-7.scm	r7rs-program	1881
 file	srfi-194-test-8.scm	r7rs-program	37
-file	generators.scm	r7rs-program	107
+file	generators.scm	r7rs-program	46
+file	generators-2.scm	r7rs-program	32
+file	generators-3.scm	r7rs-program	29

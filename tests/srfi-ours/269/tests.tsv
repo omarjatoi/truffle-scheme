@@ -1,3 +1,4 @@
 # SRFI 269's tests of ours (tests/srfi-ours/README.md).
-file	definitions.scm	r7rs-program	95
+file	definitions.scm	r7rs-program	61
+file	definitions-2.scm	r7rs-program	34
 file	examples.scm	r7rs-program	26

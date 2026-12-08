@@ -1,4 +1,4 @@
-;; Part 1 of 3 of SRFI 134's own test (ideque-tests-part.scm says how).
+;; Part 1 of 4 of SRFI 134's own test (ideque-tests-part.scm says how).
 (import (scheme base) (scheme eval) (scheme file) (scheme read) (scheme repl))
 (include "ideque-tests-part.scm")
-(run-part 1 3)
+(run-part 1 4)

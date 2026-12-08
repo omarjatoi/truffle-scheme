@@ -1,3 +1,8 @@
-# SRFI 158's tests of ours (tests/srfi-ours/README.md), beside chibi-scheme's vendored test.sld:
-# coroutine generators, what ours changes in the sample, and 221's gdelete-duplicates.
+# SRFI 158: chibi-scheme's test.sld is vendored (tests/srfi/158/), and runs in three parts of ours
+# (test-part.scm says how), its 76 tests in all; coroutine.scm is ours: coroutine generators, what
+# ours changes in the sample, and 221's gdelete-duplicates (tests/srfi-ours/README.md).
+parts	test.sld	test-1.scm	test-2.scm	test-3.scm
+file	test-1.scm	r7rs-program	17
+file	test-2.scm	r7rs-program	32
+file	test-3.scm	r7rs-program	27
 file	coroutine.scm	r7rs-program	34

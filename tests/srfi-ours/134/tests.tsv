@@ -1,5 +1,7 @@
-# SRFI 134: its repository's test, written for CHICKEN and SRFI 64, run by ours in three parts
+# SRFI 134: its repository's test, written for CHICKEN and SRFI 64, run by ours in four parts
 # (ideque-tests-part.scm says how; tests/srfi-ours/README.md).
+parts	srfi-134-tests.scm	ideque-tests-1.scm	ideque-tests-2.scm	ideque-tests-3.scm	ideque-tests-4.scm
 file	ideque-tests-1.scm	r7rs-program	24
-file	ideque-tests-2.scm	r7rs-program	57
-file	ideque-tests-3.scm	r7rs-program	38
+file	ideque-tests-2.scm	r7rs-program	44
+file	ideque-tests-3.scm	r7rs-program	21
+file	ideque-tests-4.scm	r7rs-program	30
