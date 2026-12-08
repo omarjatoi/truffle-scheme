@@ -1,19 +1,24 @@
 """Vendoring the conformance suites: chibi-scheme's r7rs-tests.scm into tests/r7rs/ (M1-01), and
-Larceny's R7RS tests into tests/r7rs-larceny/ (M4-11), each counted by running it under chibi-scheme.
+Larceny's R7RS tests into tests/r7rs-larceny/ (M4-11), each counted by running it under chibi-scheme;
+and the SRFIs' own tests into tests/srfi/ (M15-02), run under chibi-scheme where it has the SRFI.
 
-`bazel run //:r7rs -- vendor-chibi ...` or `vendor-larceny ...`; main.py sets RUNTIME and CHIBI.
+`bazel run //:r7rs -- vendor-chibi ...`, `vendor-larceny ...` or `vendor-srfi ...`; main.py sets
+RUNTIME, CHIBI and CHIBI_SRC.
 """
 
 import argparse
 import hashlib
+import html
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 from os.path import exists, join
 
-from harness import LarcenySuite, Section, count_results, count_section, fail, log, repo_root, run_chibi, run_ours, vm_args
+from harness import (LarcenySuite, Section, count_results, count_section, fail, log, repo_root, run_chibi, run_ours, vm_args,
+                     workspace)
 
 RUNTIME = []  # [harness.Runtime] of the launcher
 CHIBI = []  # [path of chibi-scheme]
@@ -232,3 +237,393 @@ def r7rs_vendor_larceny(args):
         for row in table:
             f.write('\t'.join(row) + '\n')
     log(f'wrote {len(copied)} files and {len(table)} sections ({sum(int(r[6]) for r in table)} tests) to tests/r7rs-larceny')
+
+
+# The SRFIs' own tests (plan.md M15-02, design.md D21 "Testing"): each SRFI's into tests/srfi/<N>/,
+# from its repository at a pinned commit, or from chibi-scheme's lib/srfi/<N>/test.sld where the
+# repository has none, with a provenance header and the licence, then run under chibi-scheme where
+# chibi has the SRFI. The directory's vendored.tsv pins the commit, names the files and records
+# chibi's counts, so that running the command again changes nothing (tests/srfi/README.md).
+
+CHIBI_SRC = []  # [directory of chibi-scheme's source, @chibi_src]
+
+SRFI_REPOSITORY = 'https://github.com/scheme-requests-for-implementation/srfi-{}'
+CHIBI_REPOSITORY = 'https://github.com/ashinn/chibi-scheme'
+SRFI_MANIFEST = 'vendored.tsv'
+SRFI_LICENCE = 'COPYING'
+# The files that get the provenance header, as Scheme comments; any other file is copied as it is.
+SCHEME_EXTENSIONS = ('.scm', '.sld', '.sls', '.sps', '.ss', '.sch', '.scheme')
+# A repository's candidates for its tests, listed when no files are named: Scheme source whose path
+# says test or check.
+_TEST_PATH = re.compile(r'(?i)test|check')
+# A repository's own licence files, copied as they are besides the SRFI's notice.
+_LICENCE_PATH = re.compile(r'^(LICEN[CS]E[^/]*|LICENSES/[^/]+)$')
+_ANSI = re.compile(r'\x1b\[[0-9;]*m')
+
+
+class SrfiSource:
+    """Where a SRFI's tests come from: its repository at a commit, or chibi-scheme's test.sld."""
+
+    def __init__(self, origin, location, revision, files):
+        self.origin = origin  # 'repository' or 'chibi'
+        self.location = location  # the repository's URL, or chibi-scheme's
+        self.revision = revision  # the commit, or chibi-scheme's version
+        self.files = list(files)  # their paths upstream
+
+
+def _sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read_srfi_manifest(path):
+    """A vendored.tsv's source, or None if there is none."""
+    if not exists(path):
+        return None
+    source, files = None, []
+    with open(path, encoding='utf-8') as f:
+        for line in f:
+            if line.startswith('#') or not line.strip():
+                continue
+            row = line.rstrip('\n').split('\t')
+            if row[0] == 'source':
+                source = row[1:4]
+            elif row[0] == 'file':
+                files.append(row[2])
+    if source is None or len(source) != 3:
+        fail(f'{path}: no source row')
+    return SrfiSource(source[0], source[1], source[2], files)
+
+
+def _skip_atmosphere(text, i, directives):
+    """The index of the first datum at or after i, past whitespace, comments and #! lines (whose
+    text goes into directives)."""
+    while i < len(text):
+        if text[i].isspace():
+            i += 1
+        elif text[i] == ';':
+            j = text.find('\n', i)
+            i = len(text) if j < 0 else j + 1
+        elif text.startswith('#|', i):
+            depth, i = 1, i + 2
+            while i < len(text) and depth:
+                if text.startswith('#|', i):
+                    depth, i = depth + 1, i + 2
+                elif text.startswith('|#', i):
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+        elif text.startswith('#!', i):
+            j = text.find('\n', i)
+            j = len(text) if j < 0 else j
+            directives.append(text[i:j].strip())
+            i = j
+        else:
+            break
+    return i
+
+
+def _form_end(text, i):
+    """The index just past the parenthesised form at i (strings, characters and comments skipped)."""
+    depth = 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            i += 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == '\\' else 1
+        elif c == ';':
+            j = text.find('\n', i)
+            i = len(text) - 1 if j < 0 else j
+        elif text.startswith('#\\', i):
+            i += 2
+        elif c in '([':
+            depth += 1
+        elif c in ')]':
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return i
+
+
+def srfi_file_kind(number, path, data):
+    """What a vendored file is, from its first form: chibi-test (chibi-scheme's (srfi N test)
+    library, which exports run-tests), r7rs-program, r7rs-library, r6rs-program, r6rs-library,
+    included (other Scheme source: what another file includes or loads), or data (not Scheme)."""
+    if not path.endswith(SCHEME_EXTENSIONS):
+        return 'data'
+    text = data.decode('utf-8', errors='replace').lstrip('﻿')
+    directives = []
+    i = _skip_atmosphere(text, 0, directives)
+    head = re.match(r'[(\[]\s*([^\s()\[\]]+)', text[i:])
+    keyword = head.group(1) if head else None
+    form = text[i:_form_end(text, i)] if head else ''
+    r6rs = '#!r6rs' in directives or re.search(r'[(\[]\s*rnrs\b', form) is not None
+    if keyword == 'import':
+        return 'r6rs-program' if r6rs else 'r7rs-program'
+    if keyword == 'library':
+        return 'r6rs-library'
+    if keyword == 'define-library':
+        if re.match(r'\(define-library\s+\(srfi\s+%d\s+test\)' % number, form) and 'run-tests' in form:
+            return 'chibi-test'
+        return 'r7rs-library'
+    return 'included'
+
+
+def _html_text(fragment):
+    fragment = re.sub(r'(?i)<br\s*/?>|</p>|<p\b[^>]*>|</li>|</h[1-6]>', '\n\n', fragment)
+    fragment = html.unescape(re.sub(r'<[^>]+>', '', fragment))
+    return '\n\n'.join(p for p in (' '.join(p.split()) for p in re.split(r'\n\s*\n', fragment)) if p)
+
+
+def srfi_copyright(document):
+    """The text of a SRFI document's Copyright section: from the first heading that says Copyright
+    to the next heading of its level or above, a rule or the end. None if it has none."""
+    headings = list(re.finditer(r'(?is)<h([1-6])\b[^>]*>(.*?)</h\1\s*>', document))
+    for k, heading in enumerate(headings):
+        if 'copyright' in _html_text(heading.group(2)).lower():
+            level = int(heading.group(1))
+            end = next((h.start() for h in headings[k + 1:] if int(h.group(1)) <= level), len(document))
+            rule = re.compile(r'(?i)<hr\b|</body>').search(document, heading.end(), end)
+            return _html_text(document[heading.end():rule.start() if rule else end]) or None
+    return None
+
+
+def _git(args, cwd=None):
+    p = subprocess.run(['git'] + args, cwd=cwd, capture_output=True, text=True, check=False)
+    if p.returncode != 0:
+        fail(f'git {" ".join(args)}: {p.stderr.strip()}')
+    return p.stdout
+
+
+def _fetch(url, commit, directory):
+    """Checks out url at commit (a full hash, or HEAD for its default branch's) in directory;
+    returns the commit's hash."""
+    if commit == 'HEAD':
+        commit = _git(['ls-remote', url, 'HEAD']).split()[0]
+    os.makedirs(directory)
+    _git(['init', '-q'], cwd=directory)
+    _git(['fetch', '-q', '--depth', '1', url, commit], cwd=directory)
+    _git(['checkout', '-q', 'FETCH_HEAD'], cwd=directory)
+    return commit
+
+
+def _checkout(number, commit, sources, work):
+    """SRFI number's repository at commit (None: HEAD), from sources/srfi-<N> (checkouts named on
+    the command line) or fetched into work. Returns (directory, commit)."""
+    if not sources:
+        directory = join(work, f'srfi-{number}')
+        return directory, _fetch(SRFI_REPOSITORY.format(number), commit or 'HEAD', directory)
+    directory = join(sources, f'srfi-{number}')
+    if not os.path.isdir(directory):
+        fail(f'SRFI {number}: no checkout {directory}')
+    if exists(join(directory, '.git')):
+        head = _git(['rev-parse', 'HEAD'], cwd=directory).strip()
+        if commit not in (None, 'HEAD', head):
+            fail(f'SRFI {number}: {directory} is at {head}, not {commit}')
+        return directory, head
+    if commit in (None, 'HEAD'):
+        fail(f'SRFI {number}: {directory} is no git checkout: name its commit with --commit')
+    return directory, commit
+
+
+def _tree_files(directory):
+    """Every file under directory, as a relative path with /, in a fixed order."""
+    files = []
+    for dirpath, dirnames, filenames in os.walk(directory):
+        dirnames[:] = sorted(d for d in dirnames if d != '.git')
+        files += [os.path.relpath(join(dirpath, n), directory).replace(os.sep, '/') for n in sorted(filenames)]
+    return files
+
+
+def _chibi_version():
+    with open(join(CHIBI_SRC[0], 'VERSION'), encoding='utf-8') as f:
+        return f.read().strip()
+
+
+def _chibi_has(number):
+    return exists(join(CHIBI_SRC[0], 'lib', 'srfi', f'{number}.sld'))
+
+
+def _chibi_test(number):
+    """chibi-scheme's test.sld for SRFI number, as a source."""
+    path = f'lib/srfi/{number}/test.sld'
+    if not exists(join(CHIBI_SRC[0], path)):
+        fail(f'SRFI {number}: chibi-scheme has no {path}')
+    return SrfiSource('chibi', CHIBI_REPOSITORY, _chibi_version(), [path])
+
+
+def srfi_counts(output, status):
+    """(passed, run, how) from a test's output: (chibi test)'s last summary, SRFI 64's or SRFI 78's,
+    else its exit status (a test with checks of its own: one test, passed when it exits with 0)."""
+    output = _ANSI.sub('', output)
+    summaries = re.findall(r'^(\d+) out of (\d+) \([^)]*\) tests? passed', output, re.MULTILINE)
+    if summaries:
+        passed, run = summaries[-1]
+        return int(passed), int(run), '(chibi test)'
+    srfi64 = dict(re.findall(r'^# of (expected passes|unexpected failures|expected failures|unexpected successes)'
+                             r'\s+(\d+)', output, re.MULTILINE))
+    if srfi64:
+        passed = int(srfi64.get('expected passes', 0)) + int(srfi64.get('expected failures', 0))
+        failed = int(srfi64.get('unexpected failures', 0)) + int(srfi64.get('unexpected successes', 0))
+        return passed, passed + failed, '(srfi 64)'
+    srfi78 = re.findall(r'\*\*\* checks \*\*\* : (\d+) correct, (\d+) failed', output)
+    if srfi78:
+        correct, failed = srfi78[-1]
+        return int(correct), int(correct) + int(failed), '(srfi 78)'
+    return (1 if status == 0 else 0), 1, f'exit {status}'
+
+
+def _run_under_chibi(number, out_dir, kinds):
+    """vendored.tsv's chibi rows: each test chibi-scheme can run (an R7RS program, or its own
+    (srfi N test) library), run in a copy of the directory."""
+    if not _chibi_has(number):
+        return [('-', '-', '-', f'chibi-scheme has no (srfi {number})')]
+    runnable = [(path, kind) for path, kind in kinds if kind in ('chibi-test', 'r7rs-program')]
+    if not runnable:
+        return [('-', '-', '-', 'no R7RS program or (srfi N test) library to run')]
+    rows = []
+    for path, kind in runnable:
+        with tempfile.TemporaryDirectory(prefix=f'vendor-srfi-{number}-') as work:
+            tests = join(work, 'tests')
+            shutil.copytree(out_dir, tests)
+            if kind == 'chibi-test':
+                # The copy, not chibi's own lib/srfi/<N>/test.sld: its directory is searched first.
+                libraries = join(work, 'lib')
+                os.makedirs(join(libraries, 'srfi', str(number)))
+                shutil.copyfile(join(tests, path), join(libraries, 'srfi', str(number), 'test.sld'))
+                program = join(work, 'run.scm')
+                with open(program, 'w', encoding='utf-8') as f:
+                    f.write(f'(import (scheme base) (srfi {number} test))\n(run-tests)\n')
+                command = [CHIBI[0], '-I', libraries, program]
+            else:
+                command = [CHIBI[0], '-A', tests, join(tests, path)]
+            try:
+                p = subprocess.run(command, cwd=tests, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, errors='replace', timeout=900, check=False)
+                output, status = p.stdout, p.returncode
+            except subprocess.TimeoutExpired as e:
+                output, status = (e.stdout or b'').decode('utf-8', errors='replace'), 'timeout'
+        passed, run, how = srfi_counts(output, status)
+        log(f'SRFI {number}: {path} under chibi-scheme: {passed} of {run} tests pass, by {how}')
+        if passed < run:
+            log(output[-3000:])
+        rows.append((path, str(passed), str(run), how))
+    return rows
+
+
+def _srfi_source(number, parsed, previous, work):
+    """The source of SRFI number's tests, and the directory its files are in."""
+    if parsed.chibi or (previous and previous.origin == 'chibi' and not parsed.files and not parsed.commit):
+        return _chibi_test(number), CHIBI_SRC[0]
+    pinned = previous if previous and previous.origin == 'repository' else None
+    directory, commit = _checkout(number, parsed.commit or (pinned and pinned.revision), parsed.source, work)
+    files = parsed.files or (pinned and pinned.files)
+    if not files:
+        candidates = [f for f in _tree_files(directory) if f.endswith(SCHEME_EXTENSIONS) and _TEST_PATH.search(f)]
+        if candidates:
+            fail(f'SRFI {number}: name the files to vendor with --files, the tests and what they include or '
+                 f'load (its repository at {commit}): {" ".join(candidates)}')
+        if not exists(join(CHIBI_SRC[0], 'lib', 'srfi', str(number), 'test.sld')):
+            fail(f'SRFI {number}: neither its repository (at {commit}) nor chibi-scheme has tests: ours go beside '
+                 'the vendored ones (plan.md M15-03)')
+        log(f"SRFI {number}: its repository has no tests at {commit}; taking chibi-scheme's")
+        return _chibi_test(number), CHIBI_SRC[0]
+    return SrfiSource('repository', SRFI_REPOSITORY.format(number), commit, files), directory
+
+
+def _vendor_srfi(number, parsed, out_root, work):
+    out_dir = join(out_root, str(number))
+    source, upstream = _srfi_source(number, parsed, read_srfi_manifest(join(out_dir, SRFI_MANIFEST)), work)
+    if source.origin == 'chibi':
+        what = f'chibi-scheme {source.revision}'
+        # chibi's test.sld at the top; a repository's files at their paths, so includes still work.
+        targets = [os.path.basename(f) for f in source.files]
+    else:
+        what = f'{source.location} at {source.revision}'
+        targets = list(source.files)
+    for target in targets:
+        if target in (SRFI_MANIFEST, SRFI_LICENCE):
+            fail(f'SRFI {number}: {target} would be replaced by the file of that name the command writes')
+    # Everything is read before anything is written, so that a failure leaves the directory as it was.
+    contents, kinds, rows = {}, [], []
+    for path, target in zip(source.files, targets):
+        if not os.path.isfile(join(upstream, path)):
+            fail(f'SRFI {number}: {what} has no {path}')
+        with open(join(upstream, path), 'rb') as f:
+            data = f.read()
+        kind, digest = srfi_file_kind(number, path, data), _sha256(data)
+        if path.endswith(SCHEME_EXTENSIONS):
+            data = (f';; Vendored from {what}:\n'
+                    f';; {path} (sha256 {digest}).\n'
+                    f';; Generated by `bazel run //:r7rs -- vendor-srfi {number}`; read-only (AGENTS.md). '
+                    f'Licence: {SRFI_LICENCE}, tests/srfi/README.md.\n').encode('utf-8') + data
+        contents[target] = data
+        kinds.append((target, kind))
+        rows.append(('file', target, path, digest, kind))
+    if source.origin == 'chibi':
+        with open(join(upstream, 'COPYING'), 'rb') as f:
+            contents[SRFI_LICENCE] = f.read()
+        rows.append(('licence', SRFI_LICENCE, f"chibi-scheme's COPYING (BSD-3-Clause)"))
+    else:
+        document = join(upstream, f'srfi-{number}.html')
+        notice = None
+        if exists(document):
+            with open(document, encoding='utf-8', errors='replace') as f:
+                notice = srfi_copyright(f.read())
+        if notice is None:
+            fail(f"SRFI {number}: no Copyright section in srfi-{number}.html ({what}) to take its licence from")
+        notice = '\n\n'.join(textwrap.fill(p, 78) for p in notice.split('\n\n'))
+        contents[SRFI_LICENCE] = (f'The copyright and permission notice of SRFI {number}, the Copyright section of\n'
+                                  f'srfi-{number}.html in {source.location}\n'
+                                  f'at {source.revision}. Generated by `bazel run //:r7rs -- vendor-srfi {number}`.\n\n'
+                                  f'{notice}\n').encode('utf-8')
+        rows.append(('licence', SRFI_LICENCE, f"the Copyright section of srfi-{number}.html, the SRFI's licence"))
+        for path in _tree_files(upstream):
+            if _LICENCE_PATH.match(path):
+                with open(join(upstream, path), 'rb') as f:
+                    contents[path] = f.read()
+                rows.append(('licence', path, "the repository's"))
+    shutil.rmtree(out_dir, ignore_errors=True)
+    for target, data in contents.items():
+        os.makedirs(os.path.dirname(join(out_dir, target)), exist_ok=True)
+        with open(join(out_dir, target), 'wb') as f:
+            f.write(data)
+    rows += [('chibi',) + row for row in _run_under_chibi(number, out_dir, kinds)]
+    with open(join(out_dir, SRFI_MANIFEST), 'w', encoding='utf-8') as f:
+        f.write(f"# SRFI {number}'s tests. Generated by `bazel run //:r7rs -- vendor-srfi {number}`;\n"
+                '# read-only (AGENTS.md, tests/srfi/README.md). Rows: source (repository or chibi, its URL, the\n'
+                '# commit or version); file (path here, path upstream, sha256 upstream, kind); licence (file, what it\n'
+                f'# is); chibi (a test run under chibi-scheme {_chibi_version()}: tests passed, tests run, counted by).\n')
+        for row in [('source', source.origin, source.location, source.revision)] + rows:
+            f.write('\t'.join(row) + '\n')
+    log(f'SRFI {number}: wrote {len(contents)} files to {os.path.relpath(out_dir)}, from {what}')
+
+
+def r7rs_vendor_srfi(args):
+    """copy SRFIs' own tests into tests/srfi/<N>/ and run them under chibi-scheme (M15-02)"""
+    parser = argparse.ArgumentParser(
+        prog='bazel run //:r7rs -- vendor-srfi',
+        description="Vendors each SRFI's tests, at the commit and with the files its tests/srfi/<N>/vendored.tsv "
+        'names if it has one (tests/srfi/README.md).')
+    parser.add_argument('numbers', nargs='+', type=int, metavar='N')
+    parser.add_argument('--commit', help="the repository's commit: a full hash, or HEAD for its default branch's "
+                        '(default: the pinned one, else HEAD)')
+    parser.add_argument('--files', nargs='+', metavar='PATH', help='the files to vendor, as paths in the repository: '
+                        'the tests and what they include or load (default: the pinned ones)')
+    parser.add_argument('--chibi', action='store_true', help="chibi-scheme's lib/srfi/<N>/test.sld, though the "
+                        'repository has tests')
+    parser.add_argument('--source', metavar='DIR', help='checkouts of the repositories, DIR/srfi-<N>, instead of '
+                        'fetching them')
+    parser.add_argument('--out', metavar='DIR', help="instead of the checkout's tests/srfi")
+    parsed = parser.parse_args(args)
+    if len(parsed.numbers) > 1 and (parsed.commit or parsed.files):
+        fail("--commit and --files name one SRFI's")
+    if parsed.chibi and (parsed.commit or parsed.files):
+        fail('--chibi takes no --commit or --files')
+    if parsed.commit and parsed.commit != 'HEAD' and not re.fullmatch(r'[0-9a-f]{40}', parsed.commit):
+        fail('--commit takes a full commit hash, or HEAD')
+    out_root = parsed.out or join(workspace(), 'tests', 'srfi')
+    for number in parsed.numbers:
+        with tempfile.TemporaryDirectory(prefix='vendor-srfi-') as work:
+            _vendor_srfi(number, parsed, out_root, work)

@@ -13,7 +13,7 @@
                      differ (tests/fuzz/README.md)
   tools NAME         one of the tools' smoke tests (tools.py), e.g. terminal
   benchmark, bench-report, bench-check, vendor-benchmarks   bench.py
-  vendor-chibi, vendor-larceny                              vendor.py
+  vendor-chibi, vendor-larceny, vendor-srfi                 vendor.py
 
 The tests aren't commands: those in Python have their own entry scripts (check_*.py), and
 tests/driver runs the others in Java.
@@ -212,7 +212,7 @@ def format_sources(o):
 def main():
     # Runfiles the targets pass, before or after the command name.
     common = argparse.ArgumentParser(add_help=False)
-    for option in ('--runtime', '--tools-runtime', '--chibi', '--formatter', '--prefs'):
+    for option in ('--runtime', '--tools-runtime', '--chibi', '--chibi-src', '--formatter', '--prefs'):
         common.add_argument(option, default=argparse.SUPPRESS)
     parser = argparse.ArgumentParser(prog='bazel run //:r7rs --', description=__doc__.split('\n\n')[0], parents=[common])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -248,23 +248,26 @@ def main():
     p.add_argument('--check', action='store_true')
     sub.add_parser('format', help='the Eclipse formatter over src/ and tests/')
     fuzz.main_args(sub.add_parser('fuzz', help='random programs under chibi-scheme and under ours'))
-    for name in ('benchmark', 'bench-report', 'bench-check', 'vendor-benchmarks', 'vendor-chibi', 'vendor-larceny'):
+    for name in ('benchmark', 'bench-report', 'bench-check', 'vendor-benchmarks', 'vendor-chibi', 'vendor-larceny',
+                 'vendor-srfi'):
         add(name, add_help=False)
 
     o, rest = parser.parse_known_args()
-    for option in ('runtime', 'tools_runtime', 'chibi', 'formatter', 'prefs'):
+    for option in ('runtime', 'tools_runtime', 'chibi', 'chibi_src', 'formatter', 'prefs'):
         setattr(o, option, getattr(o, option, None))  # SUPPRESS'd when not given (parents share actions)
     # Under `bazel run`, file names on the command line are relative to where it ran.
     os.environ['RUNFILES_DIR'] = os.path.abspath(harness.runfiles_dir())
     if 'BUILD_WORKING_DIRECTORY' in os.environ:
         os.chdir(os.environ['BUILD_WORKING_DIRECTORY'])
     if rest and o.command not in ('benchmark', 'bench-report', 'bench-check', 'vendor-benchmarks',
-                                  'vendor-chibi', 'vendor-larceny'):
+                                  'vendor-chibi', 'vendor-larceny', 'vendor-srfi'):
         parser.error(f'unrecognized arguments: {" ".join(rest)}')
     if o.runtime:
         bench.RUNTIME[:] = vendor.RUNTIME[:] = [Runtime.from_manifest(o.runtime)]
     if o.chibi:
         vendor.CHIBI[:] = [rlocation(o.chibi)]
+    if o.chibi_src:
+        vendor.CHIBI_SRC[:] = [os.path.dirname(rlocation(o.chibi_src))]
     commands = {
         'diff': diff, 'conformance-report': conformance_report, 'tools': check_tools.tools_test, 'test': test,
         'status': status, 'format': format_sources,
@@ -275,7 +278,7 @@ def main():
     else:
         {'benchmark': bench.benchmark, 'bench-report': bench.r7rs_bench_report, 'bench-check': bench.r7rs_bench_check,
          'vendor-benchmarks': bench.r7rs_vendor_benchmarks, 'vendor-chibi': vendor.r7rs_vendor_chibi,
-         'vendor-larceny': vendor.r7rs_vendor_larceny}[o.command](rest)
+         'vendor-larceny': vendor.r7rs_vendor_larceny, 'vendor-srfi': vendor.r7rs_vendor_srfi}[o.command](rest)
 
 
 if __name__ == '__main__':
