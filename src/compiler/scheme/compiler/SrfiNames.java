@@ -60,7 +60,8 @@ final class SrfiNames {
             }
             byNumber.put(number, new Entry(number, kind.toString(), List.copyOf(names), reason));
             for (String name : names) {
-                byName.computeIfAbsent(name, k -> new ArrayList<>()).add(number);
+                byName.putIfAbsent(name, new ArrayList<>());
+                byName.get(name).add(number);
             }
         }
         if (SchemeLogs.on(SchemeLogs.LIBRARY)) {
