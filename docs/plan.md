@@ -3192,8 +3192,9 @@ it).
   - Depends on M15-54. 188's `splicing-let-syntax` and
     `splicing-letrec-syntax`, 212's `alias`, as core forms; 206's
     `define-auxiliary-syntax` (auxiliary keywords are already bindings, D7).
-    Tests: their repositories' for 188, 212 and 206.
-  - Changes the expander.
+    Tests: their repositories' for 188, 212 and 206 (212's and 206's use
+    `syntax-case`, so ported, D21).
+  - Changes the expander, and `Libraries` for `(srfi 206 all)` (D3).
   - **Done when** the bar.
 - [ ] **M15-56 · Custom transformers and template extensions: SRFI 147, 148 and 149**
   - Depends on M15-55. 147: a transformer spec may be a keyword, or a macro

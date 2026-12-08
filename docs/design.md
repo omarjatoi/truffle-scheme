@@ -2470,7 +2470,9 @@ Each entry: the decision, why, and what was rejected.
   `syntax-error`, `quasiquote` (with `unquote` and `unquote-splicing`), the
   auxiliary syntax `else`, `=>`, `...` and `_` (D7), plus the internal form
   `%prompt` (`scheme.compiler.CoreForm`), and SRFI 139's
-  `define-syntax-parameter` and `syntax-parameterize` (below).
+  `define-syntax-parameter` and `syntax-parameterize`, SRFI 188's
+  `splicing-let-syntax` and `splicing-letrec-syntax`, SRFI 212's `alias` and
+  SRFI 206's `define-auxiliary-syntax` (below).
 - All other derived syntax comes from the `syntax-rules` definitions in R7RS
   §7.3, placed in the prelude. Exceptions: `guard`, which is a prelude macro
   over the prompt-based `%guard` procedure (D4) rather than §7.3's
@@ -2535,6 +2537,117 @@ Each entry: the decision, why, and what was rejected.
     the body and back after: here the binding is in the persistent
     environment, which other units and the prelude image read, and a syntax
     error in the body would leave it changed.
+- **SRFI 188, 212 and 206 (plan.md M15-55)** are core forms too, named as
+  SRFI 139's are (`%srfi-188-splicing-let-syntax`,
+  `%srfi-188-splicing-letrec-syntax`, `%srfi-212-alias`,
+  `%srfi-206-define-auxiliary-syntax`) and renamed by their libraries'
+  `export`, so a program or a REPL has them only by importing the SRFI (D21's
+  opt-in); their errors name them as their SRFIs do. None is in the prelude
+  image: no prelude library uses one, and an auxiliary syntax binding is one
+  the image doesn't know, as a syntax parameter is.
+- **Splicing binding constructs (SRFI 188).** In an expression,
+  `(splicing-let-syntax ((keyword spec) ...) form ...)` is `let-syntax` and
+  `splicing-letrec-syntax` is `letrec-syntax`, a body and all (SRFI 188:
+  *"Like `let-syntax` ... except that in a definition context, the forms
+  ⟨form⟩ ... are spliced into the enclosing definition context (in the same
+  way as for `begin`)"*). In a definition context, a body or the top level
+  of a program, a library or the interaction environment, it binds its
+  keywords with a fresh scope as `let-syntax` does, adds the scope to its
+  forms, and splices them where it was, as `begin` does; there it may have no
+  form, as `(begin)` may.
+  - *A definition among the spliced forms binds its identifier without the
+    splicing scope*, as a body's definition drops the use-site scope of the
+    macro use that produced it (Flatt 2016): so it is a definition of the
+    enclosing body or top level, which the forms after the splicing form
+    see, and which a keyword's template refers to (SRFI 188's own test:
+    `(let ((x #t)) (splicing-let-syntax ((f (syntax-rules () ((f) x))))
+    (define x 3) (f)))` is 3). At the top level it is the unit's own
+    definition, not a macro-introduced one (D16), unless a macro introduced
+    it. The keywords are visible only to identifiers with the scope: the
+    forms, and what their macros introduce.
+  - *At the top level the keywords are persistent bindings*
+    (`SyntacticEnvironment`, under the unit's top-level scope and the
+    splicing scope), not the expansion's local ones: a macro defined among
+    the forms that a library exports keeps using them when another unit
+    expands it, as it would a library's own `define-syntax` helper. In a
+    body they are local, as `let-syntax`'s are.
+  - Splicing is iterative, as `begin`'s is: the forms go back on the
+    queue of the body's or unit's first pass (rule 4).
+  - *Rejected:* making R7RS's `let-syntax` splice, as R6RS's and chibi's do
+    (chibi's `(srfi 188)` renames its own): R7RS §4.3.1 makes `let-syntax`'s
+    body a body, and SRFI 188's test checks that `let-syntax` doesn't splice.
+- **Aliases (SRFI 212).** `(alias identifier1 identifier2)` is a definition,
+  wherever `define` may appear. It binds identifier1, with its scopes (less a
+  body's use-site and splicing scopes, as any definition's), to the binding
+  identifier2 resolves to there, of whatever kind (SRFI 212: *"a variable, the
+  location of a pattern variable, a type of syntax, a type of syntax
+  parameter, or any other quantity"*): a lexical variable (`Ast.Var`, which
+  keeps its own name and source), a global cell, a macro, a syntax parameter,
+  a core form, auxiliary syntax. No new location or transformer: bindings
+  compare by identity, so the two are then `free-identifier=?` (a
+  `syntax-rules` literal matches either), `set!` of either assigns the one
+  variable (and is the error assigning an import is), `(alias inject
+  unquote)` makes `inject` a quasiquote's `unquote`, and a library exports an
+  alias as the binding it names. Binding identifier1 binds no other
+  identifier, so `bound-identifier=?` and shadowing are unchanged.
+  - *An unbound identifier2* (SRFI 212: "it is an error") resolves as any
+    unbound identifier does here, to its unit's global variable of that name
+    (D15), so the alias names that variable: a later top-level definition of
+    it defines it, a reference before one is the unbound variable error, and
+    a library that exports such an alias exports a variable it neither
+    defines nor imports, the syntax error D7 makes that.
+  - *A later definition that changes identifier2's binding* is a syntax
+    error (SRFI 212: *"it is an error for a definition to define an
+    identifier whose binding has to be known in order to determine the
+    meaning of any preceding definition that belongs to the same group"*),
+    as it is cheap to see: when the first pass of a body or unit has found
+    all its definitions, each alias's identifier2 is resolved again, and a
+    binding other than the one aliased is the error.
+- **Auxiliary syntax keywords (SRFI 206).** `(define-auxiliary-syntax
+  keyword name)`, and `(define-auxiliary-syntax keyword)` for the keyword's
+  own name, is a definition wherever `define-syntax` may appear, which binds
+  the keyword to *the auxiliary syntax of the name*: a binding of its own
+  kind (`AuxiliarySyntax`, in `SyntacticEnvironment`), one per name per
+  context, which the persistent environment makes on first use. So two
+  keywords defined so, in any libraries or bodies, are one binding exactly
+  when their names are the same (SRFI 206: *"A keyword bound through
+  define-auxiliary-syntax has the same binding as another identifier ... if
+  and only if the other identifier is also bound through
+  define-auxiliary-syntax and with the same name"*), and a program that
+  imports two libraries' imports one binding twice, which D7 allows. Used as
+  a form, it is a syntax error, as D7's auxiliary syntax is.
+  - *R7RS's auxiliary syntax is the auxiliary syntax of its name.* `else`,
+    `=>`, `...`, `_`, `unquote` and `unquote-splicing` *"behave as if defined
+    through define-auxiliary-syntax with their respective names"*: those
+    names' auxiliary syntax is D7's core-form binding, so
+    `(define-auxiliary-syntax otherwise else)` is a keyword `cond` takes as
+    `else`, and `(define-auxiliary-syntax splice unquote-splicing)` one a
+    quasiquote splices with.
+  - *Auxiliary syntax is a syntax parameter* (*"In a Scheme supporting
+    syntax parameters ..., the auxiliary syntax are syntax parameters"*):
+    `syntax-parameterize` takes a keyword bound to auxiliary syntax, R7RS's
+    six included, and adjusts its current transformer as a syntax
+    parameter's (above), the expander's map keyed by the binding; its
+    default is the syntax error. The binding doesn't change (*"its identity
+    (as far as free-identifier=? is concerned) does not change"*): a
+    quasiquote still takes `unquote` as its own and `cond` its `else`, while
+    their other uses expand with the new transformer, which is SRFI 206's
+    `` (list `,x ,x) `` example.
+  - *`(srfi 206 all)` is no file: `Libraries` resolves it.* An import set
+    `(only (srfi 206 all) identifier ...)`, inside any `rename`, `prefix` or
+    `except`, binds each identifier to the auxiliary syntax of its name; the
+    library named in an import set any other way is a syntax error that says
+    so (*"can, in import sets, only be referenced in the form (only (srfi 206
+    all) identifier …)"*), and `cond-expand`'s `(library (srfi 206 all))`
+    holds. So `Libraries` changes with the expander in M15-55.
+  - *`auxiliary-syntax-name`*, which `(srfi 206)` exports too, is SRFI 213's
+    property key, and 213 is not applicable here (D21): it is the auxiliary
+    syntax of its own name, a binding with nothing to look up.
+  - *Rejected:* the repository's "poor man's" `(srfi 206 all)`, a library
+    exporting a fixed list of keywords: a name missing from the list is no
+    auxiliary syntax, where the SRFI makes every name one. *Rejected:* one
+    `AuxiliarySyntax` per name for the whole process: bindings belong to a
+    context (D7), and the persistent environment is per context.
 
 ### D4. Delimited capture internally; `guard` uses a prompt
 
@@ -2621,7 +2734,9 @@ Each entry: the decision, why, and what was rejected.
   match them by binding (`free-identifier=?`) as before, and `...` and `_`
   in patterns by name. They used to be unbound cells, so `else` as an
   expression was an "unbound variable" when it ran, and the libraries that
-  export them exported variables nothing defined.
+  export them exported variables nothing defined. With `unquote` and
+  `unquote-splicing`, they are SRFI 206's auxiliary syntax of their names,
+  and syntax parameters (D3, "Auxiliary syntax keywords").
 
 ### D8. Errors
 

@@ -301,7 +301,7 @@ Don't edit it by hand.
 | 180 | JSON | a | IO | S | `json` |  | yes | JSON reader and writer in Scheme (the sample implementation); its large upstream test corpus. |
 | 181 | Custom ports (including transcoded ports) | a | IO | J | `custom-ports` |  |  | Custom ports call Scheme procedures, so rule 1 decides first how `read-char` and the rest reach them (a design decision before the task); transcoders over Java's charsets. |
 | 185 | Linear adjustable-length strings | a | STR | J | — |  |  | Linear-update `string-append!`, `string-replace!`, with 118. |
-| 188 | Splicing binding constructs for syntactic keywords | a | EXP | X | — | yes | yes | `splicing-let-syntax`, `splicing-letrec-syntax` as core forms. |
+| 188 | Splicing binding constructs for syntactic keywords | a | EXP | X | — | yes | yes | `splicing-let-syntax`, `splicing-letrec-syntax` as core forms: `let-syntax` and `letrec-syntax` in an expression, spliced as `begin` is in a body or at the top level, their definitions the enclosing context's (D3). |
 | 189 | Maybe and Either: optional container types | a | REC | S | `maybe-and-either` |  | yes | Maybe and Either; sample implementation and tests (MIT). |
 | 190 | Coroutine Generators | a | GEN | S | `coroutine-generators` |  | yes | Coroutine generators: `define-coroutine-generator` with a `yield` syntax parameter (139) over 158. |
 | 192 | Port Positioning | a | IO | J | `port-positioning` |  | yes | Port positions: file ports through the Env's seekable byte channels, string and bytevector ports by index. |
@@ -313,13 +313,13 @@ Don't edit it by hand.
 | 201 | Syntactic Extensions to the Core Scheme Bindings | a | SYN | S | `syntactic-extensions` |  |  | Pattern-matching `lambda`, `let`, `let*`, `or`, `define`: the sample implementations (Guile, Racket) use `syntax-case`, so a `syntax-rules` port. |
 | 202 | Pattern-matching Variant of the and-let* Form that Supports Multiple Values | a | SYN | S | `and-let*`² |  |  | Pattern-matching `and-let*`, with 201's matcher; the same port. |
 | 203 | A Simple Picture Language in the Style of SICP | d | — | J | `picture-language` |  | yes | The SICP picture language needs somewhere to draw: a terminal language has no canvas, and writing SVG to a port or file is a product choice; not provided (the maintainer, 2026-11-21). |
-| 206 | Auxiliary Syntax Keywords | a | EXP | X | `auxiliary-syntax-keywords` |  | yes | `define-auxiliary-syntax`: auxiliary keywords are already bindings (D7); the sample implementation's `syntax-case` part is not needed. |
+| 206 | Auxiliary Syntax Keywords | a | EXP | X | `auxiliary-syntax-keywords` |  | yes | `define-auxiliary-syntax` as a core form: one binding per name per context, R7RS's auxiliary syntax that of its name, and syntax parameters (D3); `(srfi 206 all)` resolved by `Libraries`, only through `only`; `auxiliary-syntax-name` (SRFI 213's key, 213 not applicable) auxiliary syntax. Its tests use `syntax-case`: ported. |
 | 207 | String-notated bytevectors | a | VEC | S | `bytestrings` |  | yes | Bytestring procedures (sample implementation, MIT); the `#u8"..."` syntax is in the reader group. |
 | 208 | NaN procedures | a | NUM | J | `nan` |  |  | NaN payload and sign through `Double.doubleToRawLongBits`. |
 | 209 | Enums and Enum Sets | a | HASH | S | `enums` |  | yes | Enums and enum sets; sample implementation and tests (MIT). |
 | 210 | Procedures and Syntax for Multiple Values | a | SYN | S | `multiple-values` |  | yes | Multiple-value procedures and syntax; sample implementation and tests. |
 | 211 | Scheme Macro Libraries | b | EXP | X | `macros` | yes |  | `(srfi 211 syntax-parameter)` re-exports SRFI 139's forms (D21: 211 has no `syntax-rules` library); `(srfi 211 syntax-case)` is excluded with `syntax-case`; the low-level sublibraries (`er-macro-transformer`, `ir-`, `sc-`/`rsc-`, `identifier-syntax`, `variable-transformer`, and `low-level`, `define-macro`, `presyntax`), a macro system beyond `syntax-rules`, are not provided (the maintainer, 2026-11-21); `with-ellipsis` waits for an expander task of its own; `(srfi 211)`, which exports all of them, is no library. |
-| 212 | Aliases | a | EXP | X | `aliases` |  | yes | `alias`: a core form binding an identifier to another's binding. |
+| 212 | Aliases | a | EXP | X | `aliases` |  | yes | `alias`: a core form binding an identifier to another's binding, of any kind (D3). Its tests use `syntax-case`: ported. |
 | 213 | Identifier Properties | d | — | — | — |  | yes | Identifier properties are read by `syntax-case` transformers (`lookup`), which the maintainer excluded. |
 | 214 | Flexvectors | a | VEC | S | `flexvectors` |  | yes | Flexvectors; sample implementation and tests. |
 | 215 | Central Log Exchange | a | MISC | S | `logging` |  | yes | Central log exchange; sample implementation and tests. |
