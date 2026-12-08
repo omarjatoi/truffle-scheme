@@ -3037,8 +3037,11 @@ list below missed it.
     with a user procedure's equality as well as each built-in one).
 - [ ] **M15-23 · R6RS and insertion-ordered hash tables: SRFI 126 and 250**
   - Depends on M15-22. 126 on 125's core, its weak tables over Java weak
-    references; 250's insertion-ordered tables. Tests: their repositories'
-    for 126 and 250.
+    references, its ephemeral ones an error; 250's insertion-ordered tables,
+    125's, with its cursors (D21, "Hash tables"). Tests: their
+    repositories' for 126 and 250.
+  - Changes the runtime's `SHashTable` (weakness, positions, the last
+    entry).
   - **Done when** the bar; a weak table drops an entry whose key is
     collected (a unit test that forces a collection, as Truffle's own tests
     do).

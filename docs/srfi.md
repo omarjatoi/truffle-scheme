@@ -309,7 +309,7 @@ Don't edit it by hand.
 | 120 | Timer APIs | a, after threads | THR | S | — |  | yes | Timers run tasks at a later time on another thread; the sample implementation uses 18. |
 | 123 | Generic accessor and modifier operators | a | SYN | S | — |  | yes | Generic `ref` and `~` with 17's `setter`; sample implementation and tests. |
 | 125 | Intermediate hash tables | a | HASH | J | `hashtables` | yes | yes | Hash tables, one Java value (D21, "Hash tables"). Tables over `eq?`, `eqv?`, `equal?`, `string=?` and `string-ci=?` hash and probe in Java with no callback; rule 1: a table whose equality is a user procedure has Scheme call its hash function and equality. Upstream tests. |
-| 126 | R6RS-based hashtables | a | HASH | J | `r6rs-hashtables` |  | yes | R6RS-style hashtables on 125's core; weak tables are Java weak references. |
+| 126 | R6RS-based hashtables | a | HASH | J | `r6rs-hashtables` |  | yes | R6RS-style hashtables on 125's core, the same tables (D21, "Hash tables"); weak tables are Java weak references, ephemeral ones an error (the JVM has no ephemerons); no external representation. |
 | 127 | Lazy Sequences | a | GEN | S | `lazy-sequences` | yes | yes | Lazy sequences over 158; sample implementation and tests (MIT). |
 | 128 | Comparators (reduced) | a | HASH | S | `comparators`² | yes | yes | Comparators (with 162's additions); `default-hash`, `string-hash` as Java primitives. Sample implementation and tests (MIT). |
 | 129 | Titlecase procedures | a | STR | J | `titlecase` | yes | yes | `char-title-case?`, `char-titlecase`, `string-titlecase` over the JDK's tables, word breaks as the SRFI defines them. |
@@ -409,7 +409,7 @@ Don't edit it by hand.
 | 244 | Multiple-value Definitions | b | INF | — | `define-values` |  | yes | R7RS's `define-values`; re-export. |
 | 247 | Syntactic Monads | a | SYN | S | `syntactic-monads` |  | yes | Syntactic monads; the sample implementation. |
 | 248 | Minimal delimited continuations | a | CTL | S | `delimited-continuations` |  | yes | Minimal delimited continuations: handlers get the continuation up to their `guard` or `with-unwind-handler`, which is D4's capture to a delimiter on that frame (D4, "SRFI 226 and 248"). |
-| 250 | Insertion-ordered hash tables | a | HASH | S | — |  | yes | Insertion-ordered hash tables on 125's core; sample implementation and tests. |
+| 250 | Insertion-ordered hash tables | a | HASH | J | — |  | yes | Insertion-ordered hash tables on 125's core, whose tables are insertion-ordered already (D21, "Hash tables"): ours, not the sample; cursors are entry positions. Upstream tests. |
 | 251 | Mixing groups of definitions with expressions within bodies | a | EXP | X | `body-mixtures` |  |  | Groups of definitions and expressions in bodies: D14 already mixes them with letrec* over the whole body, which means what 251's nested scopes mean for every body that keeps 251's visibility rule; a group that defines again what an earlier group defined gets 251's nested scope (until then a duplicate definition); the rule isn't enforced; `(srfi 251)` exports nothing (D14, "Groups of definitions"). |
 | 252 | Property Testing | a | TEST | S | `property-testing` |  | yes | Property testing over 64, 158, 194. |
 | 253 | Data (Type-)Checking | a | MISC | S | `type-checking` |  | yes | Type checking (`check-arg`, `define-checked`); sample implementation. |
