@@ -3035,7 +3035,7 @@ list below missed it.
     lives there.
   - **Done when** the bar; 125's tests run on both kinds of table (a table
     with a user procedure's equality as well as each built-in one).
-- [ ] **M15-23 · R6RS and insertion-ordered hash tables: SRFI 126 and 250**
+- [x] **M15-23 · R6RS and insertion-ordered hash tables: SRFI 126 and 250**
   - Depends on M15-22. 126 on 125's core, its weak tables over Java weak
     references, its ephemeral ones an error; 250's insertion-ordered tables,
     125's, with its cursors (D21, "Hash tables"). Tests: their
