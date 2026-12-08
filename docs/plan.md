@@ -3221,7 +3221,7 @@ it).
     the sublibraries D21 leaves out).
   - Changes the expander.
   - **Done when** the bar.
-- [ ] **M15-55 · Splicing bindings, aliases and auxiliary keywords: SRFI 188, 212 and 206**
+- [x] **M15-55 · Splicing bindings, aliases and auxiliary keywords: SRFI 188, 212 and 206**
   - Depends on M15-54. 188's `splicing-let-syntax` and
     `splicing-letrec-syntax`, 212's `alias`, as core forms; 206's
     `define-auxiliary-syntax` (auxiliary keywords are already bindings, D7).

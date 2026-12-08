@@ -1,6 +1,7 @@
 package scheme.compiler;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,7 @@ import scheme.runtime.value.SSymbol;
  * persists from one program to the next.
  *
  * <p>A binding is a {@link CoreForm}, a lexical {@link Ast.Var}, a {@link Macro}, a
- * {@link SyntaxParameter}, or a {@link GlobalCell}. Core forms are bindings like any other, exported by (r7rs %primitives)
+ * {@link SyntaxParameter}, an {@link AuxiliarySyntax}, or a {@link GlobalCell}. Core forms are bindings like any other, exported by (r7rs %primitives)
  * (design.md D15). An identifier bound to nothing is the cell of that name in the namespace of its
  * top-level scope ({@link #namespaceOf}); only in the {@link #interaction} environment is it first a
  * core form if its name is one.
@@ -44,6 +45,25 @@ public final class SyntacticEnvironment {
         }
     }
 
+    /**
+     * SRFI 206's auxiliary syntax of a name (design.md D3, "Auxiliary syntax keywords"): a keyword
+     * that is a syntax error wherever it is expanded, but where {@code syntax-parameterize} adjusts
+     * it, and that a macro's literal matches. One per name in a context ({@link #auxiliary}), so
+     * every keyword {@code define-auxiliary-syntax} binds to a name is the same binding.
+     */
+    static final class AuxiliarySyntax {
+        final SSymbol name;
+
+        AuxiliarySyntax(SSymbol name) {
+            this.name = name;
+        }
+
+        @Override
+        public String toString() {
+            return "auxiliary syntax " + name;
+        }
+    }
+
     record Entry(ScopeSet scopes, Object binding) {
     }
 
@@ -54,6 +74,8 @@ public final class SyntacticEnvironment {
 
     /** The interaction environment's namespace, the one where core forms are found by name (D15). */
     private GlobalEnvironment interaction;
+    /** The auxiliary syntax of each name but R7RS's, made on first use (SRFI 206). */
+    private final Map<SSymbol, AuxiliarySyntax> auxiliaries = new HashMap<>();
 
     void registerNamespace(Scope scope, GlobalEnvironment namespace) {
         namespaces.put(scope, namespace);
@@ -77,6 +99,17 @@ public final class SyntacticEnvironment {
             }
         }
         return null;
+    }
+
+    /**
+     * The auxiliary syntax named {@code name} (SRFI 206, design.md D3): R7RS's core form of that name
+     * for {@code else}, {@code =>}, {@code ...}, {@code _}, {@code unquote} and
+     * {@code unquote-splicing}, else this context's one {@link AuxiliarySyntax} of the name.
+     */
+    @TruffleBoundary
+    Object auxiliary(SSymbol name) {
+        CoreForm form = CoreForm.auxiliary(name.toString());
+        return form != null ? form : auxiliaries.computeIfAbsent(name, AuxiliarySyntax::new);
     }
 
     /** Defines a top-level macro with a Java transformer (for tests). */

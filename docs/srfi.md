@@ -150,12 +150,15 @@ Don't edit it by hand.
 | SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
+| SRFI 188 | `srfi/188/test.sld` (chibi-test) | 11 | 11 | 0 |
+| SRFI 206 | `auxiliary-syntax.scm` (r7rs-program) | 16 | 16 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
+| SRFI 212 | `aliases.scm` (r7rs-program) | 12 | 12 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **6024** | **6024** | **0** |
+| **Total** | | **6063** | **6063** | **0** |
 <!-- srfi-tests:end -->
 
 ## The survey
