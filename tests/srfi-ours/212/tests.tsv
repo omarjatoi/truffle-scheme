@@ -1,0 +1,3 @@
+# SRFI 212's tests of ours (tests/srfi-ours/README.md): its repository's tests, ported, as they
+# use syntax-case (design.md D21), with the SRFI document's examples.
+file	aliases.scm	r7rs-program	12

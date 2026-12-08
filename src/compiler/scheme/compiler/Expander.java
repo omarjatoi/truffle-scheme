@@ -17,6 +17,7 @@ import com.oracle.truffle.api.source.SourceSection;
 import scheme.compiler.Ast.Expr;
 import scheme.compiler.Ast.Lambda;
 import scheme.compiler.Ast.Var;
+import scheme.compiler.SyntacticEnvironment.AuxiliarySyntax;
 import scheme.compiler.SyntacticEnvironment.Entry;
 import scheme.compiler.SyntacticEnvironment.Macro;
 import scheme.compiler.SyntacticEnvironment.SyntaxParameter;
@@ -57,7 +58,13 @@ import scheme.runtime.value.SymbolTable;
  *
  * <p>Syntax parameters (SRFI 139, design.md D3): a keyword bound to a {@link SyntaxParameter}
  * expands with its current transformer, which a {@code syntax-parameterize} sets for the extent of
- * its body's expansion, in {@link #parameterized}, and puts back when the body is done.
+ * its body's expansion, in {@link #parameterized}, and puts back when the body is done. Auxiliary
+ * syntax (SRFI 206, {@link AuxiliarySyntax} and R7RS's) is a syntax parameter too, whose default is
+ * a syntax error.
+ *
+ * <p>SRFI 188's splicing forms, in a body or at the top level, splice their forms there with a
+ * fresh scope that the definitions among them drop, as a use-site scope; SRFI 212's {@code alias}
+ * binds an identifier to the binding another resolves to (design.md D3).
  *
  * <p>No Java recursion proportional to nesting depth (AGENTS.md rule 4): a work loop drives frames,
  * one per form being expanded, and macro uses expand in a loop.
@@ -104,9 +111,10 @@ public final class Expander {
     private final Set<GlobalCell> defined = new HashSet<>();
     /**
      * Each syntax parameter's current transformer, where a {@code syntax-parameterize} whose body
-     * is being expanded set one (design.md D3, "Syntax parameters"); else its default.
+     * is being expanded set one (design.md D3, "Syntax parameters"); else its default. Keyed by the
+     * binding: a {@link SyntaxParameter} or auxiliary syntax ({@link #isParameter}).
      */
-    private final Map<SyntaxParameter, Macro> parameterized = new IdentityHashMap<>();
+    private final Map<Object, Macro> parameterized = new IdentityHashMap<>();
 
     Expander(SymbolTable symbols, GlobalEnvironment namespace, SyntacticEnvironment top, Scope topScope, Libraries libraries, SourceDir dir) {
         this.symbols = symbols;
@@ -175,7 +183,10 @@ public final class Expander {
         return id instanceof Syntax s ? s.scopes : ScopeSet.EMPTY;
     }
 
-    /** What the identifier refers to: a {@link CoreForm}, {@link Var}, {@link Macro} or {@link GlobalCell}. */
+    /**
+     * What the identifier refers to: a {@link CoreForm}, {@link Var}, {@link Macro},
+     * {@link SyntaxParameter}, {@link AuxiliarySyntax} or {@link GlobalCell}.
+     */
     @TruffleBoundary
     private Object resolve(Object id) {
         SSymbol name = symbol(id);
@@ -251,7 +262,22 @@ public final class Expander {
             Macro adjusted = parameterized.get(p);
             return adjusted != null ? adjusted : p.defaultMacro;
         }
+        if (isAuxiliary(binding)) {
+            // Its default is a syntax error, which expanding it as a core form or an
+            // AuxiliarySyntax gives (SRFI 206).
+            return parameterized.get(binding);
+        }
         return null;
+    }
+
+    /** Whether the binding is auxiliary syntax (SRFI 206): an {@link AuxiliarySyntax} or R7RS's. */
+    private static boolean isAuxiliary(Object binding) {
+        return binding instanceof AuxiliarySyntax || binding instanceof CoreForm c && c.isAuxiliary();
+    }
+
+    /** Whether {@code syntax-parameterize} can adjust the binding: a syntax parameter, or auxiliary syntax (SRFI 206). */
+    private static boolean isParameter(Object binding) {
+        return binding instanceof SyntaxParameter || isAuxiliary(binding);
     }
 
     /** The binding of the form's head identifier, or null if it isn't a list headed by one. */
@@ -368,15 +394,25 @@ public final class Expander {
             return symbol(id);
         }
 
-        /** Binds the identifier lexically, with exactly its scopes. */
-        void bind(Object id, Object binding, Object form, String what) {
+        /** Checks the identifier, and counts it as bound here. */
+        void add(Object id, Object form, String what) {
             check(id, form, what);
             bound.add(id);
-            local.bind(symbol(id), scopes(id), binding);
+        }
+
+        /** Binds the identifier lexically, with exactly its scopes. */
+        void bind(Object id, Object binding, Object form, String what) {
+            alias(id, binding, form, what);
             if (binding instanceof Var v) {
                 v.introduced = introduced(id);
                 v.source = sourceOf(id);
             }
+        }
+
+        /** Binds the identifier lexically to a binding that may be another's, a variable's included (SRFI 212). */
+        void alias(Object id, Object binding, Object form, String what) {
+            add(id, form, what);
+            local.bind(symbol(id), scopes(id), binding);
         }
     }
 
@@ -435,6 +471,46 @@ public final class Expander {
             return new Definition(p.car, new LambdaSpec(p.cdr, f.subList(2, f.size()), form));
         }
         throw syntax("invalid define", form);
+    }
+
+    /** (alias identifier1 identifier2) (SRFI 212): {identifier1, identifier2}. */
+    private Object[] parseAlias(Object form) {
+        List<Object> f = list(form);
+        if (f.size() != 3 || !isIdentifier(f.get(1)) || !isIdentifier(f.get(2))) {
+            throw syntax(CoreForm.ALIAS.shown + " takes two identifiers", form);
+        }
+        return new Object[]{f.get(1), f.get(2)};
+    }
+
+    /**
+     * (define-auxiliary-syntax keyword [name]) (SRFI 206): {keyword, the auxiliary syntax of the
+     * name, the keyword's own without one}.
+     */
+    private Object[] parseAuxiliary(Object form) {
+        List<Object> f = list(form);
+        if (f.size() < 2 || f.size() > 3 || !isIdentifier(f.get(1)) || f.size() == 3 && !isIdentifier(f.get(2))) {
+            throw syntax(CoreForm.DEFINE_AUXILIARY_SYNTAX.shown + " takes a keyword and, optionally, a name", form);
+        }
+        return new Object[]{f.get(1), top.auxiliary(symbol(f.get(f.size() - 1)))};
+    }
+
+    /** The identifier without these scopes: a definition's in a body drops its use-site and splicing scopes. */
+    private static Object without(Object id, ScopeSet dropped) {
+        return id instanceof Syntax s ? s.withScopes(s.scopes.minus(dropped)) : id;
+    }
+
+    /**
+     * SRFI 212: "it is an error for a definition to define an identifier whose binding has to be
+     * known in order to determine the meaning of any preceding definition that belongs to the same
+     * group". Once a body's or unit's definitions are all found, each {identifier2, binding, form}
+     * alias's identifier2 must still resolve to what it aliased.
+     */
+    private void checkAliases(List<Object[]> aliases) {
+        for (Object[] alias : aliases) {
+            if (resolve(alias[0]) != alias[1]) {
+                throw syntax(CoreForm.ALIAS.shown + " of " + symbol(alias[0]) + ", which a later definition binds", alias[2]);
+            }
+        }
     }
 
     /** (define-syntax keyword spec), or define-syntax-parameter: {keyword, spec}. */
@@ -908,6 +984,8 @@ public final class Expander {
                 form = expandMacro(m, form, null);
             } else if (binding instanceof CoreForm c) {
                 return expanded(coreForm(c, form, step), form, step);
+            } else if (binding instanceof AuxiliarySyntax a) {
+                throw syntax(a.name + " is auxiliary syntax, which only a macro's pattern can use", form);
             } else {
                 return expanded(new SeqLikeFrame(list(form), lambda, SeqLikeFrame.CALL), form, step);
             }
@@ -999,7 +1077,10 @@ public final class Expander {
                 return letrec(f, form, lambda);
             case LET_SYNTAX:
             case LETREC_SYNTAX:
-                return letSyntax(f, form, lambda, c == CoreForm.LETREC_SYNTAX);
+            case SPLICING_LET_SYNTAX:
+            case SPLICING_LETREC_SYNTAX:
+                // In an expression, the splicing forms are let-syntax and letrec-syntax (SRFI 188).
+                return letSyntax(f, form, lambda, c);
             case PROMPT:
                 return prompt(f, form, lambda);
             case SYNTAX_PARAMETERIZE:
@@ -1007,6 +1088,8 @@ public final class Expander {
             case DEFINE:
             case DEFINE_SYNTAX:
             case DEFINE_SYNTAX_PARAMETER:
+            case ALIAS:
+            case DEFINE_AUXILIARY_SYNTAX:
                 throw syntax(c.shown + " is only allowed at the top level or in a body", form);
             case INCLUDE:
             case INCLUDE_CI:
@@ -1210,8 +1293,11 @@ public final class Expander {
             this.lambda = lambda;
             Scope scope = new Scope();
             Deque<Object> queue = new ArrayDeque<>(addScope(body, scope));
+            // The use-site scopes of the macro uses here and the scopes of the splicing forms
+            // here (SRFI 188), which the identifiers that definitions here bind drop.
             ScopeSet useSites = ScopeSet.EMPTY;
             Binder binder = new Binder();
+            List<Object[]> aliases = new ArrayList<>();
             while (!queue.isEmpty()) {
                 Object form = queue.pollFirst();
                 enter(form);
@@ -1223,13 +1309,18 @@ public final class Expander {
                     binding = headBinding(form);
                 }
                 List<Object> spliced = splice(binding, form);
+                if (spliced == null && (binding == CoreForm.SPLICING_LET_SYNTAX || binding == CoreForm.SPLICING_LETREC_SYNTAX)) {
+                    Scope splicing = new Scope();
+                    useSites = useSites.add(splicing);
+                    spliced = splicing((CoreForm) binding, form, splicing, local);
+                }
                 if (spliced != null) {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
                         queue.addFirst(spliced.get(i));
                     }
                 } else if (binding == CoreForm.DEFINE) {
                     Definition def = parseDefine(form);
-                    Object id = withoutUseSites(def.id(), useSites);
+                    Object id = without(def.id(), useSites);
                     Var v = lambda.bind(binder.check(id, form, "definition of"), true);
                     binder.bind(id, v, form, "definition of");
                     bindExpressions();
@@ -1238,14 +1329,23 @@ public final class Expander {
                     names.add(frameName(v));
                 } else if (binding == CoreForm.DEFINE_SYNTAX) {
                     Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX);
-                    binder.bind(withoutUseSites(def[0], useSites), transformer(def[1]), form, "definition of");
+                    binder.bind(without(def[0], useSites), transformer(def[1]), form, "definition of");
                 } else if (binding == CoreForm.DEFINE_SYNTAX_PARAMETER) {
                     Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX_PARAMETER);
-                    binder.bind(withoutUseSites(def[0], useSites), new SyntaxParameter(transformer(def[1])), form, "definition of");
+                    binder.bind(without(def[0], useSites), new SyntaxParameter(transformer(def[1])), form, "definition of");
+                } else if (binding == CoreForm.ALIAS) {
+                    Object[] alias = parseAlias(form);
+                    Object aliased = resolve(alias[1]);
+                    binder.alias(without(alias[0], useSites), aliased, form, "definition of");
+                    aliases.add(new Object[]{alias[1], aliased, form});
+                } else if (binding == CoreForm.DEFINE_AUXILIARY_SYNTAX) {
+                    Object[] def = parseAuxiliary(form);
+                    binder.bind(without(def[0], useSites), def[1], form, "definition of");
                 } else {
                     exprs.add(form);
                 }
             }
+            checkAliases(aliases);
             if (exprs.isEmpty()) {
                 throw syntax(vars.isEmpty() ? "a body needs at least one expression" : "a body needs at least one expression after its last definition",
                                 where == null ? SConstant.EMPTY_LIST : where);
@@ -1260,10 +1360,6 @@ public final class Expander {
                 names.add(null);
             }
             exprs.clear();
-        }
-
-        private static Object withoutUseSites(Object id, ScopeSet useSites) {
-            return id instanceof Syntax s ? s.withScopes(s.scopes.minus(useSites)) : id;
         }
 
         @Override
@@ -1347,29 +1443,55 @@ public final class Expander {
 
     /**
      * (let-syntax ((keyword spec) ...) body ...) and letrec-syntax: a fresh scope on the keywords and
-     * body, and for letrec-syntax on the specs too. The body is a body (R7RS §4.3.1).
+     * body, and for letrec-syntax on the specs too. The body is a body (R7RS §4.3.1). SRFI 188's
+     * splicing forms are these in an expression.
      */
-    private Frame letSyntax(List<Object> f, Object form, Lambda lambda, boolean recursive) {
+    private Frame letSyntax(List<Object> f, Object form, Lambda lambda, CoreForm c) {
         if (f.size() < 3) {
-            throw syntax((recursive ? "letrec-syntax" : "let-syntax") + " needs bindings and a body", form);
+            throw syntax(c.shown + " needs bindings and a body", form);
         }
         Scope scope = new Scope();
+        bindKeywords(f.get(1), form, c == CoreForm.LETREC_SYNTAX || c == CoreForm.SPLICING_LETREC_SYNTAX, scope, local);
+        return new BodyFrame(addScope(f.subList(2, f.size()), scope), lambda, form);
+    }
+
+    /**
+     * (splicing-let-syntax ((keyword spec) ...) form ...) and splicing-letrec-syntax in a body or
+     * at the top level (SRFI 188, design.md D3): binds the keywords as let-syntax does, with
+     * {@code scope}, in {@code env} (the persistent bindings at the top level, where a macro
+     * defined among the forms may be used by other units), and returns the forms with the scope,
+     * to splice where the form is, as begin's are. The caller adds the scope to those its
+     * definitions drop.
+     */
+    private List<Object> splicing(CoreForm c, Object form, Scope scope, SyntacticEnvironment env) {
+        List<Object> f = list(form);
+        if (f.size() < 2) {
+            throw syntax(c.shown + " needs bindings", form);
+        }
+        bindKeywords(f.get(1), form, c == CoreForm.SPLICING_LETREC_SYNTAX, scope, env);
+        return addScope(f.subList(2, f.size()), scope);
+    }
+
+    /** Binds each (keyword spec) with {@code scope} in {@code env}; letrec-syntax's specs get the scope too. */
+    private void bindKeywords(Object bindings, Object form, boolean recursive, Scope scope, SyntacticEnvironment env) {
         Binder binder = new Binder();
         List<Object[]> specs = new ArrayList<>();
-        for (Object binding : list(f.get(1))) {
+        for (Object binding : list(bindings)) {
             List<Object> b = list(binding);
             if (b.size() != 2 || !isIdentifier(b.get(0))) {
                 throw syntax("invalid syntax binding", binding);
             }
-            specs.add(new Object[]{Syntax.addScope(b.get(0), scope), recursive ? Syntax.addScope(b.get(1), scope) : b.get(1)});
+            Object keyword = Syntax.addScope(b.get(0), scope);
+            binder.add(keyword, form, "keyword");
+            specs.add(new Object[]{keyword, recursive ? Syntax.addScope(b.get(1), scope) : b.get(1)});
         }
         if (recursive) {
             // Every keyword is bound (to a placeholder) before any spec is evaluated.
             for (Object[] spec : specs) {
-                binder.bind(spec[0], new Macro(null), form, "keyword");
+                env.bind(symbol(spec[0]), scopes(spec[0]), new Macro(null));
             }
             for (Object[] spec : specs) {
-                local.bind(symbol(spec[0]), scopes(spec[0]), transformer(spec[1]));
+                env.bind(symbol(spec[0]), scopes(spec[0]), transformer(spec[1]));
             }
         } else {
             List<Macro> macros = new ArrayList<>();
@@ -1377,10 +1499,9 @@ public final class Expander {
                 macros.add(transformer(spec[1]));
             }
             for (int i = 0; i < specs.size(); i++) {
-                binder.bind(specs.get(i)[0], macros.get(i), form, "keyword");
+                env.bind(symbol(specs.get(i)[0]), scopes(specs.get(i)[0]), macros.get(i));
             }
         }
-        return new BodyFrame(addScope(f.subList(2, f.size()), scope), lambda, form);
     }
 
     /**
@@ -1394,14 +1515,16 @@ public final class Expander {
         if (f.size() < 3) {
             throw syntax("syntax-parameterize needs bindings and a body", form);
         }
-        List<SyntaxParameter> params = new ArrayList<>();
+        List<Object> params = new ArrayList<>();
         List<Macro> macros = new ArrayList<>();
         for (Object binding : list(f.get(1))) {
             List<Object> b = list(binding);
             if (b.size() != 2 || !isIdentifier(b.get(0))) {
                 throw syntax("invalid syntax-parameterize binding", binding);
             }
-            if (!(resolve(b.get(0)) instanceof SyntaxParameter p)) {
+            // A syntax parameter, or auxiliary syntax, which SRFI 206 makes one.
+            Object p = resolve(b.get(0));
+            if (!isParameter(p)) {
                 throw syntax(symbol(b.get(0)) + " is not a syntax parameter", b.get(0));
             }
             if (params.contains(p)) {
@@ -1642,6 +1765,10 @@ public final class Expander {
             }
             // The item a top-level form's latest part added, if an expression; else -1.
             Map<Integer, Integer> lastItem = new HashMap<>();
+            // The scopes of the splicing forms here (SRFI 188), which the identifiers that
+            // definitions here bind drop.
+            ScopeSet splicingScopes = ScopeSet.EMPTY;
+            List<Object[]> aliases = new ArrayList<>();
             while (!queue.isEmpty()) {
                 Object[] entry = queue.pollFirst();
                 Object form = entry[0];
@@ -1654,12 +1781,17 @@ public final class Expander {
                     binding = headBinding(form);
                 }
                 List<Object> spliced = splice(binding, form);
+                if (spliced == null && (binding == CoreForm.SPLICING_LET_SYNTAX || binding == CoreForm.SPLICING_LETREC_SYNTAX)) {
+                    Scope splicing = new Scope();
+                    splicingScopes = splicingScopes.add(splicing);
+                    spliced = splicing((CoreForm) binding, form, splicing, top);
+                }
                 if (spliced != null) {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
                         queue.addFirst(new Object[]{spliced.get(i), origin});
                     }
                 } else if (immutableTop && (binding == CoreForm.DEFINE || binding == CoreForm.DEFINE_SYNTAX || binding == CoreForm.DEFINE_SYNTAX_PARAMETER || binding == CoreForm.IMPORT ||
-                                binding == CoreForm.DEFINE_LIBRARY)) {
+                                binding == CoreForm.DEFINE_LIBRARY || binding == CoreForm.ALIAS || binding == CoreForm.DEFINE_AUXILIARY_SYNTAX)) {
                     throw syntax("definition or import in an immutable environment", form);
                 } else if (binding == CoreForm.IMPORT) {
                     importAll(form);
@@ -1670,32 +1802,46 @@ public final class Expander {
                     libraries.declare(form, dir, Expander.this);
                 } else if (binding == CoreForm.DEFINE) {
                     Definition def = parseDefine(form);
-                    SSymbol name = symbol(def.id());
+                    Object id = without(def.id(), splicingScopes);
+                    SSymbol name = symbol(id);
                     GlobalCell cell;
-                    if (!scopes(def.id()).equals(unitScopes)) {
+                    if (!scopes(id).equals(unitScopes)) {
                         // A macro introduced the identifier: a fresh cell, for its scopes only (D16).
                         cell = namespace.freshCell(name);
-                        top.bind(name, scopes(def.id()), cell);
+                        top.bind(name, scopes(id), cell);
                     } else {
                         cell = namespace.cell(name);
-                        if (resolve(def.id()) != cell) {
+                        if (resolve(id) != cell) {
                             // Shadows an import, a macro or a keyword.
-                            top.bind(name, scopes(def.id()), cell);
+                            top.bind(name, scopes(id), cell);
                         }
                     }
                     defined.add(cell);
                     items.add(new Object[]{cell, def.value(), name.toString(), sourceOf(form), sourceOf(def.id())});
                 } else if (binding == CoreForm.DEFINE_SYNTAX) {
                     Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX);
-                    top.bind(symbol(def[0]), scopes(def[0]), transformer(def[1]));
+                    Object id = without(def[0], splicingScopes);
+                    top.bind(symbol(id), scopes(id), transformer(def[1]));
                 } else if (binding == CoreForm.DEFINE_SYNTAX_PARAMETER) {
                     Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX_PARAMETER);
-                    top.bind(symbol(def[0]), scopes(def[0]), new SyntaxParameter(transformer(def[1])));
+                    Object id = without(def[0], splicingScopes);
+                    top.bind(symbol(id), scopes(id), new SyntaxParameter(transformer(def[1])));
+                } else if (binding == CoreForm.ALIAS) {
+                    Object[] alias = parseAlias(form);
+                    Object id = without(alias[0], splicingScopes);
+                    Object aliased = resolve(alias[1]);
+                    top.bind(symbol(id), scopes(id), aliased);
+                    aliases.add(new Object[]{alias[1], aliased, form});
+                } else if (binding == CoreForm.DEFINE_AUXILIARY_SYNTAX) {
+                    Object[] def = parseAuxiliary(form);
+                    Object id = without(def[0], splicingScopes);
+                    top.bind(symbol(id), scopes(id), def[1]);
                 } else {
                     items.add(form);
                     lastItem.put(origin, items.size() - 1);
                 }
             }
+            checkAliases(aliases);
             if (writeValues) {
                 for (int item : lastItem.values()) {
                     if (item >= 0) {

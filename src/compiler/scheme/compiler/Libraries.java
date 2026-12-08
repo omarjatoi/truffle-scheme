@@ -202,6 +202,9 @@ final class Libraries {
         if (parts(name) == null) {
             return false;
         }
+        if (isAuxiliarySyntaxLibrary(name)) {
+            return true;
+        }
         Object canonical = canonical(name);
         String key = key(canonical);
         return loaded.containsKey(key) || declared.containsKey(key) || locate(parts(canonical)) != null;
@@ -404,7 +407,25 @@ final class Libraries {
             operations.push(errors.list(current));
             current = q.car;
         }
-        Map<SSymbol, Object> names = new LinkedHashMap<>(instantiate(current, errors).exports());
+        Map<SSymbol, Object> names;
+        if (isAuxiliarySyntaxLibrary(current)) {
+            // SRFI 206's (srfi 206 all): "can, in import sets, only be referenced in the form (only
+            // (srfi 206 all) identifier ...)", which binds each to the auxiliary syntax of its name.
+            List<Object> only = operations.peek();
+            if (only == null || !only.get(0).toString().equals("only")) {
+                throw errors.syntaxError("(srfi 206 all) can only be imported as (only (srfi 206 all) identifier ...)", set);
+            }
+            operations.pop();
+            names = new LinkedHashMap<>();
+            for (Object id : only.subList(2, only.size())) {
+                if (!(id instanceof SSymbol s)) {
+                    throw errors.syntaxError("import only: not an identifier", set);
+                }
+                names.put(s, top.auxiliary(s));
+            }
+        } else {
+            names = new LinkedHashMap<>(instantiate(current, errors).exports());
+        }
         while (!operations.isEmpty()) {
             List<Object> op = operations.pop();
             List<Object> args = op.subList(2, op.size());
@@ -457,6 +478,16 @@ final class Libraries {
             }
         }
         return names;
+    }
+
+    /**
+     * Whether the name is SRFI 206's {@code (srfi 206 all)}, which no file defines: an import set
+     * of it gives the auxiliary syntax of each name it lists (design.md D3, "Auxiliary syntax
+     * keywords").
+     */
+    private static boolean isAuxiliarySyntaxLibrary(Object name) {
+        List<String> parts = parts(name);
+        return parts != null && parts.equals(List.of("srfi", "206", "all"));
     }
 
     private static boolean isImportOperation(String op) {

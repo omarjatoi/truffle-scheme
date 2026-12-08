@@ -13,12 +13,13 @@ import org.graalvm.polyglot.PolyglotException;
 import org.junit.Test;
 
 /**
- * M15-54: the expander group's libraries (AGENTS.md "Areas", EXP). SRFI 139's syntax parameters,
+ * M15-54 and M15-55: the expander group's libraries (AGENTS.md "Areas", EXP). SRFI 139's syntax parameters,
  * core forms of the expander (design.md D3, "Syntax parameters"): a keyword's transformer adjusted
  * for the expansion of a body, which every use of its binding sees, those a macro introduces
  * included; and {@code (srfi 211 syntax-parameter)}, their re-export, 211's one library (D21).
- * SRFI 139's own tests (tests/srfi/139) and ours for 211 (tests/srfi-ours/211) run in the SRFI
- * targets.
+ * SRFI 188's splicing let-syntax and letrec-syntax, 212's alias and 206's auxiliary syntax
+ * (D3). SRFI 139's and 188's own tests (tests/srfi/139, tests/srfi/188) and ours for 211, 212 and
+ * 206 (tests/srfi-ours) run in the SRFI targets.
  */
 public class SrfiExpTest {
 
@@ -236,5 +237,201 @@ public class SrfiExpTest {
         }
         program.append("(p)").append(")".repeat(depth)).append(" (p)))");
         assertEquals("(" + depth + " 0)", run(program.toString()));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // M15-55: SRFI 188's splicing forms, 212's alias, 206's auxiliary syntax (design.md D3)
+
+    /** Every name of SRFI 188, 212 and 206 (D21), each imported twice: one binding each. */
+    @Test
+    public void srfi188And212And206ByEveryName() {
+        assertEquals("(1 2 #t)", run("""
+                        (import (scheme base) (scheme write)
+                                (srfi 188) (srfi :188) (srfi srfi-188)
+                                (srfi 212) (srfi 212 aliases) (srfi :212) (srfi :212 aliases) (srfi srfi-212) (srfi aliases-212) (srfi aliases)
+                                (srfi 206) (srfi 206 auxiliary-syntax-keywords) (srfi :206) (srfi :206 auxiliary-syntax-keywords) (srfi srfi-206)
+                                (srfi auxiliary-syntax-keywords-206) (srfi auxiliary-syntax-keywords))
+                        (splicing-let-syntax ((one (syntax-rules () ((_) 1))))
+                          (define x (one)))
+                        (alias y x)
+                        (set! y 2)
+                        (define-auxiliary-syntax otherwise else)
+                        (write (list 1 x (cond (otherwise #t))))"""));
+    }
+
+    @Test
+    public void theInteractionEnvironmentImportsTheM1555Forms() {
+        for (String name : List.of("splicing-let-syntax", "splicing-letrec-syntax", "alias", "define-auxiliary-syntax", "auxiliary-syntax-name")) {
+            PolyglotException e = error("(display " + name + ")");
+            assertTrue(e.getMessage(), e.getMessage().contains("unbound variable") && e.getMessage().contains(name));
+        }
+        // In the interaction environment (no leading import), after an import.
+        assertEquals("(2 2 1)", run("""
+                        (define x 1)
+                        (import (srfi 188) (srfi 212))
+                        (alias y x)
+                        (set! y 2)
+                        (splicing-let-syntax ((one (syntax-rules () ((_) 1))))
+                          (define z (one)))
+                        (write (list x y z))"""));
+    }
+
+    /**
+     * SRFI 188 at the top level: definitions among the forms are the unit's own, and a macro
+     * defined there, which a library exports, keeps using the splicing form's keyword from the
+     * importing program (the keywords are persistent bindings at the top level).
+     */
+    @Test
+    public void splicingAtTheTopLevelOfALibrary() {
+        assertEquals("((a a) (1 1 1 1) 5)", run("""
+                        (define-library (lib)
+                          (import (scheme base) (srfi 188))
+                          (export twice four-times five)
+                          (begin
+                            (splicing-letrec-syntax ((two (syntax-rules () ((_ e) (list e e)))))
+                              (define (twice x) (two x))
+                              (define-syntax four-times
+                                (syntax-rules () ((_ e) (append (two e) (two e)))))
+                              (define five 5))))
+                        (import (scheme base) (scheme write) (lib))
+                        (write (list (twice 'a) (four-times 1) five))"""));
+        // The keyword is not visible outside: m is the program's variable, which nothing defines.
+        PolyglotException outside = error("(import (scheme base) (srfi 188)) (splicing-let-syntax ((m (syntax-rules () ((_) 1)))) (define x (m))) (m)");
+        assertTrue(outside.getMessage(), outside.getMessage().contains("unbound variable") && outside.getMessage().contains("m"));
+    }
+
+    /** SRFI 188's examples: a body's definitions are spliced, let-syntax's aren't; an expression is let-syntax. */
+    @Test
+    public void splicingInABodyAndInAnExpression() {
+        assertEquals("(let-syntax splicing-let-syntax 3 outer 7)", run("""
+                        (import (scheme base) (scheme write) (srfi 188))
+                        (write (list (let ((x 'let-syntax))
+                                       (let-syntax () (define x 'splicing-let-syntax) #f)
+                                       x)
+                                     (let ((x 'let-syntax))
+                                       (splicing-let-syntax () (define x 'splicing-let-syntax) #f)
+                                       x)
+                                     (let ((x #t))
+                                       (splicing-letrec-syntax ((f (syntax-rules () ((f) x))))
+                                         (define x 3)
+                                         (f)))
+                                     (let ((x 'outer))
+                                       (splicing-let-syntax ((m (syntax-rules () ((m) x))))
+                                         (let ((x 'inner)) (m))))
+                                     (car (list (splicing-letrec-syntax ((m (syntax-rules () ((_) 7)))) (m))))))"""));
+    }
+
+    @Test
+    public void splicingErrors() {
+        String imports = "(import (scheme base) (scheme write) (srfi 188))\n";
+        assertSyntaxError(imports + "(display (splicing-let-syntax ((m (syntax-rules () ((_) 1))))))", "splicing-let-syntax needs bindings and a body");
+        assertSyntaxError(imports + "(splicing-letrec-syntax)", "splicing-letrec-syntax needs bindings");
+        assertSyntaxError(imports + "(splicing-let-syntax ((m (syntax-rules ())) (m (syntax-rules ()))) 1)", "duplicate keyword m");
+        assertSyntaxError(imports + "(splicing-let-syntax ((m 5)) 1)", "not a transformer");
+        assertSyntaxError(imports + "(define (f) (splicing-let-syntax () (define x 1)) (define x 2) x)", "duplicate definition of x");
+    }
+
+    @Test
+    public void aliases() {
+        String imports = "(import (scheme base) (scheme write) (srfi 212) (srfi 139))\n";
+        // A variable of an outer procedure, captured; a global; syntax; a syntax parameter.
+        assertEquals("(3 (2 1) yes 7)", run(imports + """
+                        (define g '())
+                        (define (counter)
+                          (define n 0)
+                          (lambda () (alias m n) (set! m (+ m 1)) n))
+                        (define (push! v) (alias l g) (set! l (cons v l)))
+                        (define-syntax-parameter p (syntax-rules () ((_) 0)))
+                        (alias q p)
+                        (alias whenever if)
+                        (write (let ((c (counter)))
+                                 (c) (c)
+                                 (push! 1) (push! 2)
+                                 (list (c) g (whenever #t 'yes 'no) (syntax-parameterize ((q (syntax-rules () ((_) 7)))) (p)))))"""));
+        assertSyntaxError(imports + "(alias x)", "alias takes two identifiers");
+        assertSyntaxError(imports + "(alias x (car y))", "alias takes two identifiers");
+        assertSyntaxError(imports + "(display (alias x car))", "alias is only allowed at the top level or in a body");
+        assertSyntaxError(imports + "(define (f) (define x 1) (alias x car) x)", "duplicate definition of x");
+        assertSyntaxError(imports + "(define (f y) (alias x y) (define y 2) x)", "alias of y, which a later definition binds");
+        assertSyntaxError(imports + "(alias first car) (define car 1)", "alias of car, which a later definition binds");
+        assertSyntaxError(imports + "(alias cons* cons) (set! cons* 1)", "set! of an imported variable");
+    }
+
+    /** SRFI 206: one binding per name, R7RS's auxiliary syntax among them, and syntax parameters. */
+    @Test
+    public void auxiliarySyntax() {
+        String imports = "(import (scheme base) (scheme write) (srfi 206) (srfi 139))\n";
+        assertEquals("(other 2 #t inside)", run(imports + """
+                        (define-auxiliary-syntax otherwise else)
+                        (define-auxiliary-syntax key)
+                        (define-syntax key? (syntax-rules (key) ((_ key) #t) ((_ _) #f)))
+                        (write (list (cond (#f 'no) (otherwise 'other))
+                                     (case 1 ((1) => (lambda (x) (+ x 1))))
+                                     (let () (define-auxiliary-syntax k key) (key? k))
+                                     (syntax-parameterize ((key (syntax-rules () ((_) 'inside)))) (key))))"""));
+        // R7RS's auxiliary syntax is a syntax parameter whose default is the syntax error.
+        assertEquals("(else-adjusted #t)", run(imports + """
+                        (write (syntax-parameterize ((else (syntax-rules () ((_) 'else-adjusted))))
+                                 (list (else) (cond (else #t)))))"""));
+        assertSyntaxError(imports + "(define-auxiliary-syntax key) (key 1)", "key is auxiliary syntax, which only a macro's pattern can use");
+        assertSyntaxError(imports + "(define-auxiliary-syntax key) (display key)", "syntax keyword used as an expression");
+        assertSyntaxError(imports + "(define-auxiliary-syntax)", "define-auxiliary-syntax takes a keyword and, optionally, a name");
+        assertSyntaxError(imports + "(define-auxiliary-syntax k \"name\")", "define-auxiliary-syntax takes a keyword and, optionally, a name");
+        assertSyntaxError(imports + "(display (define-auxiliary-syntax k))", "define-auxiliary-syntax is only allowed at the top level or in a body");
+        assertSyntaxError(imports + "(else)", "else is auxiliary syntax");
+    }
+
+    /** (srfi 206 all) only through only; the same keyword from two libraries is one binding (R7RS §5.2). */
+    @Test
+    public void theMagicLibrary() {
+        assertEquals("(#t #t)", run("""
+                        (define-library (a) (import (scheme base) (srfi 206)) (export in) (begin (define-auxiliary-syntax in)))
+                        (define-library (b) (import (only (srfi 206 all) in)) (export in))
+                        (import (scheme base) (scheme write) (a) (b) (prefix (only (srfi 206 all) in else) aux:) (only (srfi 206 all) =>))
+                        (define-syntax in? (syntax-rules (in) ((_ in) #t) ((_ _) #f)))
+                        (write (list (in? aux:in) (cond (aux:else #t))))"""));
+        for (String set : List.of("(srfi 206 all)", "(prefix (srfi 206 all) p:)", "(except (srfi 206 all) x)", "(rename (srfi 206 all) (x y))")) {
+            assertSyntaxError("(import " + set + ")", "(srfi 206 all) can only be imported as (only (srfi 206 all) identifier ...)");
+        }
+        assertSyntaxError("(import (scheme base) (only (srfi 206 all) car))", "imports car twice, with different bindings");
+    }
+
+    /**
+     * Source positions (D13, "Macros", M14-05): code spliced from a splicing form, and the
+     * expansion of its keyword, are located where they are written; an alias's variable at its
+     * reference.
+     */
+    @Test
+    public void m1555ErrorsAreLocatedWhereWritten() {
+        PolyglotException e = error("""
+                        (import (scheme base) (srfi 188) (srfi 212))
+                        (splicing-let-syntax ((first (syntax-rules () ((_ x) (car x)))))
+                          (define (f y)
+                            (list 1
+                                  (first y))))
+                        (f 5)""");
+        assertEquals(e.getMessage(), 5, e.getSourceLocation().getStartLine());
+        assertEquals(e.getMessage(), 11, e.getSourceLocation().getStartColumn());
+        PolyglotException alias = error("""
+                        (import (scheme base) (srfi 212))
+                        (define (g y)
+                          (alias z y)
+                          (list 1
+                                (car z)))
+                        (g 5)""");
+        assertEquals(alias.getMessage(), 5, alias.getSourceLocation().getStartLine());
+        assertEquals(alias.getMessage(), 9, alias.getSourceLocation().getStartColumn());
+    }
+
+    /** Rule 4: nested splicing forms recurse in no Java, at the top level, in a body and in an expression. */
+    @Test
+    public void deepSplicingDoesNotRecurse() {
+        int depth = 20_000;
+        String open = "(splicing-let-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(depth);
+        String close = ")".repeat(depth);
+        String imports = "(import (scheme base) (scheme write) (srfi 188))\n";
+        assertEquals("1", run(imports + open + "(define x (m))" + close + " (write x)"));
+        assertEquals("1", run(imports + "(write (let () " + open + "(define x (m))" + close + " x))"));
+        assertEquals("1", run(imports + "(write " + open + "(m)" + close + ")"));
     }
 }
