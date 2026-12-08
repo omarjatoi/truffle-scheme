@@ -32,11 +32,11 @@ def srfi_status(o):
     log("docs/srfi.md's block of the SRFIs' tests is up to date")
 
 
-def report(results):
+def report(results, mode):
     """The problems of each SRFI that fails, else None."""
     wrong = []
     for number, r in results.items():
-        log(f'SRFI {number}: {r["pass"]}/{r["total"]}, {r["expected"]} expected')
+        log(f'SRFI {number} ({mode}): {r["pass"]}/{r["total"]}, {r["expected"]} expected')
         if r['problems']:
             wrong.append(f'SRFI {number}: ' + '\n'.join(r['problems']) + '\n' + harness.tail(r['output'], 30))
     return '\n\n'.join(wrong) or None
@@ -47,9 +47,10 @@ def srfi_native(o):
     suites = [harness.SrfiSuite(n) for n in harness.srfi_numbers()]
     problems = []
     for compile in (False, True):
-        wrong = report(harness.run_srfis(None, suites, compile=compile, native=rlocation(o.native)))
+        mode = 'compiled at once' if compile else 'interpreted'
+        wrong = report(harness.run_srfis(None, suites, compile=compile, native=rlocation(o.native)), mode)
         if wrong:
-            problems.append(('compiled at once' if compile else 'interpreted') + ':\n' + wrong)
+            problems.append(mode + ':\n' + wrong)
     check(not problems, 'Through the native launcher:\n' + '\n\n'.join(problems))
     log("the native launcher passes every SRFI's tests")
 
