@@ -169,15 +169,15 @@ Don't edit it by hand.
 | SRFI 98 | `test.scm` (r7rs-program) | 7 | 7 | 0 |
 | SRFI 101 | `srfi-101-tests.sls` (r6rs-program), `api.scm` (r7rs-program), `shapes.scm` (r7rs-program), `quote.scm` (r7rs-program) | 86 | 86 | 0 |
 | SRFI 111 | `boxes.scm` (r7rs-program) | 22 | 22 | 0 |
-| SRFI 116 | `srfi-116-test.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
+| SRFI 116 | `srfi-116-test-1.scm` (r7rs-program), `srfi-116-test-2.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
-| SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
+| SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `user-2.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
 | SRFI 129 | `titlecase.scm` (r7rs-program), `departures.scm` (r7rs-program) | 40 | 40 | 0 |
 | SRFI 130 | `srfi-130-test.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 887 | 887 | 0 |
 | SRFI 132 | `srfi-132-test-1.scm` (r7rs-program), `srfi-132-test-2.scm` (r7rs-program), `srfi-132-test-3.scm` (r7rs-program), `srfi-132-test-4.scm` (r7rs-program), `srfi-132-test-5.scm` (r7rs-program), `departures.scm` (r7rs-program) | 65 | 65 | 0 |
 | SRFI 133 | `vectors.scm` (r7rs-program), `departures.scm` (r7rs-program) | 147 | 147 | 0 |
-| SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program) | 119 | 119 | 0 |
+| SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program), `ideque-tests-4.scm` (r7rs-program), `ideque-tests-5.scm` (r7rs-program) | 119 | 119 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
 | SRFI 145 | `assume.scm` (r7rs-program) | 13 | 13 | 0 |
 | SRFI 146 | `srfi/146/test.sld` (chibi-test), `hash-test.scm` (r7rs-program), `mappings.scm` (r7rs-program), `hashmaps.scm` (r7rs-program) | 238 | 238 | 0 |
@@ -187,14 +187,14 @@ Don't edit it by hand.
 | SRFI 151 | `srfi-151/chibi-test.scm` (r7rs-program), `reference.scm` (r7rs-program), `edges.scm` (r7rs-program) | 387 | 387 | 0 |
 | SRFI 152 | `chibi-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 821 | 820 | 1 |
 | SRFI 156 | `predicate-combiners.scm` (r7rs-program), `placeholders.scm` (r7rs-program) | 72 | 72 | 0 |
-| SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
+| SRFI 158 | `test-1.scm` (r7rs-program), `test-2.scm` (r7rs-program), `test-3.scm` (r7rs-program), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
 | SRFI 160 | `chibi-base-tests.scm` (r7rs-program), `chibi-tests.scm` (r7rs-program), `base-checks.scm` (r7rs-program), `u8.scm` (r7rs-program), `s8.scm` (r7rs-program), `u16.scm` (r7rs-program), `s16.scm` (r7rs-program), `u32.scm` (r7rs-program), `s32.scm` (r7rs-program), `u64.scm` (r7rs-program), `s64.scm` (r7rs-program), `f32.scm` (r7rs-program), `f64.scm` (r7rs-program), `c64.scm` (r7rs-program), `c128.scm` (r7rs-program) | 2569 | 2569 | 0 |
 | SRFI 161 | `srfi/161/test.sld` (chibi-test) | 14 | 14 | 0 |
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 188 | `srfi/188/test.sld` (chibi-test) | 11 | 11 | 0 |
 | SRFI 189 | `test-srfi-78-runner.scm` (r7rs-program) | 304 | 304 | 0 |
-| SRFI 194 | `srfi-194-test-1.scm` (r7rs-program), `srfi-194-test-2.scm` (r7rs-program), `srfi-194-test-3.scm` (r7rs-program), `srfi-194-test-4.scm` (r7rs-program), `srfi-194-test-5.scm` (r7rs-program), `srfi-194-test-6.scm` (r7rs-program), `srfi-194-test-7.scm` (r7rs-program), `srfi-194-test-8.scm` (r7rs-program), `generators.scm` (r7rs-program) | 2429 | 2429 | 0 |
+| SRFI 194 | `srfi-194-test-1.scm` (r7rs-program), `srfi-194-test-2.scm` (r7rs-program), `srfi-194-test-3.scm` (r7rs-program), `srfi-194-test-4.scm` (r7rs-program), `srfi-194-test-5.scm` (r7rs-program), `srfi-194-test-6.scm` (r7rs-program), `srfi-194-test-7.scm` (r7rs-program), `srfi-194-test-8.scm` (r7rs-program), `generators.scm` (r7rs-program), `generators-2.scm` (r7rs-program), `generators-3.scm` (r7rs-program) | 2429 | 2429 | 0 |
 | SRFI 195 | `multiple-value-boxes.scm` (r7rs-program) | 31 | 31 | 0 |
 | SRFI 197 | `pipeline-operators.scm` (r7rs-program), `examples.scm` (r7rs-program) | 67 | 67 | 0 |
 | SRFI 206 | `auxiliary-syntax.scm` (r7rs-program) | 16 | 16 | 0 |
@@ -210,7 +210,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 251 | `bodies.scm` (r7rs-program) | 15 | 15 | 0 |
-| SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
+| SRFI 269 | `definitions.scm` (r7rs-program), `definitions-2.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
 | **Total** | | **17148** | **17145** | **3** |
 <!-- srfi-tests:end -->
 
