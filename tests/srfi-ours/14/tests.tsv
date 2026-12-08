@@ -3,4 +3,4 @@
 # tests/diff/srfi-14-char-sets.scm cannot compare with chibi.
 file	standard-sets.scm	r7rs-program	18
 file	api.scm	r7rs-program	126
-file	departures.scm	r7rs-program	11
+file	departures.scm	r7rs-program	9

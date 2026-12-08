@@ -3093,7 +3093,7 @@ list below missed it.
 
 **Strings and text (STR).**
 
-- [ ] **M15-40 · Character sets, titlecase and ASCII: SRFI 14, 129 and 175**
+- [x] **M15-40 · Character sets, titlecase and ASCII: SRFI 14, 129 and 175**
   - Depends on M15-03 and M15-07. 14: char-sets over the JDK's Unicode
     tables (D9), a Java value (an inversion list) with primitives, the set
     algebra in Scheme; 129's titlecase over the JDK's tables, with word
