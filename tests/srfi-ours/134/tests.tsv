@@ -1,0 +1,3 @@
+# SRFI 134: its repository's test, written for CHICKEN and SRFI 64, as an R7RS program
+# (ideque-tests.scm says how; tests/srfi-ours/README.md).
+file	ideque-tests.scm	r7rs-program	119
