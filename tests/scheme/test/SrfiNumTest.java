@@ -413,7 +413,7 @@ public class SrfiNumTest {
 
     @Test
     public void bitwiseAgreesWithBigIntegerInterpreted() {
-        bitwiseAgreesWithBigInteger(Context.newBuilder(SCHEME).option("engine.Compilation", "false"));
+        bitwiseAgreesWithBigInteger(Context.newBuilder(SCHEME).allowExperimentalOptions(true).option("engine.Compilation", "false"));
     }
 
     /** The same, each procedure compiled on its first call. Skipped where there is no compiler. */
