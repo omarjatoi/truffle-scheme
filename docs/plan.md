@@ -3054,7 +3054,7 @@ list below missed it.
     `BigInteger` primitives); 94's `real-sqrt`, `integer-log`, `quo` and the
     rest. Tests: its repository's for 278; ours for 94.
   - **Done when** the bar.
-- [ ] **M15-35 · Random bits and random data: SRFI 27 and 194**
+- [x] **M15-35 · Random bits and random data: SRFI 27 and 194**
   - Depends on M15-28 (158), and for 194 on M15-36 (133): its sample and
     its test import `(srfi 133)`. 27: the MRG32k3a generator as a Java
     primitive, its state externalizable as the SRFI requires,
