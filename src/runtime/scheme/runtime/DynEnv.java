@@ -24,8 +24,8 @@ public final class DynEnv implements TruffleObject {
     /** A Scheme list: exception handlers (with-exception-handler), innermost first. */
     public final Object handlers;
     /**
-     * PROTOTYPE (M15-58): the continuation marks of the current continuation, innermost frame
-     * first, or null: one {@link MarkFrame} per continuation frame that has marks.
+     * The continuation marks of the current continuation, innermost frame first, or null: a
+     * {@link MarkFrame} per continuation frame that has marks (design.md D4, "SRFI 226 and 248").
      */
     public final MarkFrame marks;
 

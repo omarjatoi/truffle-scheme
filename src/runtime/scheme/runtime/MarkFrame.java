@@ -1,38 +1,55 @@
 package scheme.runtime;
 
-import java.util.ArrayList;
-
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 
 import scheme.runtime.value.SConstant;
 import scheme.runtime.value.SPair;
 
 /**
- * PROTOTYPE (M15-58): the continuation marks of one continuation frame, and those of the frames
- * outside it ({@link #below}). Immutable: setting a mark makes a new {@code MarkFrame}.
- * {@link #owner} is the frame's identity: the arguments array of the frame whose call site the
- * continuation frame waits at (every copy of a suspended frame shares it), or that of the prompt
- * that stands in for it.
+ * The continuation marks of one continuation frame (SRFI 226), and through {@link #below} those of
+ * the frames outside it: a node of the persistent chain {@link DynEnv#marks} heads (design.md D4,
+ * "SRFI 226 and 248"). Immutable: setting a mark makes a new node, so a capture that records the
+ * dynamic environment records its frames' marks, and a shared segment's marks are shared too
+ * (AGENTS.md rule 3).
+ *
+ * <p>{@link #owner} is the frame's identity: the arguments array of the frame that waits at the
+ * non-tail call site whose trampoline makes the frame's tail calls, which every copy of a suspended
+ * frame shares ({@code PromptDriver.copy}); or, for a prompt's driver, that of the frame pending
+ * first, or of the prompt's own frame ({@code PromptDriver.owner}). A frame has at most one node:
+ * the one its call site's loop pushed, which goes when a value comes back to it.
  */
 public final class MarkFrame {
 
-    public final Object owner;
-    /** A Scheme alist of this frame's marks. */
-    public final Object marks;
-    public final MarkFrame below;
+    final Object owner;
+    /** A Scheme association list, newest first: this frame's marks. */
+    final Object marks;
+    final MarkFrame below;
+    /**
+     * The dynamic environment this node was pushed onto, whose marks are {@link #below}: what
+     * popping it goes back to, the same object, so that what compares environments by identity
+     * ({@code %call/ec}'s escape, design.md "Continuations") sees no change.
+     */
+    final DynEnv under;
 
-    MarkFrame(Object owner, Object marks, MarkFrame below) {
+    private MarkFrame(Object owner, Object marks, MarkFrame below, DynEnv under) {
         this.owner = owner;
         this.marks = marks;
         this.below = below;
+        this.under = under;
     }
 
-    static MarkFrame push(Object owner, Object key, Object value, MarkFrame below) {
-        return new MarkFrame(owner, new SPair(new SPair(key, value), SConstant.EMPTY_LIST), below);
+    /** {@code env} with a node of {@code owner}'s on top, its one mark {@code key} to {@code value}. */
+    static DynEnv push(DynEnv env, Object owner, Object key, Object value) {
+        return env.withMarks(new MarkFrame(owner, new SPair(new SPair(key, value), SConstant.EMPTY_LIST), env.marks, env));
+    }
+
+    /** {@code env}, whose top node is this one, with {@code key}'s mark of this frame replaced by {@code value}. */
+    DynEnv set(DynEnv env, Object key, Object value) {
+        return env.withMarks(new MarkFrame(owner, assoc(marks, key, value), below, under));
     }
 
     @TruffleBoundary
-    MarkFrame with(Object key, Object value) {
+    private static Object assoc(Object marks, Object key, Object value) {
         Object rest = SConstant.EMPTY_LIST;
         for (Object l = marks; l instanceof SPair p; l = p.cdr) {
             SPair entry = (SPair) p.car;
@@ -40,9 +57,10 @@ public final class MarkFrame {
                 rest = new SPair(entry, rest);
             }
         }
-        return new MarkFrame(owner, new SPair(new SPair(key, value), rest), below);
+        return new SPair(new SPair(key, value), rest);
     }
 
+    /** The value of this frame's mark for {@code key}, or {@code otherwise}. Keys compare with eq?. */
     @TruffleBoundary
     Object lookup(Object key, Object otherwise) {
         for (Object l = marks; l instanceof SPair p; l = p.cdr) {
@@ -54,26 +72,43 @@ public final class MarkFrame {
         return otherwise;
     }
 
-    private static final Object NONE = new Object();
-
-    /** The values for {@code key}, innermost frame first: {@code continuation-mark-set->list}. */
-    @TruffleBoundary
-    public static Object valuesOf(MarkFrame frames, Object key) {
-        ArrayList<Object> values = new ArrayList<>();
-        for (MarkFrame f = frames; f != null; f = f.below) {
-            Object v = f.lookup(key, NONE);
-            if (v != NONE) {
-                values.add(v);
-            }
+    /**
+     * A value has come back to {@code owner}'s frame: its node, if it has one on top, goes. Back to
+     * the environment it was pushed onto if nothing else changed since, else to the current one
+     * without it.
+     */
+    static void pop(SchemeContext context, Object owner) {
+        DynEnv env = context.getDynamicEnv();
+        MarkFrame top = env.marks;
+        if (top != null && top.owner == owner) {
+            DynEnv under = top.under;
+            context.setDynamicEnv(under.winders == env.winders && under.parameterization == env.parameterization && under.handlers == env.handlers ? under : env.withMarks(top.below));
         }
-        Object list = SConstant.EMPTY_LIST;
-        for (int i = values.size() - 1; i >= 0; i--) {
-            list = new SPair(values.get(i), list);
-        }
-        return list;
     }
 
-    /** How many frames have marks. */
+    /** The values of {@code frames}' marks for {@code key}, innermost frame first. */
+    @TruffleBoundary
+    public static Object values(MarkFrame frames, Object key) {
+        Object none = SConstant.EMPTY_LIST;
+        SPair head = null;
+        SPair last = null;
+        for (MarkFrame f = frames; f != null; f = f.below) {
+            Object v = f.lookup(key, none);
+            if (v != none) {
+                SPair cell = new SPair(v, SConstant.EMPTY_LIST);
+                if (last == null) {
+                    head = cell;
+                } else {
+                    last.cdr = cell;
+                }
+                last = cell;
+            }
+        }
+        return head == null ? SConstant.EMPTY_LIST : head;
+    }
+
+    /** How many frames of {@code frames} have marks. */
+    @TruffleBoundary
     public static long depth(MarkFrame frames) {
         long n = 0;
         for (MarkFrame f = frames; f != null; f = f.below) {
@@ -84,22 +119,13 @@ public final class MarkFrame {
 
     /**
      * What a {@code %mark-frame} or {@code %immediate-mark} tail call requests: element 0 of its
-     * arguments, which only trampolines see (never a Scheme value).
+     * arguments, for the trampoline or driver that makes the current frame's tail calls
+     * ({@code Trampoline.mark}). Never a Scheme value.
      */
     public enum Request {
+        /** {@code (%mark-frame key value thunk)}: marks the frame, then tail-calls thunk. */
         MARK,
+        /** {@code (%immediate-mark key default proc)}: tail-calls proc with the frame's mark, or default. */
         IMMEDIATE
-    }
-
-    /**
-     * Pops the innermost frame's marks if {@code owner} owns them: its call has returned (the
-     * trampoline that pushed them got a value, or a driver resumes the frame).
-     */
-    static void popIfOwned(SchemeContext context, Object owner) {
-        DynEnv env = context.getDynamicEnv();
-        MarkFrame top = env.marks;
-        if (top != null && top.owner == owner) {
-            context.setDynamicEnv(env.withMarks(top.below));
-        }
     }
 }

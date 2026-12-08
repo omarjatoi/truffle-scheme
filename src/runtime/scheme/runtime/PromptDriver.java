@@ -96,7 +96,7 @@ final class PromptDriver extends Node {
 
     PromptDriver(boolean raisesInside) {
         this.raisesInside = raisesInside;
-        this.calls = raisesInside ? Trampoline.createIndirect() : Trampoline.create();
+        this.calls = Trampoline.createForDriver(raisesInside);
     }
 
     /** The frame descriptor of a root with a prompt driver: it has the {@link #PENDING_SLOT}. */
@@ -138,13 +138,16 @@ final class PromptDriver extends Node {
                         raiseFailed = pending == null;
                         try {
                             frame.setObject(PENDING_SLOT, pending);
-                            value = callWithProcedure(owner(pending, frame), context.raise, new Object[]{null, r.condition()});
+                            value = callWithProcedure(frame, context.raise, new Object[]{null, r.condition()});
                         } catch (SchemeError e) {
                             // raise itself failed: the frame it was raising for is unwound too, and
                             // the error goes on to the one after it (the SchemeError catch below).
                             // Handled here, so a jump or escape out of raise leaves nothing behind. An
                             // error that leaves the driver instead unwinds through that frame too.
                             if (pending != null && e.isRaisable() && context.raise instanceof SClosure) {
+                                if (context.marksSet) {
+                                    MarkFrame.pop(context, ownerOf(pending.head));
+                                }
                                 leavePending(frame, pending, pending.tail);
                                 pending = pending.tail;
                             }
@@ -202,7 +205,7 @@ final class PromptDriver extends Node {
                             }
                             case TORTURE: {
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
                                     return capture;
                                 }
                                 context.tortureCaptures++;
@@ -222,7 +225,7 @@ final class PromptDriver extends Node {
                             case SPILL: {
                                 // Only the root prompt resets the depth: inner prompts pass it on.
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
                                     return capture;
                                 }
                                 context.spills++;
@@ -236,12 +239,12 @@ final class PromptDriver extends Node {
                                 }
                                 Object[] arguments = (Object[]) capture.takeValue();
                                 frame.setObject(PENDING_SLOT, pending);
-                                value = callWithProcedure(owner(pending, frame), arguments[0], arguments);
+                                value = callWithProcedure(frame, arguments[0], arguments);
                                 continue;
                             }
                             case FULL: {
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
                                     return capture;
                                 }
                                 Continuation k = Continuation.capture(capture.segmentsBefore(pending), capture.dynEnv, false, context);
@@ -251,7 +254,7 @@ final class PromptDriver extends Node {
                                 enterPending(frame, k.segments, pending);
                                 pending = k.segments;
                                 frame.setObject(PENDING_SLOT, pending);
-                                value = receive(owner(pending, frame), context, capture.receiver, k, capture.dynEnv, capture.dynEnv);
+                                value = receive(frame, context, capture.receiver, k, capture.dynEnv, capture.dynEnv);
                                 continue;
                             }
                             default: {
@@ -262,7 +265,7 @@ final class PromptDriver extends Node {
                                     if (tag == Capture.ROOT_TAG) {
                                         throw noPrompt(capture.tag);
                                     }
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
                                     return capture;
                                 }
                                 SegmentList outer = pending;
@@ -281,7 +284,7 @@ final class PromptDriver extends Node {
                                     if (!language().noTags.isValid()) {
                                         endForTools(split.before(), context);
                                     }
-                                    value = receive(owner(pending, frame), context, capture.receiver, Continuation.capture(split.before(), capture.dynEnv, true, context), capture.dynEnv, split.marker().dynEnv());
+                                    value = receive(frame, context, capture.receiver, Continuation.capture(split.before(), capture.dynEnv, true, context), capture.dynEnv, split.marker().dynEnv());
                                 } else {
                                     // This prompt: abort to it.
                                     leavePending(frame, outer, null);
@@ -293,7 +296,7 @@ final class PromptDriver extends Node {
                                     if (!language().noTags.isValid()) {
                                         endForTools(all, context);
                                     }
-                                    value = receive(owner(pending, frame), context, capture.receiver, Continuation.capture(all, capture.dynEnv, true, context), capture.dynEnv, promptEnv);
+                                    value = receive(frame, context, capture.receiver, Continuation.capture(all, capture.dynEnv, true, context), capture.dynEnv, promptEnv);
                                 }
                                 continue;
                             }
@@ -323,21 +326,26 @@ final class PromptDriver extends Node {
                                 // %call/ec in that prompt's tail position has the same continuation, so it
                                 // runs in that prompt, in constant space (R7RS §3.5).
                                 frame.setObject(PENDING_SLOT, pending);
-                                value = callWithProcedure(owner(pending, frame), tailArguments[1], new Object[]{null, callEC.continuation(target, context)});
+                                value = callWithProcedure(frame, tailArguments[1], new Object[]{null, callEC.continuation(target, context)});
                                 continue;
                             }
                         }
                         frame.setObject(PENDING_SLOT, pending);
-                        value = callWithProcedure(owner(pending, frame), tailArguments[0], tailArguments);
+                        value = callWithProcedure(frame, tailArguments[0], tailArguments);
                     } else if (pending == null) {
+                        if (context.marksSet) {
+                            // The prompt's own frame has its value.
+                            MarkFrame.pop(context, frame.getArguments());
+                        }
                         return value;
                     } else {
                         Object head = pending.head;
                         leavePending(frame, pending, pending.tail);
                         pending = pending.tail;
-                        // PROTOTYPE (M15-58): the frame's call has returned: its marks go.
-                        if (context.getDynamicEnv().marks != null) {
-                            MarkFrame.popIfOwned(context, ownerOf(head));
+                        if (context.marksSet) {
+                            // The frame pending first gets the value: its call is over, and the
+                            // node of the frame that made it goes (design.md D4, "SRFI 226 and 248").
+                            MarkFrame.pop(context, ownerOf(head));
                         }
                         if (head instanceof Capture.Segment segment) {
                             frame.setObject(PENDING_SLOT, pending);
@@ -406,19 +414,6 @@ final class PromptDriver extends Node {
     }
 
     /**
-     * PROTOTYPE (M15-58): the continuation frame this driver's calls run in: the innermost pending
-     * frame (every copy of a frame shares its arguments array), a flattened prompt, or this
-     * prompt's own frame.
-     */
-    private static Object owner(SegmentList pending, VirtualFrame frame) {
-        return pending == null ? frame.getArguments() : ownerOf(pending.head);
-    }
-
-    private static Object ownerOf(Object head) {
-        return head instanceof Capture.Segment segment ? segment.frame().getArguments() : head;
-    }
-
-    /**
      * Resumes a pending segment, which the driver has just taken off its list, with {@code value}
      * (AGENTS.md rule 3, design.md "Owned segments"). A shared segment, one that a continuation may
      * reach, is resumed from a fresh copy of its frame, so that it can be resumed again. A segment
@@ -463,8 +458,23 @@ final class PromptDriver extends Node {
      * rewinds from {@code from} (capture time) to {@code to} (where the receiver runs) and wraps k in
      * a procedure. Rewinding runs Scheme thunks, so it happens in Scheme (design.md D5).
      */
-    private Object receive(Object owner, SchemeContext context, Object receiver, Continuation k, DynEnv from, DynEnv to) {
-        return callWithProcedure(owner, receiveProcedure(context), new Object[]{null, receiver, k, from, to});
+    private Object receive(VirtualFrame frame, SchemeContext context, Object receiver, Continuation k, DynEnv from, DynEnv to) {
+        return callWithProcedure(frame, receiveProcedure(context), new Object[]{null, receiver, k, from, to});
+    }
+
+    /**
+     * The continuation frame whose tail calls the driver with {@code frame} makes (design.md D4,
+     * "SRFI 226 and 248"): the frame pending first, whose call they finish, or with nothing
+     * pending, the prompt's own. Read from the frame's {@link #PENDING_SLOT}, which the driver sets
+     * before each call; only a mark's request asks ({@link Trampoline#mark}).
+     */
+    static Object owner(VirtualFrame frame) {
+        return frame.getValue(PENDING_SLOT) instanceof SegmentList pending ? ownerOf(pending.head) : frame.getArguments();
+    }
+
+    /** The identity of a pending segment's frame, or of the frame of a prompt flattened into a marker. */
+    static Object ownerOf(Object head) {
+        return head instanceof Capture.Segment segment ? segment.frame().getArguments() : ((Capture.PromptMarker) head).owner();
     }
 
     /** What the prelude's {@code %unwind-root} returns once it has run every after-thunk ({@link #leave}). */
@@ -685,8 +695,8 @@ final class PromptDriver extends Node {
      * ended by throwing it, in code with tools ({@link AbandonedFrames}): a prompt goes on with it as
      * with a capture returned.
      */
-    Object callThunk(Object owner, Object procedure) {
-        return callWithProcedure(owner, procedure, new Object[]{procedure});
+    Object callThunk(VirtualFrame frame, Object procedure) {
+        return callWithProcedure(frame, procedure, new Object[]{procedure});
     }
 
     /**
@@ -696,10 +706,10 @@ final class PromptDriver extends Node {
      * installed around the prompt get it with the prompt still there ({@code guard}'s capture goes
      * up to it: design.md D4). What {@link #run} then starts from.
      */
-    Object callThunkInside(Object owner, Object procedure, SchemeContext context) {
+    Object callThunkInside(VirtualFrame frame, Object procedure, SchemeContext context) {
         assert raisesInside;
         try {
-            return callThunk(owner, procedure);
+            return callThunk(frame, procedure);
         } catch (SchemeError e) {
             if (e.isRaisable() && context.raise instanceof SClosure) {
                 return new PendingRaise(e.getRaised());
@@ -719,26 +729,26 @@ final class PromptDriver extends Node {
      * that isn't internal, in the program, as if that call had returned (design.md D13, "A tail call
      * to an internal prompt").
      */
-    Object callWithProcedure(Object owner, Object procedure, Object[] arguments) {
+    Object callWithProcedure(VirtualFrame frame, Object procedure, Object[] arguments) {
         // Not a closure: a foreign executable, or the "not a procedure" error (ForeignNodes.CallNode).
         arguments[0] = procedure;
         if (!language().noTags.isValid() && getRootNode().isInternal()) {
-            return callMarked(owner, procedure, arguments, SchemeContext.get(this));
+            return callMarked(frame, procedure, arguments, SchemeContext.get(this));
         }
         try {
-            return calls.executeCall(owner, procedure, arguments);
+            return calls.executeCall(frame, procedure, arguments);
         } catch (AbandonedFrames e) {
             return e.value;
         }
     }
 
-    private Object callMarked(Object owner, Object procedure, Object[] arguments, SchemeContext context) {
+    private Object callMarked(VirtualFrame frame, Object procedure, Object[] arguments, SchemeContext context) {
         Object outerProcedure = context.promptCallProcedure;
         int outerUse = context.promptCallUse;
         context.promptCallProcedure = procedure;
         context.promptCallUse = context.stackUse;
         try {
-            return calls.executeCall(owner, procedure, arguments);
+            return calls.executeCall(frame, procedure, arguments);
         } catch (AbandonedFrames e) {
             return e.value;
         } finally {

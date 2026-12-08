@@ -16,6 +16,7 @@ import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
+import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 
 import scheme.runtime.value.LiteralPair;
@@ -124,14 +125,14 @@ public final class Intrinsics {
          * as {@code Call}'s call path is (M10-02).
          */
         @InliningCutoff
-        static Object generic(boolean tail, PrimitiveNode primitive, Object[] args, Node node, Trampoline trampoline) {
+        static Object generic(boolean tail, PrimitiveNode primitive, Object[] args, Node node, Trampoline trampoline, VirtualFrame frame) {
             try {
                 return primitive.invoke(args);
             } catch (SchemeError e) {
                 if (tail) {
                     throw e;
                 }
-                Object result = SchemeRootNode.raiseHere(e, SchemeContext.get(node), trampoline);
+                Object result = SchemeRootNode.raiseHere(e, SchemeContext.get(node), trampoline, frame);
                 if (result instanceof Capture capture) {
                     throw new AbandonedFrame(capture);
                 }
@@ -177,7 +178,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class Car extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object x);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object x);
 
         @Specialization(guards = "isMutable(pair)")
         static Object doPair(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, Object pair) {
@@ -195,8 +196,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, x}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, x}, node, trampoline, frame);
         }
     }
 
@@ -205,7 +207,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class Cdr extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object x);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object x);
 
         @Specialization(guards = "isMutable(pair)")
         static Object doPair(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, Object pair) {
@@ -223,8 +225,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, x}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, x}, node, trampoline, frame);
         }
     }
 
@@ -466,7 +469,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class Add extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object a, Object b);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object a, Object b);
 
         @Specialization(rewriteOn = ArithmeticException.class)
         static long doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, long a, long b) {
@@ -484,8 +487,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline, frame);
         }
     }
 
@@ -494,7 +498,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class Sub extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object a, Object b);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object a, Object b);
 
         @Specialization(rewriteOn = ArithmeticException.class)
         static long doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, long a, long b) {
@@ -512,8 +516,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline, frame);
         }
     }
 
@@ -522,7 +527,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class Mul extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object a, Object b);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object a, Object b);
 
         @Specialization(rewriteOn = ArithmeticException.class)
         static long doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, long a, long b) {
@@ -540,8 +545,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline, frame);
         }
     }
 
@@ -554,7 +560,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class Div extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object a, Object b);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object a, Object b);
 
         @Specialization(guards = "exactQuotient(a, b)")
         static long doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, long a, long b) {
@@ -572,8 +578,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline, frame);
         }
     }
 
@@ -593,7 +600,7 @@ public final class Intrinsics {
         public static final int REMAINDER = 1;
         public static final int MODULO = 2;
 
-        public abstract Object execute(GlobalCell cell, boolean tail, int kind, Object a, Object b);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, int kind, Object a, Object b);
 
         @Specialization(guards = "fixnumQuotient(a, b)")
         static long doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, int kind, long a, long b) {
@@ -610,8 +617,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline, frame);
         }
     }
 
@@ -632,7 +640,7 @@ public final class Intrinsics {
         public static final int LE = 3;
         public static final int GE = 4;
 
-        public abstract Object execute(GlobalCell cell, boolean tail, int kind, Object a, Object b);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, int kind, Object a, Object b);
 
         @Specialization
         static boolean doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, int kind, long a, long b) {
@@ -662,8 +670,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, a, b}, node, trampoline, frame);
         }
     }
 
@@ -672,7 +681,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class IsZero extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object x);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object x);
 
         @Specialization
         static boolean doLong(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, long x) {
@@ -690,8 +699,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, x}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, x}, node, trampoline, frame);
         }
     }
 
@@ -704,7 +714,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class VectorRef extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object v, Object k);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object v, Object k);
 
         @Specialization(guards = {"v.isLongs()", "inBounds(k, v.longs().length)"})
         static long doLongs(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, SVector v, long k) {
@@ -727,8 +737,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, v, k}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, v, k}, node, trampoline, frame);
         }
     }
 
@@ -737,7 +748,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class VectorSet extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object v, Object k, Object value);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object v, Object k, Object value);
 
         @Specialization(guards = {"v.isLongs()", "!v.immutable", "inBounds(k, v.longs().length)"})
         static Object doLongs(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, SVector v, long k, long value) {
@@ -764,8 +775,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, v, k, value}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, v, k, value}, node, trampoline, frame);
         }
     }
 
@@ -774,7 +786,7 @@ public final class Intrinsics {
     @ConstantOperand(type = GlobalCell.class)
     @ConstantOperand(type = boolean.class, name = "tail")
     public abstract static class VectorLength extends IntrinsicNode {
-        public abstract Object execute(GlobalCell cell, boolean tail, Object v);
+        public abstract Object execute(VirtualFrame frame, GlobalCell cell, boolean tail, Object v);
 
         @Specialization
         static long doVector(@SuppressWarnings("unused") GlobalCell cell, @SuppressWarnings("unused") boolean tail, SVector v) {
@@ -787,8 +799,9 @@ public final class Intrinsics {
                         @Bind Node node,
                         @Cached("primitive(cell)") PrimitiveNode primitive,
                         @Cached("procedure(cell)") Object procedure,
-                        @Cached Trampoline trampoline) {
-            return generic(tail, primitive, new Object[]{procedure, v}, node, trampoline);
+                        @Cached Trampoline trampoline,
+                        @Bind VirtualFrame frame) {
+            return generic(tail, primitive, new Object[]{procedure, v}, node, trampoline, frame);
         }
     }
 }

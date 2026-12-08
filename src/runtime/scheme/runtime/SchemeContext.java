@@ -140,6 +140,12 @@ public final class SchemeContext {
      */
     Capture suspending;
     /**
+     * Whether a continuation mark has been set in this context ({@code Trampoline.mark}): until
+     * then, no frame has a node of marks to pop, and the prompts' drivers don't look for one
+     * (design.md D4, "SRFI 226 and 248": a program that sets no mark pays nothing).
+     */
+    boolean marksSet;
+    /**
      * How many foreign operations (calls into another language or Java) are on the stack, for the
      * continuations captured and invoked on either side of them (design.md D20, {@link Foreign}).
      */
