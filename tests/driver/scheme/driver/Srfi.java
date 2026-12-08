@@ -329,7 +329,9 @@ public final class Srfi {
                 inTable = line.strip().equals("## Exceptions");
             } else if (inTable && line.matches("^\\| \\d+ \\|.*")) {
                 String[] cells = line.strip().replaceAll("^\\||\\|$", "").split(" \\| ");
-                listed.computeIfAbsent(Integer.valueOf(cells[0].strip()), n -> new ArrayList<>()).add(cells[1].strip().replaceAll("^`|`$", "").replace("\\|", "|"));
+                Integer number = Integer.valueOf(cells[0].strip());
+                listed.putIfAbsent(number, new ArrayList<>());
+                listed.get(number).add(cells[1].strip().replaceAll("^`|`$", "").replace("\\|", "|"));
             }
         }
         return listed;
