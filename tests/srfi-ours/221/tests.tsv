@@ -1,0 +1,3 @@
+# SRFI 221's vendored test, srfi-221-test.scm, counted by its (srfi 64) summary: chibi-scheme has no
+# (srfi 221) to count it (tests/srfi-ours/README.md).
+tests	srfi-221-test.scm	21

@@ -266,6 +266,17 @@ space_test(
     module = "//:launcher_module",
 )
 
+# SRFI 158 (plan.md M15-28): two coroutine generators of a million values each, which capture two
+# continuations a value, in constant space; compiled at once and under both kinds of torture too.
+space_test(
+    name = "space_srfi_158_coroutine_1m",
+    src = "space/srfi-158-coroutine-1m.scm",
+    expect = "2000000",
+    limits = "-Xss256k -Xmx32m",
+    module = "//:launcher_module",
+    all_modes = True,
+)
+
 test_suite(
     name = "space",
     tests = [
@@ -273,6 +284,7 @@ test_suite(
         ":space_deep_mixed_1m",
         ":space_deep_recursion_1m",
         ":space_loop_10m",
+        ":space_srfi_158_coroutine_1m",
         ":space_srfi_1_deep",
         ":space_tail_lazy_loop",
         ":space_tail_lazy_mutual",
