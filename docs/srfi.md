@@ -139,20 +139,23 @@ Don't edit it by hand.
 | SRFI | Files | Tests | Passing in each mode | Exceptions |
 |---|---|---:|---:|---:|
 | SRFI 1 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 178 | 178 | 0 |
+| SRFI 14 | `test.sld` (chibi-test), `standard-sets.scm` (r7rs-program), `api.scm` (r7rs-program), `departures.scm` (r7rs-program) | 225 | 225 | 0 |
 | SRFI 16 | `test.sld` (chibi-test) | 7 | 7 | 0 |
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
+| SRFI 129 | `titlecase.scm` (r7rs-program), `departures.scm` (r7rs-program) | 40 | 40 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
 | SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
+| SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **962** | **962** | **0** |
+| **Total** | | **6024** | **6024** | **0** |
 <!-- srfi-tests:end -->
 
 ## The survey
@@ -171,7 +174,7 @@ Don't edit it by hand.
 | 10 | #, external form | d | — | — | — |  |  | `#,(tag datum ...)` calls a Scheme constructor from `define-reader-ctor`'s table while reading: the reader is a Java leaf (D5) and can't call Scheme, and the table is global reader state. |
 | 11 | Syntax for receiving multiple values | b | INF | — | `let-values` | yes |  | R7RS's `let-values`, `let*-values`; re-export. |
 | 13 | String Libraries | a | STR | S | `strings`² |  |  | Sample implementation (Shivers). Shares its kernel with 130 and 152; its `string-map`, `string-for-each` and `string-copy!` signatures differ from R7RS's, so those are its own bindings. |
-| 14 | Character-set Library | a | STR | J | `char-sets` | yes | yes | Char-sets over the JDK's Unicode tables (D9): a Java value (an inversion list) and primitives; the set algebra in Scheme. Upstream tests. |
+| 14 | Character-set Library | a | STR | J | `char-sets` | yes | yes | Char-sets over the JDK's Unicode tables (D9): an inversion list in a bytevector, in a record, with primitives for the binary set algebra; the n-ary algebra and all that calls a procedure in Scheme. chibi's `test.sld` and ours: the repository's test assumes Latin-1's `char-set:digit`. |
 | 16 | Syntax for procedures of variable arity | b | INF | — | `case-lambda` | yes |  | `(scheme case-lambda)`; re-export. |
 | 17 | Generalized set! | a | SYN | S | `generalized-set!` |  |  | Exports its own `set!` (a `syntax-rules` over the core form) and `setter`, whose table of setters is keyed on procedures (`eq?`). |
 | 18 | Multithreading support | a, after threads | THR | J | `multithreading` | yes |  | Threads, mutexes, condition variables; time objects shared with 19 and 226. |

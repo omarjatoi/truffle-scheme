@@ -1,0 +1,5 @@
+# SRFI 175: its repository's tests.scm, with each of its checks a test, run by ours; and ours, for
+# every exported name (tests/srfi-ours/README.md). Its tests.scm and examples.scm also run as they
+# are, each one test counted by its end.
+file	checks.scm	r7rs-program	4745
+file	api.scm	r7rs-program	50
