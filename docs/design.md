@@ -8161,6 +8161,60 @@ test checks.
   space cases (`tests/space/`) for the SRFIs that promise constant space
   (41, 127, 158, 171); deep-structure cases (rule 4) for any Java walker.
 
+**How the tests run** (M15-03):
+
+- *Ours beside the vendored ones.* A SRFI with nothing to vendor has its
+  tests in `tests/srfi-ours/<N>/`, which isn't read-only, with a
+  `tests.tsv` that names each test file, its kind and its number of tests.
+  A vendored SRFI may have one too, for what `vendored.tsv` can't say: a
+  file's number of tests where chibi gave none, or a driver of ours for a
+  file no kind runs. Not inside `tests/srfi/<N>/`: `vendor-srfi` replaces
+  that directory whole, and AGENTS.md's "Never" stays one rule for the
+  whole of `tests/srfi/`. Each directory, either tree, is a SRFI's
+  `//tests:srfi_<N>` and its three other modes' targets, found by a glob,
+  so adding one edits no BUILD file.
+- *A file runs by its kind* (tests/srfi/README.md): an `r7rs-program` as it
+  is; a `chibi-test` through a driver program of ours that imports `(srfi N
+  test)` and calls `run-tests`, with the library path finding the file as
+  that library and tests/lib's shims giving `(chibi test)` and `(chibi)`;
+  an `r6rs-program` through a driver of ours that reads the file as data,
+  with a `#!` directive line (`#!r6rs`) taken as the comment R6RS makes it,
+  rewrites its `import`'s `(rnrs ...)` to tests/lib's `(tests rnrs)` (R7RS's
+  bindings and R6RS's `assert`, growing as tests need) and drops R6RS
+  version references (`(srfi :1 (1))`), and `eval`s the body as one
+  `(let () ...)` body in the environment of those import sets: R6RS §8.1
+  makes a top-level program's body a `lambda` body, which D14 lets mix
+  definitions and expressions. The vendored file is never edited, and
+  being a program, the driver runs the same in every mode and through the
+  native launcher. Each run gets a fresh working directory that links the
+  test directories' files, as chibi runs them from the top of theirs:
+  chibi resolves a program's `include` against the working directory, ours
+  against the including file's, and both find the file there.
+  *Rejected:* a reader that takes `#!r6rs` and an expander with R6RS's
+  library versions: that is R6RS support, which D21 doesn't take on, in
+  files no group owns. *Rejected:* each runner writing a rewritten copy of
+  the file: the Bazel targets' Java driver, the native test and `bazel run
+  //:r7rs -- test --srfi` would each carry the rewrite; one Scheme driver
+  serves them all.
+- *Counting.* A file's tests are counted from its output: the `(chibi
+  test)` shim's `@@r7rs-test` lines (tests/lib), SRFI 64's simple runner's
+  summary (`# of expected passes ...`) with its `FAIL` and `XPASS` lines,
+  SRFI 78's `check-report` line (`*** checks *** : C correct, F failed`),
+  else the exit status: one test, which passes when the program ends
+  normally or exits with 0. A file must give its number of tests: its
+  `tests.tsv` row's, else the number chibi ran (`vendored.tsv`'s `chibi`
+  row: the differential comparison with chibi's counts), else one. A test
+  run that ends early (an error, a timeout, a summary missing) fails.
+- *A SRFI passes* when every test of its files passes but the rows of
+  tests/srfi/README.md's Exceptions table for it, a test as the runner
+  names it (the shim's label, SRFI 64's test name, the file for one
+  counted by exit status), which must fail, in each mode and through the
+  native launcher. docs/srfi.md's generated block has a row per SRFI with
+  tests (its files, its tests, those passing in every mode and the
+  exceptions), from the same counts and table, rewritten by `bazel run
+  //:r7rs -- status` and checked by `bazel test //...` as plan.md's status
+  block is.
+
 **Decisions a task needs first**, each in a design PR of its own
 (AGENTS.md "Read first"):
 
