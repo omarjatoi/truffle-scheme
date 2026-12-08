@@ -24,13 +24,19 @@
               (loop))))
         (get-output-string out)))))
 
+;; As a list of characters: a loop of string-ref here meets a deoptimization cycle when compiled
+;; at once (the PR of plan.md M15-03, "Follow-ups").
 (define (blank-directive line)
-  (let skip ((i 0))
-    (cond ((and (< i (string-length line)) (memv (string-ref line i) '(#\space #\tab)))
-           (skip (+ i 1)))
-          ((and (<= (+ i 6) (string-length line)) (string=? (substring line i (+ i 6)) "#!r6rs"))
-           (string-append (substring line 0 i) "      " (substring line (+ i 6) (string-length line))))
+  (let skip ((chars (string->list line)) (blanks '()))
+    (cond ((and (pair? chars) (memv (car chars) '(#\space #\tab)))
+           (skip (cdr chars) (cons (car chars) blanks)))
+          ((starts-with? chars (string->list "#!r6rs"))
+           (list->string (append (reverse blanks) (string->list "      ") (list-tail chars 6))))
           (else line))))
+
+(define (starts-with? chars prefix)
+  (or (null? prefix)
+      (and (pair? chars) (char=? (car chars) (car prefix)) (starts-with? (cdr chars) (cdr prefix)))))
 
 (define (read-all text)
   (let ((in (open-input-string text)))

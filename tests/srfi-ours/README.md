@@ -1,0 +1,100 @@
+# The SRFIs' tests: ours, and how they all run
+
+`tests/srfi/<N>/` holds a SRFI's own tests, vendored and read-only
+(`tests/srfi/README.md`). This directory holds ours, which aren't read-only
+(design.md D21, "How the tests run"; plan.md M15-03):
+
+- `<N>/`: a SRFI's tests of ours, for a SRFI with nothing to vendor, and a
+  `tests.tsv` that names them; or, for a vendored SRFI, just a `tests.tsv`
+  for what its `vendored.tsv` can't say.
+- `drivers/`: the programs that run a file of a kind that isn't an R7RS
+  program.
+- `fixtures/`: the runner's own tests (`//tests:srfi_runner`,
+  `//tests:srfi_runner_harness`), SRFIs numbered from 9001 that no target
+  runs.
+
+## The targets
+
+Each SRFI with a `tests/srfi/<N>/vendored.tsv` or a
+`tests/srfi-ours/<N>/tests.tsv` is a SRFI with tests, found by a glob
+(`tests/harness/defs.bzl`, `srfi_tests`), so adding one edits no BUILD
+file:
+
+```
+bazel test //tests:srfi_16                # interpreted
+bazel test //tests:srfi_compile_16        # compiled at once (also srfi_torture_16, srfi_torture_owned_16)
+bazel test //tests:srfi                   # every SRFI in the four modes, the runner's tests, docs/srfi.md's block
+bazel test //tests:srfi_native            # every SRFI through the native launcher (manual)
+bazel run //:r7rs -- test --srfi 16 -v    # one (or --srfi all), ad hoc: --compile, --torture, --torture-owned, --native FILE
+bazel run //:r7rs -- status               # rewrite docs/srfi.md's block (and plan.md's)
+bazel run //:r7rs -- conformance-report   # the last results, with a table of SRFIs
+```
+
+A target runs each file of the SRFI in a fresh context of one JVM, in a
+working directory that links the files of both directories (chibi runs a
+program from the top of its directory), with `tests/lib`, the directories
+themselves and a directory where a chibi-test is `(srfi N test)` on the
+library path. It passes when every file ran to its end and gave its number of
+tests, and every test passed but the SRFI's rows of `tests/srfi/README.md`'s
+Exceptions table, which must fail. `tests/driver/scheme/driver/Srfi.java` is
+the runner of the Bazel targets; `tests/harness/harness.py`'s `SrfiSuite`
+the same in Python, for the native launcher and `r7rs -- test --srfi`.
+
+## Kinds, and how each runs
+
+| Kind | Runs as |
+|---|---|
+| `r7rs-program` | itself |
+| `chibi-test` | `drivers/chibi-test.scm N`: imports `(srfi N test)`, the file, and calls `run-tests`; `tests/lib` has the `(chibi test)` and `(chibi)` shims |
+| `r6rs-program` | `drivers/r6rs-program.scm FILE`: reads it as data, `#!r6rs` a comment, `(rnrs ...)` as `tests/lib`'s `(tests rnrs)`, version references dropped, and evaluates its body as one body |
+| `r7rs-library`, `r6rs-library`, `included`, `data` | not run: a test imports, includes or reads them |
+
+A kind no driver runs (a file written for an implementation's top level,
+another test API) gets a driver here, and a row in `Srfi.java`'s and
+`harness.py`'s `DRIVERS`, by the task that needs it. A shim lacking a binding
+a test uses (`(chibi)`, `(tests rnrs)`) gets it in portable R7RS.
+
+## Counting
+
+A file's tests are counted from its output: the `(chibi test)` shim's
+`@@r7rs-test` lines; SRFI 64's simple runner's summary (`# of expected
+passes  N`, ...) and its `FAIL name` and `XPASS name` lines; SRFI 78's
+`check-report` line (`*** checks *** : C correct, F failed`); else its end:
+one test, named after the file, which passes when the program ends normally
+or exits with 0. A failing test is named as the runner reports it: the
+shim's label, SRFI 64's test name, else the file. That name is what an
+Exceptions row's Test column gives.
+
+A file must give its number of tests (failing ones included), from the
+first of:
+
+1. its `tests.tsv` row;
+2. the number chibi-scheme ran, `vendored.tsv`'s `chibi` row (the
+   differential comparison with chibi: the same tests run here);
+3. one, for a test counted by its end.
+
+## `tests.tsv`
+
+Tab-separated, `#` comments; paths relative to the directory they are in:
+
+| Row | Fields | |
+|---|---|---|
+| `file` | path, kind, tests | a test of ours, in `tests/srfi-ours/<N>/` |
+| `tests` | path, tests | a vendored file's number of tests, where chibi gives none (or not the same) |
+
+## Adding a SRFI's tests
+
+- **Vendored, and chibi counted each file it runs** (or it is counted by its
+  end): `bazel run //:r7rs -- vendor-srfi <N> ...` (`tests/srfi/README.md`),
+  then `bazel run //:r7rs -- status`. No other change.
+- **Vendored, with a file chibi didn't count** (chibi lacks the SRFI, or the
+  file is SRFI 64's or 78's without chibi's numbers): one more file,
+  `tests/srfi-ours/<N>/tests.tsv`, a `tests` row per such file.
+- **Ours**: `tests/srfi-ours/<N>/` with the test files and a `tests.tsv`
+  with a `file` row each; an R7RS program using `(srfi 64)`, `(srfi 78)` or
+  the `(chibi test)` shim.
+- **A test that expects a result where the SRFI says "it is an error"**: a
+  row of `tests/srfi/README.md`'s Exceptions table, with the SRFI's text.
+
+Then `bazel test //tests:srfi_<N> //tests:srfi_compile_<N>
+//tests:srfi_torture_<N> //tests:srfi_torture_owned_<N> //tests:srfi_status`.

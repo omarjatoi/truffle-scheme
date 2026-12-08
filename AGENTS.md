@@ -127,6 +127,8 @@ bazel test //tests:unit_torture_owned     # same, but the captured frames stay o
 bazel test //tests:unit_jit_ReaderTest    # one class in one mode
 bazel test //tests:conformance            # every suite section, interpreted, compiled and under both tortures; the status block
 bazel test //tests:conformance_larceny_base   # one section (conformance_compile_..., conformance_torture_..., conformance_torture_owned_...)
+bazel test //tests:srfi                   # each SRFI's tests (tests/srfi, tests/srfi-ours), interpreted, compiled and under both tortures; the runner's own tests; docs/srfi.md's block
+bazel test //tests:srfi_16                # one SRFI's (srfi_compile_16, srfi_torture_16, srfi_torture_owned_16; tests/srfi-ours/README.md)
 bazel test //tests:diff //tests:spec      # tests/diff vs chibi-scheme (and under both tortures); tests/spec
 bazel test //tests:space //tests:tools    # tail loop and deep recursion under -Xss256k; the tools' smoke tests
 bazel test //tests:memory                 # tests/memory under a 64 MB heap through the launcher: an error or the out-of-memory message, never a stack trace (design.md D8)
@@ -136,8 +138,9 @@ bazel-bin/scheme --dap file.scm           # with GraalVM's tools: --inspect, --d
 bazel run //:r7rs -- test                 # both conformance suites, interpreter only, a line per section
 bazel run //:r7rs -- test -v 6.10         # one section (chibi's 6.10, Larceny's base, ...), listing failing tests
 bazel run //:r7rs -- test --compile       # Graal JIT, compile immediately (also --torture, --torture-owned, --suite larceny); these modes run with -ea -Dtruffle.DetailedAssertions=true, as the Bazel tests do
-bazel run //:r7rs -- status               # regenerate the status block in docs/plan.md
-bazel run //:r7rs -- conformance-report   # the conformance tests' last results, a table per suite
+bazel run //:r7rs -- test --srfi 16 -v    # one SRFI's tests (or --srfi all), with the same mode options
+bazel run //:r7rs -- status               # regenerate the status block in docs/plan.md and the SRFI tests' block in docs/srfi.md
+bazel run //:r7rs -- conformance-report   # the conformance and SRFI tests' last results, a table per suite and one of SRFIs
 bazel run //:r7rs -- diff path/to/file.scm   # run under chibi and under us; compare stdout + exit status
 bazel run //:r7rs -- vendor-srfi 244 16   # re-vendor SRFIs' own tests at their pinned commits (the first time: --files; tests/srfi/README.md)
 bazel run //:r7rs -- fuzz --seed 7 --count 2000   # random programs vs chibi (--mode interp,compile,torture,...; all but interp with those assertions; native: bazel-bin/scheme-native or --native FILE); minimises mismatches (tests/fuzz/README.md)
@@ -147,7 +150,7 @@ bazel test //tests/fuzz:fuzz_campaign     # the long campaigns, every mode, 60,0
 bazel run //:r7rs -- format               # format Java code (GraalVM's Eclipse formatter settings)
 bazel test //tests:readme                 # docs/usage.md's and docs/embedding.md's commands as written, and their samples
 bazel build //:scheme-native              # the native launcher, bazel-bin/scheme-native (design.md D17; a minute, ~3 GB)
-bazel test //tests:readme_native //tests:conformance_native //tests:space_native //tests:memory_native //tests:launcher_vm_native //tests:launcher_native //tests:compile_bound_native   # its docs, both conformance suites, deep recursion, running out of memory, --vm. options and scripts through it, its bound on runtime-compiled methods (Linux, on the executors)
+bazel test //tests:readme_native //tests:conformance_native //tests:space_native //tests:memory_native //tests:launcher_vm_native //tests:launcher_native //tests:compile_bound_native //tests:srfi_native   # its docs, both conformance suites, deep recursion, running out of memory, --vm. options and scripts through it, its bound on runtime-compiled methods, the SRFIs' tests (Linux, on the executors)
 bazel test --platforms=//bazel/platforms:macos_arm64 //tests:launcher_vm_native   # a native test for this Mac, run here
 bazel run //:r7rs -- benchmark ecraven:fib         # one benchmark program, JIT (bench/README.md: options, failures)
 bazel run //:r7rs -- benchmark larceny:* --mode=*  # every program of a set, JIT and interpreter
@@ -158,8 +161,8 @@ bazel run @jvm//:pin                      # after changing a Maven artifact in M
 
 A failing test's output is printed; every test's is in
 `bazel-testlogs/<package>/<test>/test.log`. A new test class
-(`tests/scheme/test/**/*Test.java`), `tests/diff` program or `tests/spec`
-case is picked up by itself; a new source directory needs a `BUILD.bazel`
+(`tests/scheme/test/**/*Test.java`), `tests/diff` program, `tests/spec`
+case or SRFI's tests (`tests/srfi/<N>/`, `tests/srfi-ours/<N>/`) is picked up by itself; a new source directory needs a `BUILD.bazel`
 like its neighbours'.
 
 Before opening a PR: `bazel test //...`. If
@@ -313,7 +316,7 @@ The SRFIs (design.md D21) are areas too, a group each (docs/srfi.md, "Groups
 and order"). A group owns, for each SRFI docs/srfi.md's survey puts in it,
 its libraries in `src/srfi/scheme/srfi/` (`srfi.<N>.sld`,
 `srfi.<N>.<name>.sld`) and its directory of included code (`<N>/`), its
-tests (`tests/srfi/<N>/`, `tests/diff/srfi-<N>-*.scm`,
+tests (`tests/srfi/<N>/`, `tests/srfi-ours/<N>/`, `tests/diff/srfi-<N>-*.scm`,
 `tests/space/srfi-<N>-*`), and for the group its builtins file in
 `src/builtins/scheme/builtins/` and its unit tests,
 `tests/scheme/test/Srfi<Group>Test.java`. A SRFI primitive is named
@@ -366,10 +369,11 @@ src/isolate/               the polyglot isolate library as an engine resource (/
 tests/r7rs/                chibi suite, vendored, read-only (see its README)
 tests/r7rs-larceny/        Larceny's R7RS suite, vendored, read-only (see its README)
 tests/srfi/                each SRFI's own tests, vendored, read-only (see its README)
+tests/srfi-ours/           SRFI tests of ours, the drivers every SRFI's run through, the runner's fixtures (see its README)
 bench/r7rs-ecraven/        ecraven's R7RS benchmarks, vendored, read-only (see its README)
 bench/r7rs-larceny/        Larceny's R7RS benchmarks, vendored, read-only (see its README)
 bench/postlude.scm         our postlude for them; bench/README.md: running, failures
-tests/lib/                 test-only libraries: the (chibi test) and (tests scheme test) shims
+tests/lib/                 test-only libraries: the (chibi test), (tests scheme test), (chibi) and (tests rnrs) shims
 tests/harness/             the `bazel run //:r7rs` commands (main.py), the Python checks (check_*.py), the test macros (defs.bzl)
 tests/driver/              Java test drivers: diff, spec and space programs, conformance sections, lint checks
 tests/diff/                programs that must match chibi-scheme; add freely
