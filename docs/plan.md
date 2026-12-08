@@ -3179,7 +3179,7 @@ list below missed it.
 a time (with M15-01, M15-06, M15-18, M15-48 and M15-79 when those change
 it).
 
-- [ ] **M15-54 · Syntax parameters: SRFI 139, and `(srfi 211 syntax-parameter)`**
+- [x] **M15-54 · Syntax parameters: SRFI 139, and `(srfi 211 syntax-parameter)`**
   - Depends on M15-03 and M15-07. 139's `define-syntax-parameter` and
     `syntax-parameterize` as core forms of the expander (a keyword's
     transformer rebound for an expansion's extent), recorded in D3; 211's

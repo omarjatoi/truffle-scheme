@@ -19,8 +19,8 @@ import scheme.runtime.value.SSymbol;
  * environment (imports, definitions, macros), each under that unit's own top-level scope; it
  * persists from one program to the next.
  *
- * <p>A binding is a {@link CoreForm}, a lexical {@link Ast.Var}, a {@link Macro}, or a
- * {@link GlobalCell}. Core forms are bindings like any other, exported by (r7rs %primitives)
+ * <p>A binding is a {@link CoreForm}, a lexical {@link Ast.Var}, a {@link Macro}, a
+ * {@link SyntaxParameter}, or a {@link GlobalCell}. Core forms are bindings like any other, exported by (r7rs %primitives)
  * (design.md D15). An identifier bound to nothing is the cell of that name in the namespace of its
  * top-level scope ({@link #namespaceOf}); only in the {@link #interaction} environment is it first a
  * core form if its name is one.
@@ -28,6 +28,20 @@ import scheme.runtime.value.SSymbol;
 public final class SyntacticEnvironment {
 
     record Macro(Transformer transformer) {
+    }
+
+    /**
+     * A syntax parameter (SRFI 139, design.md D3): a keyword that expands as a macro with its
+     * current transformer, which {@code syntax-parameterize} adjusts for its body's expansion
+     * ({@link Expander}), and is otherwise {@link #defaultMacro}. The binding is this object, by
+     * identity, whatever the transformer.
+     */
+    static final class SyntaxParameter {
+        final Macro defaultMacro;
+
+        SyntaxParameter(Macro defaultMacro) {
+            this.defaultMacro = defaultMacro;
+        }
     }
 
     record Entry(ScopeSet scopes, Object binding) {

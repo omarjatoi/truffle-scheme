@@ -10,6 +10,11 @@ package scheme.compiler;
  * them: a syntax-rules literal matches them by binding, and {@code ...} and {@code _} in patterns
  * are recognized by name. Without a binding, a library that exports them would export a variable
  * nothing defines (design.md D18).
+ *
+ * <p>SRFI 139's {@code define-syntax-parameter} and {@code syntax-parameterize} (design.md D3,
+ * "Syntax parameters") are core forms too, named as a SRFI's primitives are (D21,
+ * {@code %srfi-139-syntax-parameterize}) and renamed by {@code (srfi 139)}'s export, so the
+ * interaction environment, which imports (r7rs %primitives), has them only through an import.
  */
 enum CoreForm {
     QUOTE("quote"),
@@ -36,11 +41,21 @@ enum CoreForm {
     ELSE("else"),
     ARROW("=>"),
     ELLIPSIS("..."),
-    UNDERSCORE("_");
+    UNDERSCORE("_"),
+    DEFINE_SYNTAX_PARAMETER("%srfi-139-define-syntax-parameter", "define-syntax-parameter"),
+    SYNTAX_PARAMETERIZE("%srfi-139-syntax-parameterize", "syntax-parameterize");
 
+    /** The name (r7rs %primitives) exports it under, which the interaction environment finds it by. */
     final String keyword;
+    /** The name its syntax errors give it: its keyword, or the SRFI's name for a SRFI's form. */
+    final String shown;
 
     CoreForm(String keyword) {
+        this(keyword, keyword);
+    }
+
+    CoreForm(String keyword, String shown) {
         this.keyword = keyword;
+        this.shown = shown;
     }
 }
