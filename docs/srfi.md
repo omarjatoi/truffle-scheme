@@ -191,7 +191,7 @@ Don't edit it by hand.
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 188 | `srfi/188/test.sld` (chibi-test) | 11 | 11 | 0 |
-| SRFI 189 | `maybe-either.scm` (r7rs-program) | 304 | 304 | 0 |
+| SRFI 189 | `test-srfi-78-runner.scm` (r7rs-program) | 304 | 304 | 0 |
 | SRFI 194 | `srfi-194-test-1.scm` (r7rs-program), `srfi-194-test-2.scm` (r7rs-program), `srfi-194-test-3.scm` (r7rs-program), `srfi-194-test-4.scm` (r7rs-program), `srfi-194-test-5.scm` (r7rs-program), `srfi-194-test-6.scm` (r7rs-program), `srfi-194-test-7.scm` (r7rs-program), `srfi-194-test-8.scm` (r7rs-program), `generators.scm` (r7rs-program) | 2429 | 2429 | 0 |
 | SRFI 195 | `multiple-value-boxes.scm` (r7rs-program) | 31 | 31 | 0 |
 | SRFI 197 | `pipeline-operators.scm` (r7rs-program), `examples.scm` (r7rs-program) | 67 | 67 | 0 |
@@ -358,7 +358,7 @@ Don't edit it by hand.
 | 181 | Custom ports (including transcoded ports) | a | IO | J | `custom-ports` |  |  | Custom ports call Scheme procedures, so rule 1 decides first how `read-char` and the rest reach them (a design decision before the task); transcoders over Java's charsets. |
 | 185 | Linear adjustable-length strings | a | STR | J | — |  |  | Linear-update `string-append!`, `string-replace!`, with 118. |
 | 188 | Splicing binding constructs for syntactic keywords | a | EXP | X | — | yes | yes | `splicing-let-syntax`, `splicing-letrec-syntax` as core forms: `let-syntax` and `letrec-syntax` in an expression, spliced as `begin` is in a body or at the top level, their definitions the enclosing context's (D3). |
-| 189 | Maybe and Either: optional container types | a | REC | S | `maybe-and-either` |  | yes | Maybe and Either; sample implementation (MIT). Its repository's tests run as one program of ours: `vendor-srfi` would take `test-body.scm`, which its includer runs, for a program of its own. |
+| 189 | Maybe and Either: optional container types | a | REC | S | `maybe-and-either` |  | yes | Maybe and Either; sample implementation (MIT). Its repository's tests, none an R7RS program, run as its `test-srfi-78.scm` runs them, loaded into the interaction environment by a program of ours. |
 | 190 | Coroutine Generators | a | GEN | S | `coroutine-generators` |  | yes | Coroutine generators: `define-coroutine-generator` with a `yield` syntax parameter (139) over 158. |
 | 192 | Port Positioning | a | IO | J | `port-positioning` |  | yes | Port positions: file ports through the Env's seekable byte channels, string and bytevector ports by index. |
 | 193 | Command line | a | IO | J | `command-line` | yes | yes | `command-line`, `command-name`, `command-args`, `script-file`, `script-directory` from what the launcher passes. |
