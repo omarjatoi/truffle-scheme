@@ -141,6 +141,7 @@ Don't edit it by hand.
 | SRFI 1 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 178 | 178 | 0 |
 | SRFI 14 | `test.sld` (chibi-test), `standard-sets.scm` (r7rs-program), `api.scm` (r7rs-program), `departures.scm` (r7rs-program) | 225 | 225 | 0 |
 | SRFI 16 | `test.sld` (chibi-test) | 7 | 7 | 0 |
+| SRFI 27 | `conftest.scm` (r7rs-program), `mrg32k3a.scm` (r7rs-program) | 68 | 68 | 0 |
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |

@@ -436,6 +436,10 @@ public class PrimitiveRegistryTest {
                     %srfi-129-char-title-case? (char-title-case? #\\a)
                     %srfi-129-char-titlecase (char-titlecase #\\a)
                     %srfi-129-string-titlecase (string-titlecase "a")
+                    %srfi-27-mrg32k3a-pack-state (mrg32k3a-pack-state (vector 1 0 0 1 0 0))
+                    %srfi-27-mrg32k3a-random-state (mrg32k3a-random-state)
+                    %srfi-27-mrg32k3a-random-integer (mrg32k3a-random-integer (%srfi-27-mrg32k3a-pack-state (vector 1 0 0 1 0 0)) 10)
+                    %srfi-27-mrg32k3a-random-real (mrg32k3a-random-real (%srfi-27-mrg32k3a-pack-state (vector 1 0 0 1 0 0)))
                     """;
 
     /**

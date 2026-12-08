@@ -3053,10 +3053,12 @@ list below missed it.
     rest. Tests: its repository's for 278; ours for 94.
   - **Done when** the bar.
 - [ ] **M15-35 · Random bits and random data: SRFI 27 and 194**
-  - Depends on M15-28 (158). 27: the MRG32k3a generator as a Java primitive,
-    its state externalizable as the SRFI requires, `default-random-source`
-    per context; 194's generators over 27 and 158. Tests: their
-    repositories' for 27 and 194.
+  - Depends on M15-28 (158), and for 194 on M15-36 (133): its sample and
+    its test import `(srfi 133)`. 27: the MRG32k3a generator as a Java
+    primitive, its state externalizable as the SRFI requires,
+    `default-random-source` per context (D21, "Random sources"); 27 came
+    first, and 194 waits for 133. 194's generators over 27 and 158. Tests:
+    their repositories' for 27 and 194.
   - **Done when** the bar; a source's state, read and set back, gives the
     same values again; MRG32k3a's first values from the SRFI's seed match
     the sample implementation's.
