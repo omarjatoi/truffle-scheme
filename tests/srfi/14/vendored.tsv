@@ -2,7 +2,7 @@
 # read-only (AGENTS.md, tests/srfi/README.md). Rows: source (repository or chibi, its URL, the
 # commit or version); file (path here, path upstream, sha256 upstream, kind); licence (file, what it
 # is); chibi (a test run under chibi-scheme 0.12.0: tests passed, tests run, counted by).
-source	repository	https://github.com/scheme-requests-for-implementation/srfi-14	d6e98129d1e075c03bfe4dcb30e1b5847727e26e
-file	srfi-14-tests.scm	srfi-14-tests.scm	97943c370dd7a09857e9f6dd9f12987d857a510ef8a2d6661990f57322244ed3	included
-licence	COPYING	the Copyright section of srfi-14.html, the SRFI's licence
-chibi	-	-	-	no R7RS program or (srfi N test) library to run
+source	chibi	https://github.com/ashinn/chibi-scheme	0.12.0
+file	test.sld	lib/srfi/14/test.sld	83cad501103bb798e5959c11a9b17e5b2a7e57b76eaf14d6d9671cdf4a68767c	chibi-test
+licence	COPYING	chibi-scheme's COPYING (BSD-3-Clause)
+chibi	test.sld	72	72	(chibi test)

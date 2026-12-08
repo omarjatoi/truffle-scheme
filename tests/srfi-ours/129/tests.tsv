@@ -1,0 +1,4 @@
+# SRFI 129: its repository's test, written for CHICKEN, run by ours; and ours, for what
+# tests/diff/srfi-129-titlecase.scm cannot compare with chibi (tests/srfi-ours/README.md).
+file	titlecase.scm	r7rs-program	25
+file	departures.scm	r7rs-program	15
