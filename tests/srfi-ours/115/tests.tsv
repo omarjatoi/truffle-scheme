@@ -1,0 +1,30 @@
+# SRFI 115's tests of ours, beside its repository's test.sld (tests/srfi-ours/README.md): that file
+# run in seven parts (test-part.scm says how), 85 tests in all, the whole file's; every example of
+# the SRFI's document (examples-<k>.scm), and every exported name in Unicode and ASCII contexts,
+# case folding, the patterns chibi-scheme's reading departs from the SRFI on, and errors
+# (api-<k>.scm), each in parts that run compiled at once well within the runner's time for a file;
+# and departures.scm, what tests/diff/srfi-115-regexp.scm can't compare with chibi-scheme.
+parts	contrib/duy-nguyen/srfi/115/test.sld	test-1.scm	test-2.scm	test-3.scm	test-4.scm	test-5.scm	test-6.scm	test-7.scm
+file	test-1.scm	r7rs-program	11
+file	test-2.scm	r7rs-program	11
+file	test-3.scm	r7rs-program	11
+file	test-4.scm	r7rs-program	12
+file	test-5.scm	r7rs-program	18
+file	test-6.scm	r7rs-program	11
+file	test-7.scm	r7rs-program	11
+file	examples-1.scm	r7rs-program	9
+file	examples-2.scm	r7rs-program	19
+file	examples-3.scm	r7rs-program	13
+file	examples-4.scm	r7rs-program	8
+file	examples-5.scm	r7rs-program	17
+file	examples-6.scm	r7rs-program	24
+file	api-1.scm	r7rs-program	27
+file	api-2.scm	r7rs-program	19
+file	api-3.scm	r7rs-program	12
+file	api-4.scm	r7rs-program	14
+file	api-5.scm	r7rs-program	10
+file	api-6.scm	r7rs-program	21
+file	api-7.scm	r7rs-program	34
+file	api-8.scm	r7rs-program	22
+file	api-9.scm	r7rs-program	10
+file	departures.scm	r7rs-program	22
