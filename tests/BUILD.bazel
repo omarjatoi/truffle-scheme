@@ -518,6 +518,18 @@ harness_test(
     size = "small",
 )
 
+# `bazel run //:r7rs -- vendor-srfi` (plan.md M15-02), offline, on a fixture it writes: a SRFI
+# repository's tests with their provenance header and licence, chibi-scheme's test.sld where the
+# repository has none, the counts of the real chibi-scheme, and the same files when run again.
+harness_test(
+    name = "vendor_srfi",
+    check = "vendor_srfi",
+    args = ["--chibi=$(rlocationpath //bazel:chibi-scheme)"],
+    data = ["//bazel:chibi-scheme"],
+    deps = ["commands"],
+    size = "small",
+)
+
 # The fuzzer's driver (tests/fuzz/README.md, plan.md M14-12): chibi-scheme's departures undone and
 # nothing else, the minimiser's drift, a campaign's shards. No program runs.
 harness_test(
