@@ -1,0 +1,6 @@
+# SRFI 101: its repository's test, an R6RS program run by drivers/r6rs-program.scm and counted by its
+# end; and ours: every name, against R7RS's lists (shapes.scm, apart so that each compiles at once
+# in time), and a program that imports (srfi 101) as the SRFI's test does (tests/srfi-ours/README.md).
+file	api.scm	r7rs-program	62
+file	shapes.scm	r7rs-program	3
+file	quote.scm	r7rs-program	20
