@@ -847,19 +847,38 @@ class SrfiSuite(Suite):
 
     def files(self):
         """The files that run, in order: vendored.tsv's, then tests.tsv's, each with its number of
-        tests: tests.tsv's, else chibi's (vendored.tsv's chibi row), else one."""
+        tests: tests.tsv's, else chibi's (vendored.tsv's chibi row), else one. A vendored file a
+        `parts` row names doesn't run whole: the part programs of ours the row names run it, and
+        their tests must add up to its own, where tests.tsv or chibi-scheme counts them (a problem,
+        in self.parts_problems, if not)."""
         mine = _tsv_rows(join(self.ours, 'tests.tsv'))
         theirs = _tsv_rows(join(self.vendored, 'vendored.tsv'))
         ours_tsv = f'tests/srfi-ours/{self.number}/tests.tsv'
-        totals = {}
+        totals, parts = {}, {}
         for row in mine:
-            check(row[0] in ('tests', 'file'), f'{ours_tsv}: unknown row {row}')
+            check(row[0] in ('tests', 'file', 'parts'), f'{ours_tsv}: unknown row {row}')
             if row[0] == 'tests':
                 totals[row[1]] = int(row[2])
+            elif row[0] == 'parts':
+                check(len(row) >= 3 and row[1] not in parts,
+                      f'{ours_tsv}: a parts row names a vendored file once, and then its parts: {row}')
+                parts[row[1]] = row[2:]
+        mine_totals = {row[1]: int(row[3]) for row in mine if row[0] == 'file'}
         chibi = {row[1]: int(row[3]) for row in theirs if row[0] == 'chibi' and row[3].isdigit()}
+        vendored_files = [row[1] for row in theirs if row[0] == 'file']
+        self.parts_problems = []
+        for name, names in parts.items():
+            check(name in vendored_files, f"{ours_tsv}: parts of {name}, which tests/srfi/{self.number}/vendored.tsv doesn't name")
+            for part in names:
+                check(part in mine_totals, f'{ours_tsv}: {part}, a part of {name}, has no file row')
+            whole = totals.get(name, chibi.get(name))
+            given = sum(mine_totals[part] for part in names)
+            counted_by = 'its tests row' if name in totals else "chibi-scheme's count (vendored.tsv)"
+            if whole is not None and given != whole:
+                self.parts_problems.append(f'the parts of {name} give {given} tests, where {counted_by} says {whole}')
         files = []
         for row in theirs:
-            if row[0] == 'file' and row[4] in SRFI_DRIVERS:
+            if row[0] == 'file' and row[4] in SRFI_DRIVERS and row[1] not in parts:
                 name = row[1]
                 if name in totals:
                     total, source = totals[name], ours_tsv
@@ -981,8 +1000,9 @@ def srfi_judge(suite, results):
     """Whether a SRFI's files pass, from run_conformance's results: each ran to its end and gave its
     number of tests, and every test passed but the listed exceptions, which failed. Returns
     {'pass', 'total', 'expected', 'problems', 'failing', 'output'}."""
-    problems, failing, passed, total, output = [], [], 0, 0, ''
-    for f in suite.files():
+    files = suite.files()
+    problems, failing, passed, total, output = list(suite.parts_problems), [], 0, 0, ''
+    for f in files:
         r = results[(suite.name, f.name)]
         message = r['message']
         output += r['output'] + f'@@section {f.name} {message}\n'

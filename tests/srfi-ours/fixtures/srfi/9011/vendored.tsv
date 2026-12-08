@@ -1,0 +1,4 @@
+# A fixture of the SRFI runner's own tests (tests/srfi-ours/README.md), in vendored.tsv's form.
+source	repository	https://example.org/fixture	0000000000000000000000000000000000000000
+file	whole.scm	whole.scm	0000000000000000000000000000000000000000000000000000000000000000	r7rs-program
+chibi	whole.scm	3	3	(chibi test)

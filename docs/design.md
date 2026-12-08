@@ -8602,6 +8602,19 @@ test checks.
   the file: the Bazel targets' Java driver, the native test and `bazel run
   //:r7rs -- test --srfi` would each carry the rewrite; one Scheme driver
   serves them all.
+- *A vendored file run in parts.* A test that, compiled at once, takes
+  longer than ConformanceRunner's 120 s a file (most of it Graal
+  compiling, and recompiling, what one context calls) runs as part
+  programs of ours, each in a fresh context, each compiling only what its
+  share calls. A `parts` row of the SRFI's `tests.tsv` names the vendored
+  file and its parts, so no runner runs it whole, whatever its kind; the
+  parts' `file` rows count its tests, and must add up to its own where
+  `tests.tsv` or chibi counts it. A part reads the file as data and
+  evaluates its share in the interaction environment, where `import` is a
+  form like the others, through tests/lib's `(tests parts)`: every form
+  that isn't a unit (a test group, say), and the units its parts table
+  gives it, refusing to run unless the table names each unit of the file
+  once.
 - *Counting.* A file's tests are counted from its output: the `(chibi
   test)` shim's `@@r7rs-test` lines (tests/lib), SRFI 64's simple runner's
   summary (`# of expected passes ...`) with its `FAIL` and `XPASS` lines,
