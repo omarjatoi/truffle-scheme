@@ -1,0 +1,3 @@
+# SRFI 149's tests (tests/srfi-ours/README.md): ours, as its repository has none; chibi-scheme has no
+# (srfi 149), so tests/diff/srfi-149-templates.scm checks the same templates under (scheme base).
+file	templates.scm	r7rs-program	15

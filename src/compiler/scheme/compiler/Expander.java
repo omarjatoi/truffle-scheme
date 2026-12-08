@@ -1135,16 +1135,13 @@ public final class Expander {
             return new LambdaFrame(spec.formals(), spec.body(), lambda, step.name(), spec.form());
         }
         if (step.form() instanceof SyntaxBody b) {
-            List<Object> body = b.body();
-            if (!b.keywords().isEmpty()) {
-                Scope inner = new Scope();
-                for (int i = 0; i < b.keywords().size(); i++) {
-                    Object keyword = Syntax.addScope(b.keywords().get(i), inner);
-                    local.bind(symbol(keyword), scopes(keyword), b.bindings()[i]);
-                }
-                body = addScope(body, inner);
+            // let-syntax's keywords get the scope of the body, whose forms all get it.
+            Scope inner = new Scope();
+            for (int i = 0; i < b.keywords().size(); i++) {
+                Object keyword = Syntax.addScope(b.keywords().get(i), inner);
+                local.bind(symbol(keyword), scopes(keyword), b.bindings()[i]);
             }
-            return new BodyFrame(body, lambda, b.form());
+            return new BodyFrame(b.body(), lambda, b.form(), inner);
         }
         Object form = step.form();
         while (true) {
@@ -1484,8 +1481,12 @@ public final class Expander {
 
         /** {@code where} is the form the body belongs to, for errors (null for a lambda's). */
         BodyFrame(List<Object> body, Lambda lambda, Object where) {
+            this(body, lambda, where, new Scope());
+        }
+
+        /** A body whose forms get {@code scope}, a fresh scope. */
+        BodyFrame(List<Object> body, Lambda lambda, Object where, Scope scope) {
             this.lambda = lambda;
-            Scope scope = new Scope();
             Deque<Object> queue = new ArrayDeque<>(addScope(body, scope));
             // The use-site scopes of the macro uses here and the scopes of the splicing forms
             // here (SRFI 188), which the identifiers that definitions here bind drop.

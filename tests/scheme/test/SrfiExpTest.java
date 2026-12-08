@@ -13,13 +13,15 @@ import org.graalvm.polyglot.PolyglotException;
 import org.junit.Test;
 
 /**
- * M15-54 and M15-55: the expander group's libraries (AGENTS.md "Areas", EXP). SRFI 139's syntax parameters,
+ * M15-54, M15-55 and M15-56: the expander group's libraries (AGENTS.md "Areas", EXP). SRFI 139's syntax parameters,
  * core forms of the expander (design.md D3, "Syntax parameters"): a keyword's transformer adjusted
  * for the expansion of a body, which every use of its binding sees, those a macro introduces
  * included; and {@code (srfi 211 syntax-parameter)}, their re-export, 211's one library (D21).
  * SRFI 188's splicing let-syntax and letrec-syntax, 212's alias and 206's auxiliary syntax
- * (D3). SRFI 139's and 188's own tests (tests/srfi/139, tests/srfi/188) and ours for 211, 212 and
- * 206 (tests/srfi-ours) run in the SRFI targets.
+ * (D3). SRFI 147's define-syntax, let-syntax and letrec-syntax, whose transformer spec may be a
+ * keyword or a macro use, and 149's syntax-rules, (scheme base)'s (D3). SRFI 139's, 188's and
+ * 147's own tests (tests/srfi) and ours for 211, 212, 206 and 149 (tests/srfi-ours) run in the
+ * SRFI targets.
  */
 public class SrfiExpTest {
 
@@ -433,5 +435,212 @@ public class SrfiExpTest {
         assertEquals("1", run(imports + open + "(define x (m))" + close + " (write x)"));
         assertEquals("1", run(imports + "(write (let () " + open + "(define x (m))" + close + " x))"));
         assertEquals("1", run(imports + "(write " + open + "(m)" + close + ")"));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // M15-56: SRFI 147's custom transformers, 149's templates (design.md D3)
+
+    /** A program's imports for SRFI 147: its four names in place of (scheme base)'s. */
+    private static final String IMPORTS_147 = "(import (except (scheme base) define-syntax let-syntax letrec-syntax syntax-rules) (scheme write) (srfi 147))\n";
+
+    /** A custom transformer: its uses expand into a syntax-rules. */
+    private static final String SIMPLE = """
+                    (define-syntax simple
+                      (syntax-rules ()
+                        ((_ . rules) (syntax-rules () . rules))))
+                    """;
+
+    /**
+     * Every name of SRFI 147 and 149 (D21), each imported thrice: one binding each. 147's and
+     * 149's syntax-rules are (scheme base)'s, so importing them with it is no error.
+     */
+    @Test
+    public void srfi147And149ByEveryName() {
+        assertEquals("(42 (1 2 3))", run("""
+                        (import (except (scheme base) define-syntax let-syntax letrec-syntax)
+                                (scheme write)
+                                (srfi 147) (srfi :147) (srfi srfi-147)
+                                (srfi 149) (srfi :149) (srfi srfi-149))
+                        (define-syntax answer (syntax-rules () ((_) 42)))
+                        (define-syntax fn lambda)
+                        (write (list ((fn () (answer))) (let-syntax ((m (syntax-rules () ((_ (a ...) ...) '(a ... ...))))) (m (1) (2 3)))))"""));
+    }
+
+    /**
+     * Opt-in (D21, D3): (scheme base)'s define-syntax keeps R7RS's transformer spec, so a core
+     * form's keyword there is still the syntax error; the interaction environment gets 147's by
+     * importing it.
+     */
+    @Test
+    public void onlyAnImportGivesThem() {
+        assertSyntaxError("(import (scheme base))\n(define-syntax fn lambda)", "not a transformer");
+        assertSyntaxError("(import (scheme base))\n" + SIMPLE + "(define-syntax m (simple ((_) 1)))", "not a transformer");
+        // The interaction environment (no leading import): R7RS's, then 147's after an import.
+        assertSyntaxError("(define-syntax fn lambda)", "not a transformer");
+        assertEquals("3", run("(display 0) (import (srfi 147)) (define-syntax fn lambda) (display ((fn (x) (+ x 1)) 2))").substring(1));
+        PolyglotException e = error("(display %srfi-147-define-syntax)");
+        assertTrue(e.getMessage(), e.getMessage().contains("syntax keyword used as an expression"));
+    }
+
+    /** SRFI 147's examples: custom transformers in define-syntax, let-syntax and letrec-syntax. */
+    @Test
+    public void customTransformers() {
+        assertEquals("42 (bar 42) 43 foo", run(IMPORTS_147 + SIMPLE + """
+                        (define-syntax bar-rules
+                          (simple ((_ (pattern template) ...) (simple (pattern '(bar template)) ...))))
+                        (define-syntax foo (simple ((_) 42)))
+                        (define-syntax bar (bar-rules ((_ x) x)))
+                        (write (foo)) (display " ")
+                        (write (bar 42)) (display " ")
+                        (write (letrec-syntax ((foo (simple ((_) 43)))) (foo))) (display " ")
+                        (write (let-syntax ((simple (simple ((_) 'foo)))) (simple)))"""));
+    }
+
+    /**
+     * A keyword as a transformer spec: an alias of its binding, whatever its kind, so a
+     * syntax-rules literal matches either (SRFI 147: "essentially becomes an alias").
+     */
+    @Test
+    public void keywordsAreAliases() {
+        assertEquals("(42 #t #t yes)", run(IMPORTS_147 + """
+                        (define-syntax fn lambda)
+                        (define-syntax is-lambda? (syntax-rules (lambda) ((_ lambda) #t) ((_ x) #f)))
+                        (define-syntax otherwise else)
+                        (write (list ((fn (x) (* 2 x)) 21)
+                                     (is-lambda? fn)
+                                     (let () (define-syntax f2 fn) (is-lambda? f2))
+                                     (cond (#f 'no) (otherwise 'yes))))"""));
+    }
+
+    /**
+     * (begin definition ... spec): the definitions go where the binding construct puts them (D3),
+     * variables included, at the top level, in a body, in let-syntax's and letrec-syntax's own
+     * bodies; and a begin may end in another macro use, or another begin.
+     */
+    @Test
+    public void definitionsBeforeTheSpec() {
+        String counter = """
+                        (define-syntax counter
+                          (syntax-rules ()
+                            ((_)
+                             (begin
+                               (define count 0)
+                               (define (bump!) (set! count (+ count 1)) count)
+                               (syntax-rules () ((_) (bump!)))))))
+                        """;
+        assertEquals("(3 (1 2) (1 2) (1 2) 2)", run(IMPORTS_147 + SIMPLE + counter + """
+                        (define-syntax tick (counter))
+                        (tick) (tick)
+                        (write (list (tick)
+                                     (let () (define-syntax tock (counter)) (list (tock) (tock)))
+                                     (let-syntax ((tock (counter))) (list (tock) (tock)))
+                                     (letrec-syntax ((tock (counter))) (list (tock) (tock)))
+                                     (let ()
+                                       (define-syntax two (begin (define a 1) (begin (define b 1) (simple ((_) (+ a b))))))
+                                       (two))))"""));
+    }
+
+    /**
+     * letrec-syntax's keywords are bound before its specs (to the placeholder R7RS's letrec-syntax
+     * binds), so a spec that uses a later keyword is that error, not the keyword's outer binding;
+     * a template may use any of them.
+     */
+    @Test
+    public void letrecSyntaxScopes() {
+        assertSyntaxError(IMPORTS_147 + SIMPLE + "(define-syntax later (simple ((_) 'outer)))\n(letrec-syntax ((early later) (later (simple ((_) 'inner)))) (early))",
+                        "used before its transformer is defined");
+        assertSyntaxError(IMPORTS_147 + SIMPLE + "(letrec-syntax ((early (later)) (later (simple ((_) 'inner)))) (early))", "used before its transformer is defined");
+        assertEquals("inner", run(IMPORTS_147 + SIMPLE + "(letrec-syntax ((early (simple ((_) (later)))) (later (simple ((_) 'inner)))) (display (early)))"));
+        assertEquals("outer", run(IMPORTS_147 + SIMPLE + "(define-syntax later (simple ((_) 'outer)))\n(let-syntax ((early later) (later (simple ((_) 'inner)))) (display (early)))"));
+    }
+
+    /** What isn't a transformer spec is a syntax error, named as SRFI 147's forms; syntax-error is its own. */
+    @Test
+    public void transformerErrors() {
+        assertSyntaxError(IMPORTS_147 + "(define-syntax m 5)", "not a transformer");
+        assertSyntaxError(IMPORTS_147 + "(define-syntax m car)", "not a transformer");
+        assertSyntaxError(IMPORTS_147 + "(define-syntax m (begin))", "begin needs a transformer spec");
+        assertSyntaxError(IMPORTS_147 + "(define-syntax m (lambda (x) x))", "not a transformer");
+        assertSyntaxError(IMPORTS_147 + "(define-syntax bad (syntax-rules () ((_) (syntax-error \"no rules\"))))\n(define-syntax m (bad))", "no rules");
+        assertSyntaxError(IMPORTS_147 + "(define-syntax m)", "define-syntax takes a keyword and a transformer");
+        assertSyntaxError(IMPORTS_147 + "(let-syntax ((m (syntax-rules ()))))", "let-syntax needs bindings and a body");
+        assertSyntaxError(IMPORTS_147 + "(letrec-syntax ((m (syntax-rules ())) (m (syntax-rules ()))) 1)", "duplicate keyword m");
+        assertSyntaxError(IMPORTS_147 + "(write (define-syntax m (syntax-rules ())))", "define-syntax is only allowed at the top level or in a body");
+        assertSyntaxError(IMPORTS_147 + "(import (scheme eval))\n(eval '(define-syntax m (syntax-rules ())) (environment '(srfi 147)))", "immutable");
+    }
+
+    /**
+     * Source positions (D13, "Macros", M14-05): the template of a transformer that a custom
+     * transformer made is located at its keyword's use; a spec that isn't one at the spec.
+     */
+    @Test
+    public void m1556ErrorsAreLocatedWhereWritten() {
+        PolyglotException e = error(IMPORTS_147 + SIMPLE + """
+                        (define-syntax first (simple ((_ x) (car x))))
+                        (define (f y)
+                          (list 1
+                                (first y)))
+                        (f 5)""");
+        assertEquals(e.getMessage(), 8, e.getSourceLocation().getStartLine());
+        assertEquals(e.getMessage(), 9, e.getSourceLocation().getStartColumn());
+        PolyglotException spec = error(IMPORTS_147 + "(define (g)\n  (define-syntax m\n    (car 1))\n  (m))");
+        assertEquals(spec.getMessage(), 4, spec.getSourceLocation().getStartLine());
+        assertEquals(spec.getMessage(), 5, spec.getSourceLocation().getStartColumn());
+    }
+
+    /**
+     * Use-site scopes (D3): a body's macro that expands to a definition of its argument defines it
+     * for the body, whether the body or its enclosing scope binds the macro, and its own
+     * introduced definitions stay hidden.
+     */
+    @Test
+    public void useSiteScopes() {
+        assertEquals("(1 2 3)", run("""
+                        (import (scheme base) (scheme write))
+                        (define-syntax def-outer (syntax-rules () ((_ id v) (define id v))))
+                        (define x 'top)
+                        (write (let ()
+                                 (define-syntax def-inner (syntax-rules () ((_ id v) (begin (define x 'hidden) (define id v)))))
+                                 (def-outer a 1)
+                                 (def-inner b 2)
+                                 (def-inner c (if (eq? x 'top) 3 'captured))
+                                 (list a b c)))"""));
+    }
+
+    /**
+     * Rule 4: a transformer spec reduced through a chain of macro uses and of begins, and nested
+     * let-syntax and letrec-syntax forms, recurse in no Java.
+     */
+    @Test
+    public void deepCustomTransformersDoNotRecurse() {
+        int depth = 20_000;
+        String peel = "(define-syntax peel (syntax-rules () ((_ spec) spec)))\n";
+        String spec = "(peel ".repeat(depth) + "(syntax-rules () ((_) 1))" + ")".repeat(depth);
+        assertEquals("1", run(IMPORTS_147 + peel + "(define-syntax m " + spec + ")\n(write (m))"));
+        assertEquals("1", run(IMPORTS_147 + peel + "(write (let () (define-syntax m " + spec + ") (m)))"));
+        StringBuilder begins = new StringBuilder();
+        for (int i = 0; i < depth; i++) {
+            begins.append("(begin (define-syntax k").append(i).append(" (syntax-rules () ((_) ").append(i).append("))) ");
+        }
+        begins.append("(syntax-rules () ((_) (k1))))").append(")".repeat(depth - 1));
+        assertEquals("1", run(IMPORTS_147 + "(define-syntax m " + begins + ")\n(write (m))"));
+        assertEquals("1", run(IMPORTS_147 + "(write (let-syntax ((m " + begins + ")) (m)))"));
+        // Nested binding forms: fewer, as each level adds scopes to everything inside it, so their
+        // sets grow with the depth (R7RS's let-syntax as much: about 5 GB at 20,000 levels).
+        int forms = 5_000;
+        String lets = "(let-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(forms) + "(m)" + ")".repeat(forms);
+        assertEquals("1", run(IMPORTS_147 + "(write " + lets + ")"));
+        String letrecs = "(letrec-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(forms) + "(m)" + ")".repeat(forms);
+        assertEquals("1", run(IMPORTS_147 + "(write " + letrecs + ")"));
+    }
+
+    /** SRFI 149's examples through (srfi 149), and its syntax-rules is (scheme base)'s. */
+    @Test
+    public void srfi149Templates() {
+        assertEquals("(1 2 3 4 5 6)(((bar 1) (bar 2)) ((baz 3) (baz 4)))(((1 a) (1 b)) ((2 c)))", run("""
+                        (import (scheme base) (scheme write) (srfi 149))
+                        (write (let-syntax ((my-append (syntax-rules () ((my-append (a ...) ...) '(a ... ...))))) (my-append (1 2 3) (4 5 6))))
+                        (write (let-syntax ((foo (syntax-rules () ((foo (a b ...) ...) '(((a b) ...) ...))))) (foo (bar 1 2) (baz 3 4))))
+                        (write (let-syntax ((m (syntax-rules () ((_ (x ...) ((y ...) ...)) '(((x y) ...) ...))))) (m (1 2) ((a b) (c)))))"""));
     }
 }
