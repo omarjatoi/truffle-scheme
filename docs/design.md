@@ -5496,6 +5496,59 @@ Each entry: the decision, why, and what was rejected.
   expander nothing (partial expansion just keeps going past expressions), and
   a program that R7RS accepts means the same.
 - *Rejected:* rejecting it (pedantic, breaks portable-in-practice code).
+- **Groups of definitions (SRFI 251, plan.md M15-57).** 251 scopes each
+  group of adjacent definitions over its own right-hand sides and the rest
+  of the body (*"T[⟨definition⟩+ ⟨body⟩] ⟹ ((lambda () ⟨definition⟩+
+  T[⟨body⟩]))"*), and makes it *"an error for a body-level command or an
+  initialization expression of a definition in a body-level definition
+  group to contain a free mention of an identifier defined in a subsequent
+  ("downstream") body-level definition group in the same body"*. A body
+  that keeps that rule means the same with one recursive scope over the
+  whole body, D14's: 251's rationale says such bodies *"have the same
+  meaning under this proposal and SRFI-245"*, whose single scope is
+  D14's. So D14 stays, and its bodies are 251's, with one addition:
+  - *A group may define again what an earlier group defined.* D14 rejects
+    a second definition of an identifier in a body (`duplicate definition
+    of x`); 251 gives it a meaning when an expression comes between the
+    two, the later group's scope nested in the earlier's: `(let () (define
+    x 1) (display "hi ") (define x 2) (display x))` displays `hi 2`, as
+    chibi-scheme does (with a warning). So a definition of an identifier
+    that an earlier group of the same body defined starts 251's nested
+    scope at its own group: that group and the rest of the body become a
+    body of their own, with a fresh scope, the outer body's last
+    expression (T's `((lambda () ...))`, without the procedure: a body as
+    `(let () ...)`'s). It gives a meaning only to what was a syntax error,
+    so every body D14 accepted means what it meant. Two definitions of an
+    identifier in one group stay a duplicate (one `letrec*` scope, in R7RS
+    and in 251). The top level is unchanged: 251 is about bodies.
+  - *The visibility rule is not enforced.* 251 allows it (*"may be
+    enforced during macro processing"*), but the bodies it rejects are the
+    ones D14 accepts on purpose: a definition or expression that refers to
+    a definition after a later expression, as procedures defined around a
+    check that call each other do, keeps D14's whole-body scope. So 251's
+    first example displays `the result is: 42`, as under chibi-scheme,
+    where 251's nested scopes alone would give the outer `x`'s 0; both are
+    what "an error" allows.
+  - *`(srfi 251)` exports nothing.* The SRFI defines no binding, only
+    bodies, which are its own with or without an import; the library is
+    there so that `(import (srfi 251))`, and `cond-expand`'s `(library
+    (srfi 251))` (D21: no `srfi-251` feature), say that a program relies on
+    them. Not opt-in (D21) as a SRFI's bindings are: it binds nothing, and
+    what it adds is a meaning for bodies that had none.
+  - *No Java recursion (rule 4).* A nested body is a frame on the work
+    loop's stack, and the rest of the outer body gets its scope as each
+    form is taken, not copied per group, so a body of 20,000 groups that
+    each define `x` again is linear and recurses in no Java.
+  - *Rejected:* `(srfi 251)`'s own body forms (`lambda`, `define`, `let`
+    and every form with a body, exported to replace (scheme base)'s, as
+    D21 makes SRFIs opt-in): every binding form would need a copy, and a
+    program an `except` for each, for bodies that mean what D14's mean but
+    for the addition above. *Rejected:* 251's nested scope for every group
+    after an expression: a body that refers forward across an expression,
+    which D14 accepts (chibi-scheme, Gauche and Chicken do), would refer to
+    an outer binding of the name instead, or to none, with no error.
+    *Rejected:* enforcing the visibility rule: it rejects those same
+    bodies.
 
 ### D15. Programs are isolated; the interaction environment is not
 
@@ -8840,8 +8893,10 @@ build on the same value):
 - *Custom ports (SRFI 181).* Its ports call Scheme procedures, so how
   `read-char` and the rest reach them under rule 1.
 - *Bodies (SRFI 251).* D14 scopes a body's definitions over the whole
-  body, 251 each group over what follows: `(srfi 251)`'s own body forms,
-  or D14 changed.
+  body, 251 each group over what follows. Decided (M15-57): D14's bodies
+  are 251's, a group that defines again what an earlier group defined
+  getting 251's nested scope, and `(srfi 251)` exports nothing (D14,
+  "Groups of definitions").
 
 **Threads.** SRFI 18, 21, 120, 216 (`parallel-execute`), 230, and 226's
 threads, thread locals, interrupts, mutexes and condition variables are in
