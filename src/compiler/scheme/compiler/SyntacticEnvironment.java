@@ -118,9 +118,12 @@ public final class SyntacticEnvironment {
         bind(name, ScopeSet.EMPTY, new Macro(transformer));
     }
 
-    /** Binds the symbol with exactly these scopes, replacing a binding with the same scopes. */
+    /**
+     * Binds the symbol with exactly these scopes, replacing a binding with the same scopes: the
+     * binding it replaced, or null.
+     */
     @TruffleBoundary
-    void bind(SSymbol name, ScopeSet scopes, Object binding) {
+    Object bind(SSymbol name, ScopeSet scopes, Object binding) {
         List<Entry> list = entries.get(name);
         if (list == null) {
             list = new ArrayList<>(1);
@@ -128,11 +131,20 @@ public final class SyntacticEnvironment {
         }
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).scopes().equals(scopes)) {
-                list.set(i, new Entry(scopes, binding));
-                return;
+                return list.set(i, new Entry(scopes, binding)).binding();
             }
         }
         list.add(new Entry(scopes, binding));
+        return null;
+    }
+
+    /** Removes the symbol's binding with exactly these scopes, if any. */
+    @TruffleBoundary
+    void unbind(SSymbol name, ScopeSet scopes) {
+        List<Entry> list = entries.get(name);
+        if (list != null) {
+            list.removeIf(entry -> entry.scopes().equals(scopes));
+        }
     }
 
     /** The symbol's binding with exactly these scopes, or null. */

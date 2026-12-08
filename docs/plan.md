@@ -3317,7 +3317,7 @@ it).
     its templates under (scheme base).
   - Changes the expander.
   - **Done when** the bar.
-- [ ] **M15-57 · Groups of definitions in bodies: SRFI 251**
+- [x] **M15-57 · Groups of definitions in bodies: SRFI 251**
   - Depends on M15-56. D21: D14 scopes a body's definitions over the whole
     body, 251 each group over what follows. `(srfi 251)`'s own body forms,
     or D14 changed: the decision first, in a PR of its own. Decided (D14,

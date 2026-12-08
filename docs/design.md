@@ -5810,7 +5810,14 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   - *No Java recursion (rule 4).* A nested body is a frame on the work
     loop's stack, and the rest of the outer body gets its scope as each
     form is taken, not copied per group, so a body of 20,000 groups that
-    each define `x` again is linear and recurses in no Java.
+    each define `x` again recurses in no Java and copies nothing per group:
+    it expands and compiles in 7.7 s through `bazel-bin/scheme`, the same
+    20,000 levels written as nested `(let () ...)` in 10.9 s (one run each,
+    this machine, load 4-6), most of either in the code generator, whose
+    time grows faster than the depth (a follow-up of M15-57's).
+    (Corrected by M15-57's implementation: this first said "linear", which
+    the expander alone nearly is, a binding's lookup scanning the name's
+    others.)
   - *Rejected:* `(srfi 251)`'s own body forms (`lambda`, `define`, `let`
     and every form with a body, exported to replace (scheme base)'s, as
     D21 makes SRFIs opt-in): every binding form would need a copy, and a
