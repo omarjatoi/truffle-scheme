@@ -1,7 +1,11 @@
 """Test: design.md D11, "An output directory per platform": `bazel-bin/scheme` runs a program; and where
 it can't, run on another platform than its own (`bazel-bin` after `bazel test` on a Mac), without its
 JDK or without its runfiles, it exits with 1 and one line that names the command to run, `bazel
-build //:scheme`, before any Python starts (bazel/launcher.bzl, plan.md M12-09)."""
+build //:scheme`, before any Python starts (bazel/launcher.bzl, plan.md M12-09).
+
+design.md D17, "Scripts" (plan.md M15-04): a file whose `#!` line names the launcher runs directly
+and through the launcher; with --native, through `bazel-bin/scheme-native` instead
+(//tests:launcher_native, only when named, like the other native tests)."""
 
 import argparse
 import os
@@ -68,16 +72,66 @@ def copy_without(scheme, missing):
     return copy
 
 
+SCRIPT = """#!/usr/bin/env scheme
+(import (scheme base) (scheme write) (scheme process-context))
+(write (cdr (command-line)))
+(newline)
+"""
+
+
+def scripts(scheme, env, tmp):
+    """design.md D17, "Scripts": with `scheme` (the launcher, by that name) on PATH, a script whose
+    first line is `#!/usr/bin/env scheme` runs directly, and `scheme script` runs it too; an error on
+    its second line is located there; a `#!fold-case` first line folds case; a `#!` line after the
+    first is an unknown directive."""
+    path_dir = join(tmp, 'path')
+    os.makedirs(path_dir)
+    os.symlink(scheme, join(path_dir, 'scheme'))
+    env = dict(env, PATH=path_dir + os.pathsep + env.get('PATH', ''))
+    script = join(tmp, 'greet')
+    write(script, SCRIPT, 0o755)
+    out, _ = run([script, 'Ada', 'and Grace'], env, 0)
+    check(out == '("Ada" "and Grace")\n', f'the script should run, with its arguments: {out!r}')
+    out, _ = run([scheme, script, 'Ada'], env, 0)
+    check(out == '("Ada")\n', f'the launcher should run the script: {out!r}')
+    write(script, SCRIPT.replace('#!/usr/bin/env', '#! /usr/bin/env'), 0o755)
+    out, _ = run([script], env, 0)
+    check(out == '()\n', f'a script whose line starts "#! " should run: {out!r}')
+    log('runs a script directly and through the launcher')
+
+    broken = join(tmp, 'broken')
+    write(broken, '#!/usr/bin/env scheme\n(import (scheme base)) (car 1)\n', 0o755)
+    for command in ([broken], [scheme, broken]):
+        _, err = run(command, env, 70)
+        check(err.startswith('ERROR: broken:2:24: car:'), f'{command}: the error should be located on line 2: {err!r}')
+    log('locates an error on its second line there')
+
+    folding = join(tmp, 'folding')
+    write(folding, "#!fold-case\n(IMPORT (SCHEME BASE) (SCHEME WRITE))\n(WRITE 'ABC)\n")
+    out, _ = run([scheme, folding], env, 0)
+    check(out == 'abc', f'a #!fold-case first line should fold case: {out!r}')
+    unknown = join(tmp, 'unknown')
+    write(unknown, '#!/usr/bin/env scheme\n(import (scheme base))\n#!/usr/bin/env scheme\n')
+    _, err = run([scheme, unknown], env, 70)
+    check(err.startswith('ERROR: unknown:3:1: syntax error: unknown directive #!/usr/bin/env'),
+          f'a #! line after the first should be an unknown directive: {err!r}')
+    log('a #!fold-case first line still folds case, and a #! line after the first is an unknown directive')
+
+
 def launcher(o):
-    scheme = rlocation(o.scheme)
     tmp = tempfile.mkdtemp(dir=os.environ.get('TEST_TMPDIR'))
+    env = {k: v for k, v in os.environ.items() if k not in ('RUNFILES_DIR', 'RUNFILES_MANIFEST_FILE', 'JAVA_RUNFILES')}
+    if o.native:
+        scripts(rlocation(o.native), env, tmp)
+        return
+    scheme = rlocation(o.scheme)
     program = join(tmp, 'hello.scm')
     write(program, '(import (scheme base) (scheme write)) (display "hello") (newline)\n')
-    env = {k: v for k, v in os.environ.items() if k not in ('RUNFILES_DIR', 'RUNFILES_MANIFEST_FILE', 'JAVA_RUNFILES')}
 
     out, _ = run([scheme, program], dict(env, RUNFILES_DIR=runfiles_dir()), 0)
     check(out == 'hello\n', f'bazel-bin/scheme should run the program: {out!r}')
     log('runs a program')
+    scripts(scheme, dict(env, RUNFILES_DIR=runfiles_dir()), tmp)
 
     # Another machine: what `uname` prints on none it is built for.
     fake = join(tmp, 'fake-bin')
@@ -99,6 +153,7 @@ def launcher(o):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--scheme', required=True, help='//:scheme, the script')
-    parser.add_argument('--jdk', required=True, help="its JDK's runfiles path")
+    parser.add_argument('--scheme', help='//:scheme, the script')
+    parser.add_argument('--jdk', help="its JDK's runfiles path")
+    parser.add_argument('--native', help='//:scheme-native: only the scripts, through it')
     launcher(parser.parse_args())

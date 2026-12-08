@@ -1,0 +1,9 @@
+#!/usr/bin/env scheme
+(import (scheme base) (scheme write) (scheme process-context))
+
+(for-each (lambda (name)
+            (display "Hello, ")
+            (display name)
+            (display "!")
+            (newline))
+          (cdr (command-line)))

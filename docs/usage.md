@@ -122,6 +122,46 @@ to 255, and 1 for `#f` or anything else, an integer outside 0–255 among
 them), 0 when it ends, 70 after an uncaught error (whose message goes to
 stderr), 66 if the file can't be read and 64 for a malformed `-I`.
 
+### Scripts
+
+A program whose first line starts with `#!/` or `#! ` is a script: with
+the executable bit set and the launcher on `PATH` as `scheme`, it runs
+directly, and the arguments after it are its `command-line`'s:
+
+<!-- readme: run -->
+```sh
+chmod +x docs/examples/hello-script
+PATH="$PWD/bazel-bin:$PATH" docs/examples/hello-script Ada Grace
+```
+
+<!-- readme: output -->
+```text
+Hello, Ada!
+Hello, Grace!
+```
+
+<!-- readme: file docs/examples/hello-script -->
+```scheme
+#!/usr/bin/env scheme
+(import (scheme base) (scheme write) (scheme process-context))
+
+(for-each (lambda (name)
+            (display "Hello, ")
+            (display name)
+            (display "!")
+            (newline))
+          (cdr (command-line)))
+```
+
+The reader skips that line, and only that one: it is still line 1, so
+errors are located on the file's own lines; a `#!fold-case` first line is
+the directive, as anywhere else; and a `#!/` anywhere else is an unknown
+directive, an error. It is skipped in every file read as code, so a file
+that `load` reads or a library's file may start with one too; `read`, which
+reads data, doesn't skip it. The native launcher runs scripts the same way,
+under the name `scheme` on `PATH` (a link to `bazel-bin/scheme-native`)
+or named by its path on the `#!` line (design.md D17, "Scripts").
+
 ### Errors
 
 An uncaught error prints `ERROR: `, where it is, and its message, on a line
@@ -770,7 +810,7 @@ launcher is 0.1 MB and the library 55 MB. It has no tools (they need the JVM lau
 on the platform it was built for: this machine by default (design.md D11). CI doesn't build it: a change to its
 configuration is checked by the tests `//tests:readme_native` (this section's
 commands), `//tests:conformance_native` (both conformance suites through
-the executable), `//tests:space_native`, `//tests:launcher_vm_native`,
+the executable), `//tests:space_native`, `//tests:launcher_vm_native`, `//tests:launcher_native` (scripts),
 `//tests:compile_bound_native` (its build fails past its bound on
 runtime-compiled methods) and `//tests:polyglot_native` (`java-type` in an
 image built with reflection metadata), which are run only when named.

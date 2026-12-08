@@ -106,7 +106,11 @@ public final class Reader {
         return new Reader(new StringCharSource(text), symbols, literals);
     }
 
-    /** A reader over a source's text whose {@link #readSyntax()} records sections of that source. */
+    /**
+     * A reader over a source's text, program text, whose {@link #readSyntax()} records sections of
+     * that source. A first line that starts with {@code #!/} or {@code #! } is skipped, a script's
+     * (design.md D17, "Scripts").
+     */
     public static Reader forSource(Source source, SymbolTable symbols, boolean literals) {
         return new Reader(new StringCharSource(source.getCharacters().toString()), symbols, literals, source);
     }
@@ -206,10 +210,7 @@ public final class Reader {
             if (isWhitespace(c)) {
                 next();
             } else if (c == ';') {
-                // A line comment ends at a line ending: \n, \r or \r\n (R7RS §7.1.1).
-                while (c != -1 && c != '\n' && c != '\r') {
-                    c = next();
-                }
+                skipLine();
             } else if (c == '#') {
                 // A block comment's or a directive's errors are about where it starts.
                 markToken();
@@ -220,7 +221,13 @@ public final class Reader {
                     skipBlockComment();
                 } else if (c2 == '!') {
                     next();
-                    directive();
+                    if (source != null && tokenStart == 0 && (peek() == '/' || peek() == ' ')) {
+                        // A script's #! line (design.md D17, "Scripts"): program text that starts
+                        // with #!/ or #! skips its first line, as a line comment.
+                        skipLine();
+                    } else {
+                        directive();
+                    }
                 } else {
                     unread('#');
                     return;
@@ -228,6 +235,15 @@ public final class Reader {
             } else {
                 return;
             }
+        }
+    }
+
+    /** Skips the rest of a line, its line ending included: a line comment's. */
+    private void skipLine() {
+        // A line comment ends at a line ending: \n, \r or \r\n (R7RS §7.1.1).
+        int c = peek();
+        while (c != -1 && c != '\n' && c != '\r') {
+            c = next();
         }
     }
 

@@ -2749,7 +2749,7 @@ list below missed it.
     failing its target, and an Exceptions row whose test passes failing it
     too; the generated block is in docs/srfi.md and checked; AGENTS.md's
     "Commands" lists the targets and the command.
-- [ ] **M15-04 · A script's `#!` line** *(early)*
+- [x] **M15-04 · A script's `#!` line** *(early)*
   - #302's follow-up, left to M15 by #323: a script whose first line is
     `#!/usr/bin/env scheme` fails with the reader's "unknown directive"
     (`Reader.directive` knows only `fold-case` and `no-fold-case`), so a
