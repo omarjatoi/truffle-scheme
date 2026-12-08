@@ -146,7 +146,7 @@ bazel test //tests/fuzz:fuzz_campaign     # the long campaigns, every mode, 60,0
 bazel run //:r7rs -- format               # format Java code (GraalVM's Eclipse formatter settings)
 bazel test //tests:readme                 # docs/usage.md's and docs/embedding.md's commands as written, and their samples
 bazel build //:scheme-native              # the native launcher, bazel-bin/scheme-native (design.md D17; a minute, ~3 GB)
-bazel test //tests:readme_native //tests:conformance_native //tests:space_native //tests:memory_native //tests:launcher_vm_native //tests:compile_bound_native   # its docs, both conformance suites, deep recursion, running out of memory and --vm. options through it, its bound on runtime-compiled methods (Linux, on the executors)
+bazel test //tests:readme_native //tests:conformance_native //tests:space_native //tests:memory_native //tests:launcher_vm_native //tests:launcher_native //tests:compile_bound_native   # its docs, both conformance suites, deep recursion, running out of memory, --vm. options and scripts through it, its bound on runtime-compiled methods (Linux, on the executors)
 bazel test --platforms=//bazel/platforms:macos_arm64 //tests:launcher_vm_native   # a native test for this Mac, run here
 bazel run //:r7rs -- benchmark ecraven:fib         # one benchmark program, JIT (bench/README.md: options, failures)
 bazel run //:r7rs -- benchmark larceny:* --mode=*  # every program of a set, JIT and interpreter

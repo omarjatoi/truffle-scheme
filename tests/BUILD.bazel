@@ -633,7 +633,7 @@ harness_test(
 
 # design.md D11 "An output directory per platform": bazel-bin/scheme runs a program, and on another
 # platform than its own, without its JDK or without its runfiles exits with one line naming the
-# command to run (bazel/launcher.bzl).
+# command to run (bazel/launcher.bzl). design.md D17 "Scripts": a script whose #! line names it runs.
 harness_test(
     name = "launcher",
     check = "launcher",
@@ -646,6 +646,16 @@ harness_test(
         "//bazel:jdk",
     ],
     size = "small",
+)
+
+# design.md D17 "Scripts" (plan.md M15-04): a script whose #! line names the native launcher runs,
+# as //tests:launcher checks for bazel-bin/scheme. Only when named, like the other native tests.
+harness_test(
+    name = "launcher_native",
+    check = "launcher",
+    args = ["--native=$(rlocationpath //:scheme-native)"],
+    data = ["//:scheme-native"],
+    tags = ["manual"],
 )
 
 # design.md D8 "Stack traces" (plan.md M14-04): tests/traces's cases through the launcher's printed
