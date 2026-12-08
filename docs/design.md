@@ -8905,7 +8905,15 @@ test checks.
   form like the others, through tests/lib's `(tests parts)`: every form
   that isn't a unit (a test group, say), and the units its parts table
   gives it, refusing to run unless the table names each unit of the file
-  once.
+  once. A test whose groups are made as it runs (a loop's, one a step)
+  can't be split into forms: its parts select groups by their path, the
+  names of the groups around them, with `test-group` defined again in the
+  interaction environment to run a group only if it is on one of the
+  part's paths, within one or around one. Each part refuses to run unless
+  each of the file's top-level groups begins some path, and fails if one
+  of its paths named no group that ran; the parts' counts, adding up to
+  the file's, check that each group ran once (M15-23: SRFI 250's stress
+  tests, 22 million checks, most of them in one top-level group).
 - *Counting.* A file's tests are counted from its output: the `(chibi
   test)` shim's `@@r7rs-test` lines (tests/lib), SRFI 64's simple runner's
   summary (`# of expected passes ...`) with its `FAIL` and `XPASS` lines,
