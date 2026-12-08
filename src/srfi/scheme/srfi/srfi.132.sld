@@ -20,13 +20,21 @@
           list-delete-neighbor-dups! vector-delete-neighbor-dups!
           vector-find-median         vector-find-median!
           vector-select!             vector-separate!)
-  (import (except (scheme base) vector-copy vector-copy!)
+  (import (except (scheme base) vector-copy vector-copy! call-with-values)
+          (rename (only (scheme base) call-with-values) (call-with-values %call-with-values))
           (rename (only (scheme base) vector-copy vector-copy! vector-fill!)
                   (vector-copy  r7rs-vector-copy)
                   (vector-copy! r7rs-vector-copy!)
                   (vector-fill! r7rs-vector-fill!))
           (scheme cxr))
   (begin
+    (define-syntax call-with-values
+      (syntax-rules (lambda vector-start+end vectors-start+end-2)
+        ((_ (lambda () (vector-start+end v r)) (lambda (s e) body ...))
+         (let ((s (%vector-start v r)) (e (%vector-end v r))) body ...))
+        ((_ p c) (%call-with-values p c))))
+    (define (%vector-start v r) (if (pair? r) (car r) 0))
+    (define (%vector-end v r) (if (and (pair? r) (pair? (cdr r))) (cadr r) (vector-length v)))
     (define (assert x)
       (if (not x)
           (error "assertion failure")))

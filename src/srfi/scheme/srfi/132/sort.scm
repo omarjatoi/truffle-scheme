@@ -14,7 +14,7 @@
 ;;; algorithm-specific calls.
 
 ;;; truffle-scheme: list-sort is the list merge sort, where upstream heap-sorted
-;;; a vector of the list's elements, which took 3.5 times as long on a million
+;;; a vector of the list's elements, which took three times as long on a million
 ;;; elements here, compiled.
 (define list-sort list-merge-sort)
 
