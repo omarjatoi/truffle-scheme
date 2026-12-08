@@ -443,6 +443,13 @@ public class PrimitiveRegistryTest {
                     %srfi-125-eqv-hash -- (srfi 125)'s, of any object
                     %srfi-125-equal-hash -- (srfi 125)'s, of any object
                     %srfi-69-hash -- (srfi 69)'s hash, of any object
+                    %srfi-111-box -- (srfi 111)'s box, of any objects
+                    %srfi-111-box? -- (srfi 111)'s box?, of any object
+                    %srfi-111-unbox (unbox (%srfi-111-box 1))
+                    %srfi-111-set-box! (set-box! (%srfi-111-box 1) (any 2))
+                    %srfi-195-box-arity (box-arity (%srfi-111-box 1 2))
+                    %srfi-195-unbox-value (unbox-value (%srfi-111-box 1 2) 1)
+                    %srfi-195-set-box-value! (set-box-value! (%srfi-111-box 1 2) 1 (any 'x))
                     %srfi-14-adjoin -- (srfi 14)'s, whose messages name the procedure its first argument gives (SrfiStrTest)
                     %srfi-14-delete -- (srfi 14)'s, whose messages name the procedure its first argument gives (SrfiStrTest)
                     %srfi-14-string -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)

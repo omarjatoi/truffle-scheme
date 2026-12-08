@@ -17,6 +17,7 @@ import scheme.runtime.InteropValues;
 
 import scheme.runtime.value.MultipleValues;
 import scheme.runtime.value.SBigInteger;
+import scheme.runtime.value.SBox;
 import scheme.runtime.value.SBytevector;
 import scheme.runtime.value.SChar;
 import scheme.runtime.value.SClosure;
@@ -324,6 +325,8 @@ public final class Printer {
             out.append("#<promise>");
         } else if (v instanceof SHashTable) {
             out.append("#<hash-table>");
+        } else if (v instanceof SBox) {
+            out.append("#<box>");
         } else if (v instanceof Continuation) {
             out.append("#<continuation>");
         } else if (v instanceof TruffleObject) {

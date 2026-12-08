@@ -38,6 +38,8 @@ public final class SchemeType implements TruffleObject {
     public static final SchemeType PROMISE = new SchemeType("promise");
     /** SRFI 125's hash tables, and SRFI 69's (design.md D21, "Hash tables"). */
     public static final SchemeType HASH_TABLE = new SchemeType("hash-table");
+    /** SRFI 111's and SRFI 195's boxes (design.md D21, "Boxes"). */
+    public static final SchemeType BOX = new SchemeType("box");
     public static final SchemeType RECORD_TYPE = new SchemeType("record-type");
     public static final SchemeType UNSPECIFIED = new SchemeType("unspecified");
     public static final SchemeType DEFAULT_OBJECT = new SchemeType("default-object");
@@ -87,6 +89,8 @@ public final class SchemeType implements TruffleObject {
             return PROMISE;
         } else if (value instanceof SHashTable) {
             return HASH_TABLE;
+        } else if (value instanceof SBox) {
+            return BOX;
         } else if (value instanceof SRecordType) {
             return RECORD_TYPE;
         } else if (value instanceof MultipleValues) {

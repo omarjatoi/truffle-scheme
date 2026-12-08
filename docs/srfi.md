@@ -155,6 +155,7 @@ Don't edit it by hand.
 | SRFI 86 | `mu-and-nu.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 95 | `chibi.scm` (r7rs-program), `sort.scm` (r7rs-program), `merge.scm` (r7rs-program) | 84 | 84 | 0 |
 | SRFI 101 | `srfi-101-tests.sls` (r6rs-program), `api.scm` (r7rs-program), `shapes.scm` (r7rs-program), `quote.scm` (r7rs-program) | 86 | 86 | 0 |
+| SRFI 111 | `boxes.scm` (r7rs-program) | 22 | 22 | 0 |
 | SRFI 116 | `srfi-116-test.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
@@ -172,15 +173,19 @@ Don't edit it by hand.
 | SRFI 152 | `chibi-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 821 | 820 | 1 |
 | SRFI 156 | `predicate-combiners.scm` (r7rs-program), `placeholders.scm` (r7rs-program) | 72 | 72 | 0 |
 | SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
+| SRFI 161 | `srfi/161/test.sld` (chibi-test) | 14 | 14 | 0 |
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 188 | `srfi/188/test.sld` (chibi-test) | 11 | 11 | 0 |
+| SRFI 189 | `maybe-either.scm` (r7rs-program) | 304 | 304 | 0 |
 | SRFI 194 | `srfi-194-test-1.scm` (r7rs-program), `srfi-194-test-2.scm` (r7rs-program), `srfi-194-test-3.scm` (r7rs-program), `srfi-194-test-4.scm` (r7rs-program), `srfi-194-test-5.scm` (r7rs-program), `srfi-194-test-6.scm` (r7rs-program), `srfi-194-test-7.scm` (r7rs-program), `srfi-194-test-8.scm` (r7rs-program), `generators.scm` (r7rs-program) | 2429 | 2429 | 0 |
+| SRFI 195 | `multiple-value-boxes.scm` (r7rs-program) | 31 | 31 | 0 |
 | SRFI 197 | `pipeline-operators.scm` (r7rs-program), `examples.scm` (r7rs-program) | 67 | 67 | 0 |
 | SRFI 206 | `auxiliary-syntax.scm` (r7rs-program) | 16 | 16 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
 | SRFI 212 | `aliases.scm` (r7rs-program) | 12 | 12 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
+| SRFI 222 | `srfi-222-test.scm` (r7rs-program) | 61 | 61 | 0 |
 | SRFI 223 | `test.scm` (r7rs-program), `bisection.scm` (r7rs-program) | 52 | 52 | 0 |
 | SRFI 227 | `tests.sps` (r6rs-program), `examples.scm` (r7rs-program) | 37 | 37 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
@@ -188,7 +193,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **12951** | **12950** | **1** |
+| **Total** | | **13383** | **13382** | **1** |
 <!-- srfi-tests:end -->
 
 ## The survey
@@ -275,7 +280,7 @@ Don't edit it by hand.
 | 108 | Named quasi-literal constructors | a | RDR | R | — |  |  | `&name{...}`: `{` and `[` are reserved by R7RS, so no valid program reads differently. |
 | 109 | Extended string quasi-literals | a | RDR | R | — |  |  | `&{...}` string quasi-literals, after 108. |
 | 110 | Sweet-expressions (t-expressions) | a | RDR | R | — |  |  | Sweet-expressions: a reader mode turned on by `#!sweet`. |
-| 111 | Boxes | a | REC | J | `boxes` | yes |  | Boxes: one Java value type with 195's multiple-value boxes; `(srfi 111)` is 195's single-value subset. |
+| 111 | Boxes | a | REC | J | `boxes` | yes |  | Boxes: one Java value with 195's multiple-value boxes (D21, "Boxes"); `(srfi 111)`'s four bindings are `(srfi 195)`'s, as SRFI 195 asks. Ours: its repository has no tests. |
 | 112 | Environment Inquiry | a | IO | J | `environment-inquiry` |  |  | Environment inquiry: implementation name and version, CPU, OS, machine name, from the JVM (constant per image). |
 | 113 | Sets and bags | a | HASH | S | `sets-and-bags` | yes | yes | Sets and bags over 125 and 128; sample implementation and tests (MIT). |
 | 115 | Scheme Regular Expressions | a | STR | S | `regexp` | yes | yes | SRE regular expressions: the sample implementation is chibi's `(chibi regexp)` (BSD-3), ported. TRegex would need a new artifact (Follow-ups). |
@@ -338,12 +343,12 @@ Don't edit it by hand.
 | 181 | Custom ports (including transcoded ports) | a | IO | J | `custom-ports` |  |  | Custom ports call Scheme procedures, so rule 1 decides first how `read-char` and the rest reach them (a design decision before the task); transcoders over Java's charsets. |
 | 185 | Linear adjustable-length strings | a | STR | J | — |  |  | Linear-update `string-append!`, `string-replace!`, with 118. |
 | 188 | Splicing binding constructs for syntactic keywords | a | EXP | X | — | yes | yes | `splicing-let-syntax`, `splicing-letrec-syntax` as core forms: `let-syntax` and `letrec-syntax` in an expression, spliced as `begin` is in a body or at the top level, their definitions the enclosing context's (D3). |
-| 189 | Maybe and Either: optional container types | a | REC | S | `maybe-and-either` |  | yes | Maybe and Either; sample implementation and tests (MIT). |
+| 189 | Maybe and Either: optional container types | a | REC | S | `maybe-and-either` |  | yes | Maybe and Either; sample implementation (MIT). Its repository's tests run as one program of ours: `vendor-srfi` would take `test-body.scm`, which its includer runs, for a program of its own. |
 | 190 | Coroutine Generators | a | GEN | S | `coroutine-generators` |  | yes | Coroutine generators: `define-coroutine-generator` with a `yield` syntax parameter (139) over 158. |
 | 192 | Port Positioning | a | IO | J | `port-positioning` |  | yes | Port positions: file ports through the Env's seekable byte channels, string and bytevector ports by index. |
 | 193 | Command line | a | IO | J | `command-line` | yes | yes | `command-line`, `command-name`, `command-args`, `script-file`, `script-directory` from what the launcher passes. |
 | 194 | Random data generators | a | NUM | S | `random-data-generators` |  | yes | Random data generators over 27 and 158; sample implementation and tests. |
-| 195 | Multiple-value boxes | a | REC | J | `multiple-value-boxes` |  |  | Multiple-value boxes: 111's type. |
+| 195 | Multiple-value boxes | a | REC | J | `multiple-value-boxes` |  |  | Multiple-value boxes: 111's value and bindings, and `box-arity`, `unbox-value` and `set-box-value!`. Ours: its repository has no tests. |
 | 196 | Range Objects | a | GEN | S | `ranges` |  | yes | Ranges; sample implementation and tests. |
 | 197 | Pipeline Operators | a | SYN | S | `pipeline-operators` |  | yes | Pipeline operators: the sample's `syntax-rules` version. |
 | 201 | Syntactic Extensions to the Core Scheme Bindings | a | SYN | S | `syntactic-extensions` |  |  | Pattern-matching `lambda`, `let`, `let*`, `or`, `define`: the sample implementations (Guile, Racket) use `syntax-case`, so a `syntax-rules` port. |
