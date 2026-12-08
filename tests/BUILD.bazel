@@ -114,6 +114,7 @@ unit_tests(
         "UpstreamResumedOperandTest": "upstream",
         "UpstreamUncheckedReturnProfileTest": "upstream",
         "UpstreamUncompressedNullCheckTest": "upstream",
+        "UpstreamUnprofiledArgumentTest": "upstream",
         "UpstreamUnprovidedTagTest": "upstream",
         "ValuesTest": "core",
     },
