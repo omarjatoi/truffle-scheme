@@ -1,47 +1,35 @@
 ;;; SRFI 125, Intermediate hash tables: the procedures (src/srfi/scheme/srfi/srfi.125.sld; design.md
-;;; D21, "Hash tables").
+;;; D21, "Hash tables"), over the core that reads and changes a key's entry (125/core.scm, which the
+;;; library includes first).
 ;;;
-;;; A table is a Java value. One over a built-in equivalence (eq?, eqv?, equal?, string=?,
-;;; string-ci=?, symbol=?) is read and changed by primitives that call nothing. One over any other
-;;; equality predicate keeps its entries in Java too, but Scheme calls its type test, its hash
-;;; function and its equality predicate: %candidates lists the keys stored under a key's hash, the
-;;; equality picks the stored key that is the same as the key, if one is, and the %stored-
-;;; primitives read, set or delete that key's entry (AGENTS.md rule 1). The procedures that take
-;;; procedures walk a snapshot, a fresh vector of the entries, each key followed by its value: a
-;;; procedure that changes the table it walks (an error, SRFI 125) changes nothing of the walk, and
-;;; a continuation captured in a walk and resumed walks the rest of the same snapshot.
-
-;; Never a key or a value of the program's: what a lookup gives for a key the table hasn't.
-(define %none (list 'none))
+;;; The procedures that take procedures walk a snapshot, a fresh vector of the entries, each key
+;;; followed by its value: a procedure that changes the table it walks (an error, SRFI 125) changes
+;;; nothing of the walk, and a continuation captured in a walk and resumed walks the rest of the
+;;; same snapshot.
 
 ;;; Making tables
 
-;; %make's kind of table for an equality predicate: 0 to 4 for the built-in ones, 5 for another.
-(define (%kind equality)
-  (cond ((eq? equality eq?) 0)
-        ((eq? equality eqv?) 1)
-        ((eq? equality equal?) 2)
-        ((eq? equality string=?) 3)
-        ((eq? equality string-ci=?) 4)
-        ((eq? equality symbol=?) 0)
-        (else 5)))
-
-;; The weak and ephemeral options, which only SRFI 126's tables will take (M15-23).
-(define %weak-options '(weak-keys weak-values ephemeral-keys ephemeral-values))
-
-;; The capacity among make-hash-table's other arguments, which are implementation-dependent: a
-;; non-negative exact integer is the initial capacity; thread-safe holds (a context runs one
-;; thread); a weak or ephemeral option is an error, as this table would be a strong one; anything
-;; else means nothing (SRFI 125's own test passes 'random-argument and "ignored3").
-(define (%capacity who args)
-  (let loop ((args args) (capacity 0))
-    (cond ((null? args) capacity)
+;; The capacity and the weakness among make-hash-table's other arguments, which are
+;; implementation-dependent: a non-negative exact integer is the initial capacity; thread-safe holds
+;; (a context runs one thread); weak-keys and weak-values make a weak table, as SRFI 126's weakness
+;; does (0 strong, 1 weak keys, 2 weak values, 3 both); an ephemeral option is an error, as the JVM
+;; has no ephemerons; anything else means nothing (SRFI 125's own test passes 'random-argument and
+;; "ignored3").
+(define (%options who args)
+  (let loop ((args args) (capacity 0) (weakness 0))
+    (cond ((null? args) (values capacity weakness))
           ((and (exact-integer? (car args)) (>= (car args) 0))
-           (loop (cdr args) (min (car args) 1048576)))
-          ((memq (car args) %weak-options)
-           (error (string-append who ": weak and ephemeral hash tables are SRFI 126's, not SRFI 125's")
+           (loop (cdr args) (min (car args) 1048576) weakness))
+          ((eq? (car args) 'weak-keys)
+           (loop (cdr args) capacity (if (odd? weakness) weakness (+ weakness 1))))
+          ((eq? (car args) 'weak-values)
+           (loop (cdr args) capacity (if (>= weakness 2) weakness (+ weakness 2))))
+          ((memq (car args) '(ephemeral-keys ephemeral-values))
+           (error (string-append who ": ephemeral hash tables are not supported, as the JVM has no ephemerons; use "
+                                 (if (eq? (car args) 'ephemeral-keys) "weak-keys" "weak-values")
+                                 " instead")
                   (car args)))
-          (else (loop (cdr args) capacity)))))
+          (else (loop (cdr args) capacity weakness)))))
 
 ;; A new table over equality, with hash (#f for none) and type-test (#f for none).
 (define (%new who equality hash type-test args)
@@ -50,7 +38,8 @@
   (let ((kind (%kind equality)))
     (if (and (= kind 5) (not hash))
         (error (string-append who ": no hash function for this equality predicate") equality))
-    (%make kind equality hash (and (= kind 5) type-test) (%capacity who args))))
+    (let-values (((capacity weakness) (%options who args)))
+      (%make kind equality hash (and (= kind 5) type-test) capacity weakness))))
 
 ;; A new table from make-hash-table's arguments: a comparator, or an equality predicate and maybe
 ;; a hash function (SRFI 69's, deprecated), then the other arguments.
@@ -94,57 +83,6 @@
   (let ((ht (%new-from "alist->hash-table" comparator/equality args)))
     (for-each (lambda (entry) (%add! ht (car entry) (cdr entry))) alist)
     ht))
-
-;;; Reading and changing a key's entry
-
-;; The hash of key in ht, a table over another equality, after its type test.
-(define (%hash ht key)
-  (let ((type-test (%type-test ht)))
-    (if (and type-test (not (type-test key)))
-        (error "hash table: the key is not of the type of the table's comparator" key))
-    ((%hash-function ht) key)))
-
-;; The stored key the equality calls the same as key, whose hash is h, or %none.
-(define (%stored ht key h)
-  (let ((same? (%equality ht)))
-    (let loop ((keys (%candidates ht h)))
-      (cond ((null? keys) %none)
-            ((same? key (car keys)) (car keys))
-            (else (loop (cdr keys)))))))
-
-;; The value of key in ht, or default.
-(define (%ref ht key default)
-  (if (%user? ht)
-      (let* ((h (%hash ht key))
-             (stored (%stored ht key h)))
-        (if (eq? stored %none) default (%stored-ref ht stored h default)))
-      (%builtin-ref ht key default)))
-
-(define (%set! ht key value)
-  (if (%user? ht)
-      (let* ((h (%hash ht key))
-             (stored (%stored ht key h)))
-        (%stored-set! ht (if (eq? stored %none) key stored) h value))
-      (%builtin-set! ht key value)))
-
-;; Associates value with key if it has no association; whether it had none. One lookup, not
-;; hash-table-contains? and then %set!'s.
-(define (%add! ht key value)
-  (if (%user? ht)
-      (let* ((h (%hash ht key))
-             (stored (%stored ht key h)))
-        (and (eq? stored %none)
-             (begin (%stored-set! ht key h value) #t)))
-      (%builtin-add! ht key value)))
-
-;; Whether key had an association, which is deleted.
-(define (%delete! ht key)
-  (if (%user? ht)
-      (let* ((h (%hash ht key))
-             (stored (%stored ht key h)))
-        ;; With no stored key, the primitive still checks that ht is mutable.
-        (%stored-delete! ht (if (eq? stored %none) key stored) h))
-      (%builtin-delete! ht key)))
 
 ;;; Predicates and accessors
 
@@ -193,17 +131,20 @@
 
 ;;; Mutators
 
+;; A key without a value is an error before anything changes (SRFI 250's test asks it of the same
+;; procedure, which (srfi 250) re-exports).
 (define hash-table-set!
   (case-lambda
     ((ht key value) (%set! ht key value))
     ((ht . args)
      (if (not (hash-table? ht))
          (error "hash-table-set!: not a hash table" ht))
+     (if (odd? (length args))
+         (error "hash-table-set!: a key without a value" (list-ref args (- (length args) 1))))
      (let loop ((args args))
-       (cond ((null? args))
-             ((null? (cdr args)) (error "hash-table-set!: a key without a value" (car args)))
-             (else (%set! ht (car args) (cadr args))
-                   (loop (cddr args))))))))
+       (if (pair? args)
+           (begin (%set! ht (car args) (cadr args))
+                  (loop (cddr args))))))))
 
 ;; The number of keys that had associations.
 (define (hash-table-delete! ht . keys)

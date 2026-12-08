@@ -1,0 +1,4 @@
+# SRFI 126: its repository's test, an R7RS program over SRFI 64 (chibi-scheme has no (srfi 126), so
+# vendored.tsv has no count); and ours, for the weaknesses, the arguments its test doesn't pass and
+# tables shared with (srfi 125) (tests/srfi-ours/README.md).
+tests	test-suite.r7rs.scm	185

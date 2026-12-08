@@ -95,7 +95,7 @@ final class SrfiHashPrimitives {
         DEFAULT_HASH("%srfi-128-default-hash", 1, 3),
         DEFAULT_HASH_LEAVES("%srfi-128-default-hash-leaves", 1, 1, Result.NEW_LIST),
         // SRFI 125, Intermediate hash tables
-        MAKE_TABLE("%srfi-125-make", 5, 5, Result.NEW_OBJECT),
+        MAKE_TABLE("%srfi-125-make", 5, 6, Result.NEW_OBJECT),
         IS_TABLE("%srfi-125-hash-table?", 1, 1),
         IS_USER_TABLE("%srfi-125-user?", 1, 1),
         REF("%srfi-125-builtin-ref", 3, 3),
@@ -108,8 +108,8 @@ final class SrfiHashPrimitives {
         STORED_DELETE("%srfi-125-stored-delete!", 3, 3),
         SIZE("%srfi-125-hash-table-size", 1, 1),
         IS_MUTABLE("%srfi-125-hash-table-mutable?", 1, 1),
-        CLEAR("%srfi-125-hash-table-clear!", 1, 1),
-        COPY("%srfi-125-copy", 3, 3, Result.NEW_OBJECT),
+        CLEAR("%srfi-125-hash-table-clear!", 1, 2),
+        COPY("%srfi-125-copy", 3, 4, Result.NEW_OBJECT),
         ENTRIES("%srfi-125-entries", 1, 1, Result.NEW_OBJECT),
         KEYS("%srfi-125-hash-table-keys", 1, 1, Result.NEW_LIST),
         VALUES("%srfi-125-hash-table-values", 1, 1, Result.NEW_LIST),
@@ -121,7 +121,29 @@ final class SrfiHashPrimitives {
         EQ_HASH("%srfi-125-hash-by-identity", 1, 2),
         EQV_HASH("%srfi-125-eqv-hash", 1, 2),
         EQUAL_HASH("%srfi-125-equal-hash", 1, 2),
-        HASH("%srfi-69-hash", 1, 2);
+        HASH("%srfi-69-hash", 1, 2),
+        // SRFI 126, R6RS-based hashtables
+        WEAKNESS("%srfi-126-hashtable-weakness", 1, 1),
+        HASHTABLE_KEYS("%srfi-126-hashtable-keys", 1, 1, Result.NEW_OBJECT),
+        HASHTABLE_VALUES("%srfi-126-hashtable-values", 1, 1, Result.NEW_OBJECT),
+        HASHTABLE_ENTRIES("%srfi-126-hashtable-entries", 1, 1, Result.NEW_OBJECT),
+        // SRFI 250, Insertion-ordered hash tables
+        ORDERED_KEYS("%srfi-250-hash-table-keys", 1, 1, Result.NEW_OBJECT),
+        ORDERED_VALUES("%srfi-250-hash-table-values", 1, 1, Result.NEW_OBJECT),
+        ORDERED_ENTRIES("%srfi-250-hash-table-entries", 1, 1, Result.NEW_OBJECT),
+        REVERSE_ALIST("%srfi-250-hash-table->alist", 1, 1, Result.NEW_LIST),
+        POP_LAST("%srfi-250-hash-table-pop!", 1, 1),
+        CURSOR_FIRST("%srfi-250-hash-table-cursor-first", 1, 1),
+        CURSOR_LAST("%srfi-250-hash-table-cursor-last", 1, 1),
+        CURSOR_NEXT("%srfi-250-hash-table-cursor-next", 2, 2),
+        CURSOR_PREVIOUS("%srfi-250-hash-table-cursor-previous", 2, 2),
+        CURSOR_KEY("%srfi-250-hash-table-cursor-key", 2, 2),
+        CURSOR_VALUE("%srfi-250-hash-table-cursor-value", 2, 2),
+        CURSOR_KEY_VALUE("%srfi-250-hash-table-cursor-key+value", 2, 2),
+        CURSOR_VALUE_SET("%srfi-250-hash-table-cursor-value-set!", 3, 3),
+        CURSOR_AT_END("%srfi-250-hash-table-cursor-at-end?", 2, 2),
+        BUILTIN_CURSOR("%srfi-250-builtin-cursor", 2, 2),
+        STORED_CURSOR("%srfi-250-stored-cursor", 3, 3);
 
         final PrimitiveSpec spec;
 
@@ -213,6 +235,46 @@ final class SrfiHashPrimitives {
                     return new EqualHash("equal-hash");
                 case HASH:
                     return new EqualHash("hash");
+                case WEAKNESS:
+                    return new Whole(Whole.WEAKNESS);
+                case HASHTABLE_KEYS:
+                    return new Vectors("hashtable-keys", Vectors.KEYS);
+                case HASHTABLE_VALUES:
+                    return new Vectors("hashtable-values", Vectors.VALUES);
+                case HASHTABLE_ENTRIES:
+                    return new Vectors("hashtable-entries", Vectors.ENTRIES);
+                case ORDERED_KEYS:
+                    return new Vectors("hash-table-keys", Vectors.KEYS);
+                case ORDERED_VALUES:
+                    return new Vectors("hash-table-values", Vectors.VALUES);
+                case ORDERED_ENTRIES:
+                    return new Vectors("hash-table-entries", Vectors.ENTRIES);
+                case REVERSE_ALIST:
+                    return new Whole(Whole.REVERSE_ALIST);
+                case POP_LAST:
+                    return new Whole(Whole.POP_LAST);
+                case CURSOR_FIRST:
+                    return new Whole(Whole.CURSOR_FIRST);
+                case CURSOR_LAST:
+                    return new Whole(Whole.CURSOR_LAST);
+                case CURSOR_NEXT:
+                    return new Cursor("hash-table-cursor-next", Cursor.NEXT);
+                case CURSOR_PREVIOUS:
+                    return new Cursor("hash-table-cursor-previous", Cursor.PREVIOUS);
+                case CURSOR_KEY:
+                    return new Cursor("hash-table-cursor-key", Cursor.KEY);
+                case CURSOR_VALUE:
+                    return new Cursor("hash-table-cursor-value", Cursor.VALUE);
+                case CURSOR_KEY_VALUE:
+                    return new Cursor("hash-table-cursor-key+value", Cursor.KEY_VALUE);
+                case CURSOR_VALUE_SET:
+                    return new Cursor("hash-table-cursor-value-set!", Cursor.VALUE_SET);
+                case CURSOR_AT_END:
+                    return new Cursor("hash-table-cursor-at-end?", Cursor.AT_END);
+                case BUILTIN_CURSOR:
+                    return new BuiltinCursor();
+                case STORED_CURSOR:
+                    return new StoredCursor();
                 default:
                     throw new IllegalStateException(name());
             }
@@ -836,11 +898,11 @@ final class SrfiHashPrimitives {
     static final class MakeTable extends PrimitiveNode {
         @Override
         public Object invoke(Object[] args) {
-            return make(args[1], args[2], args[3], args[4], args[5]);
+            return make(args[1], args[2], args[3], args[4], args[5], args.length > 6 ? args[6] : 0L);
         }
 
         @TruffleBoundary
-        private static SHashTable make(Object kind, Object equality, Object hash, Object typeTest, Object capacity) {
+        private static SHashTable make(Object kind, Object equality, Object hash, Object typeTest, Object capacity, Object weakness) {
             if (!(kind instanceof Long k && k >= 0 && k <= 5)) {
                 throw ControlPrimitives.notA("make-hash-table", 1, "kind of hash table, 0 to 5", kind);
             }
@@ -848,8 +910,20 @@ final class SrfiHashPrimitives {
                 throw ControlPrimitives.notA("make-hash-table", 5, "non-negative fixnum", capacity);
             }
             SHashTable.Equivalence equivalence = k == 5 ? null : Equivalences.values()[(int) (long) k];
-            return new SHashTable(equivalence, equality, hash, typeTest, (int) Math.min(c, 1 << 29));
+            return new SHashTable(equivalence, equality, hash, typeTest, (int) Math.min(c, 1 << 29), weakness("make-hash-table", 6, weakness));
         }
+    }
+
+    /**
+     * A weakness as the libraries give it, an exact integer: 0 none, 1 weak keys, 2 weak values, 3
+     * both ({@link SHashTable.Weakness}'s order). (srfi 126) and (srfi 125) turn SRFI 126's
+     * symbols, and SRFI 125's options, into one, and raise the errors for the ephemeral ones.
+     */
+    static SHashTable.Weakness weakness(String who, int position, Object weakness) {
+        if (weakness instanceof Long w && w >= 0 && w <= 3) {
+            return SHashTable.Weakness.values()[(int) (long) w];
+        }
+        throw ControlPrimitives.notA(who, position, "weakness, 0 to 3", weakness);
     }
 
     /** {@code (%srfi-125-hash-table? obj)}, and {@code (%srfi-125-user? obj)}: a table over another equivalence. */
@@ -955,6 +1029,11 @@ final class SrfiHashPrimitives {
         static final int EQUALITY = 8;
         static final int HASH_FUNCTION = 9;
         static final int TYPE_TEST = 10;
+        static final int WEAKNESS = 11;
+        static final int REVERSE_ALIST = 12;
+        static final int POP_LAST = 13;
+        static final int CURSOR_FIRST = 14;
+        static final int CURSOR_LAST = 15;
 
         private final int op;
 
@@ -970,7 +1049,7 @@ final class SrfiHashPrimitives {
                 case MUTABLE:
                     return table("hash-table-mutable?", args[1]).isMutable();
                 case CLEAR:
-                    mutableTable("hash-table-clear!", args[1]).clear();
+                    clear(mutableTable("hash-table-clear!", args[1]), args);
                     return SConstant.UNSPECIFIED;
                 case ENTRIES:
                     return table("hash-table-for-each", args[1]).entries();
@@ -986,9 +1065,38 @@ final class SrfiHashPrimitives {
                     return table("hash-table-equivalence-function", args[1]).equality;
                 case HASH_FUNCTION:
                     return table("hash-table-hash-function", args[1]).hashFunction;
-                default:
+                case TYPE_TEST:
                     return table("hash-table-set!", args[1]).typeTest;
+                case WEAKNESS:
+                    return (long) table("hashtable-weakness", args[1]).weakness.ordinal();
+                case REVERSE_ALIST:
+                    return table("hash-table->alist", args[1]).reverseAlist();
+                case POP_LAST:
+                    return popLast(mutableTable("hash-table-pop!", args[1]));
+                case CURSOR_FIRST:
+                    return (long) table("hash-table-cursor-first", args[1]).firstPosition();
+                default:
+                    return (long) table("hash-table-cursor-last", args[1]).lastPosition();
             }
+        }
+
+        /** Clears a table, leaving room for the capacity, a non-negative fixnum, if one is given. */
+        private static void clear(SHashTable t, Object[] args) {
+            if (args.length < 3) {
+                t.clear();
+            } else if (args[2] instanceof Long c && c >= 0) {
+                t.clear((int) Math.min(c, 1 << 29));
+            } else {
+                throw ControlPrimitives.notA("hashtable-clear!", 2, "non-negative fixnum", args[2]);
+            }
+        }
+
+        private static Object popLast(SHashTable t) {
+            Object[] entry = t.popLast();
+            if (entry == null) {
+                throw SchemeError.of("hash-table-pop!: the hash table is empty", t);
+            }
+            return new MultipleValues(entry);
         }
 
         private static Object pop(SHashTable t) {
@@ -1000,11 +1108,148 @@ final class SrfiHashPrimitives {
         }
     }
 
-    /** {@code (%srfi-125-copy table mutable? empty?)}: a new table with table's equivalence, and its entries unless empty?. */
+    /**
+     * {@code (%srfi-125-copy table mutable? empty? [weakness])}: a new table with table's
+     * equivalence, its weakness or the one given, and its entries unless empty?.
+     */
     static final class Copy extends PrimitiveNode {
         @Override
         public Object invoke(Object[] args) {
-            return table("hash-table-copy", args[1]).copy(args[2] != Boolean.FALSE, args[3] != Boolean.FALSE);
+            SHashTable t = table("hash-table-copy", args[1]);
+            SHashTable.Weakness w = args.length > 4 ? weakness("hash-table-copy", 4, args[4]) : t.weakness;
+            return t.copy(args[2] != Boolean.FALSE, args[3] != Boolean.FALSE, w);
+        }
+    }
+
+    /**
+     * {@code (%srfi-126-hashtable-keys table)} and the others that give vectors, SRFI 126's and SRFI
+     * 250's: the keys, the values, or both as two values, new vectors in the table's order.
+     */
+    static final class Vectors extends PrimitiveNode {
+        static final int KEYS = 0;
+        static final int VALUES = 1;
+        static final int ENTRIES = 2;
+
+        private final String name;
+        private final int part;
+
+        Vectors(String name, int part) {
+            this.name = name;
+            this.part = part;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            SHashTable t = table(name, args[1]);
+            switch (part) {
+                case KEYS:
+                    return t.vector(SHashTable.Part.KEYS);
+                case VALUES:
+                    return t.vector(SHashTable.Part.VALUES);
+                default:
+                    return entries(t);
+            }
+        }
+
+        @TruffleBoundary
+        private static Object entries(SHashTable t) {
+            SVector all = t.entries();
+            int n = all.length / 2;
+            Object[] keys = new Object[n];
+            Object[] values = new Object[n];
+            for (int i = 0; i < n; i++) {
+                keys[i] = all.get(2 * i);
+                values[i] = all.get(2 * i + 1);
+            }
+            return new MultipleValues(new Object[]{new SVector(keys), new SVector(values)});
+        }
+    }
+
+    /**
+     * SRFI 250's cursors on a table, {@code (%srfi-250-hash-table-cursor-next table cursor)} and the
+     * rest: a cursor is an entry's position, a fixnum, or -1 at the end (design.md D21, "Hash
+     * tables"). A cursor that is no entry's position in this table, one past its time, is an error,
+     * where SRFI 250 makes it undefined.
+     */
+    static final class Cursor extends PrimitiveNode {
+        static final int NEXT = 0;
+        static final int PREVIOUS = 1;
+        static final int KEY = 2;
+        static final int VALUE = 3;
+        static final int KEY_VALUE = 4;
+        static final int VALUE_SET = 5;
+        static final int AT_END = 6;
+
+        private final String name;
+        private final int op;
+
+        Cursor(String name, int op) {
+            this.name = name;
+            this.op = op;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            SHashTable t = op == VALUE_SET ? mutableTable(name, args[1]) : table(name, args[1]);
+            if (op == AT_END) {
+                if (args[2] instanceof Long c && c == -1) {
+                    return true;
+                }
+                position(t, args[2]);
+                return false;
+            }
+            int c = position(t, args[2]);
+            switch (op) {
+                case NEXT:
+                    return (long) t.nextPosition(c);
+                case PREVIOUS:
+                    return (long) t.previousPosition(c);
+                case KEY:
+                    return live(t.keyAt(c), args[2]);
+                case VALUE:
+                    return live(t.valueAt(c), args[2]);
+                case KEY_VALUE:
+                    return new MultipleValues(new Object[]{live(t.keyAt(c), args[2]), live(t.valueAt(c), args[2])});
+                default:
+                    t.setValueAt(c, args[3]);
+                    return SConstant.UNSPECIFIED;
+            }
+        }
+
+        /** The position {@code cursor} is, an entry's in {@code t}. */
+        private int position(SHashTable t, Object cursor) {
+            if (cursor instanceof Long c && c >= 0 && c < Integer.MAX_VALUE && t.isPosition((int) (long) c)) {
+                return (int) (long) c;
+            }
+            throw notACursor(name, cursor);
+        }
+
+        private Object live(Object x, Object cursor) {
+            if (x == null) {
+                throw notACursor(name, cursor);
+            }
+            return x;
+        }
+
+        @TruffleBoundary
+        private static SchemeError notACursor(String who, Object cursor) {
+            return SchemeError.of(who + ": not a cursor of an entry of the hash table", cursor);
+        }
+    }
+
+    /** {@code (%srfi-250-builtin-cursor table key)}: the cursor of key's entry in a built-in table, or -1. */
+    static final class BuiltinCursor extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return (long) table("hash-table-cursor-for-key", args[1], true, false).position(args[2]);
+        }
+    }
+
+    /** {@code (%srfi-250-stored-cursor table key hash)}: the cursor of the stored key key's entry, or -1. */
+    static final class StoredCursor extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return (long) table("hash-table-cursor-for-key", args[1], false, false).positionStored(args[2], userHash(args[3]));
         }
     }
 
