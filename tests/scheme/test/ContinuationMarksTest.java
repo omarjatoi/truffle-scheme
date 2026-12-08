@@ -112,6 +112,29 @@ public class ContinuationMarksTest {
     }
 
     @Test
+    public void promptsCapturedBeforeAnyMarkAreMarkedWhenReentered() {
+        // The capture flattens the prompt tag1 into a marker before any mark is set; each re-entry
+        // marks its frame, through the marker, and the value it gets pops the mark.
+        assertEquals("(((inner (outer 0)) 2))\n(((inner (outer 1)) 2))\n(((inner (outer 2)) 2))\n0\n", output("""
+                        (define tag1 (list 1))
+                        (define tag2 (list 2))
+                        (define k #f)
+                        (define n 0)
+                        (define r
+                          (list (%call-with-prompt tag1
+                                  (lambda ()
+                                    (let ((v (call/cc (lambda (c) (set! k c) 0))))
+                                      (wcm 'k (list 'outer v)
+                                           (%call-with-prompt tag2
+                                             (lambda () (wcm 'k 'inner (list (marks 'k) (%marks-depth)))))))))))
+                        (set! n (+ n 1))
+                        (write r) (newline)
+                        (if (< n 3) (k n))
+                        (write (%marks-depth)) (newline)
+                        """));
+    }
+
+    @Test
     public void escapesAndAbortsLeaveTheMarksOfWhereTheyGo() {
         // An escape out of marked frames, by an escape-only continuation and by a full one.
         assertEquals("(2 0)", eval("(list (call/cc (lambda (k) (wcm 'k 1 (list (wcm 'k 2 (k (%marks-depth))))))) (%marks-depth))"));
