@@ -2959,7 +2959,10 @@ list below missed it.
 **Generators and streams (GEN).**
 
 - [ ] **M15-28 · Generators and accumulators: SRFI 158 with 221**
-  - Depends on M15-03 and M15-07. The sample (MIT), with 221's additions
+  - Depends on M15-03 and M15-07, M15-09's SRFI 1 (158's tests' `unfold`),
+    and M15-29's SRFI 41 libraries, which land first (221's
+    `generator->stream` and `stream->generator`, and its tests, import
+    them). The sample (MIT), with 221's additions
     exported by `(srfi 158)`, as 221 recommends, and by `(srfi 221)`.
     `make-coroutine-generator` captures a continuation per value: the
     torture modes, and a loop's allocation (D12). Tests: their repositories'
@@ -2970,6 +2973,10 @@ list below missed it.
 - [ ] **M15-29 · Streams, lazy sequences and transducers: SRFI 41, 127 and 171**
   - Depends on M15-28. 41 over `delay-force`, with `(srfi 41 primitive)` and
     `(srfi 41 derived)`; 127's lazy sequences over 158; 171's transducers.
+    41's libraries and a differential test came first, for M15-28's 221;
+    its vendored tests wait for the expander to match a library's unbound
+    `syntax-rules` literals with a program's, as R7RS §4.3.2 has it
+    (`stream-of`'s `in` and `is`).
     Each promises iteration in constant space. Tests: their repositories'
     for 41, 127 and 171.
   - **Done when** the bar; a `tests/space/` case per SRFI, a million
