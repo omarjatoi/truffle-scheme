@@ -8674,6 +8674,61 @@ build on the same value):
   numbers "of the same numerical type as unit": an exact unit gives exact
   rationals, where the sample gives flonums for every unit.
 
+**Boxes** (M15-52: SRFI 111 with 195; 161, 189 and 222 beside them):
+
+- *One Java value for both SRFIs' boxes*, `SBox` among the runtime's
+  values: a disjoint type, printed `#<box>`, an opaque value to interop
+  (meta object `box`). Not D2's `Box`, the storage of a `set!` variable,
+  which no program sees: that one carries the compiler's unboxed fixnum
+  (`BoxRef`, `BoxSet`), and a value with a predicate, a printer case and a
+  meta object is another class. SRFI 195: "In a Scheme system supporting
+  both SRFI 111 and this SRFI, the bindings that are exported by both SRFIs
+  have to be the same." So `(srfi 111)` and `(srfi 195)` export the same
+  four primitives, `box`, `box?`, `unbox` and `set-box!`
+  (`%srfi-111-box`, ...), and importing both is one binding twice (D7);
+  `(srfi 195)` adds `box-arity`, `unbox-value` and `set-box-value!`
+  (`%srfi-195-...`). A box keeps the number of values it was made with:
+  one in a field, which `unbox` returns as it is, or zero or several in an
+  array, which `unbox` returns as `values` does (D1's `MultipleValues`, a
+  fresh one each time, so nothing a caller holds is the box's array). Each
+  procedure is a primitive that calls nothing (rule 1) and runs in place at
+  its call site (M5-09); only `box`, and `unbox` of other than one value,
+  allocate.
+- *Errors.* A box's number of values is fixed: `set-box!` with another
+  number raises an error (SRFI 195: "It is an error if `set-box!` is called
+  with a number of values that differs from the number of values in the box
+  being set. (In other words, `set-box!` does not allocate memory.)"), as
+  do `unbox-value` and `set-box-value!` with an index that is not an exact
+  integer below it. No autoboxing, SRFI 111's optional section: `unbox` and
+  `set-box!` of a value that is no box raise an error, rather than return
+  the value or box it.
+- *`equal?` is `eqv?`*, as for records. Both SRFIs make boxes' equivalence
+  "the same as if they were implemented with records", and leave `equal?`
+  on two boxes that aren't `eqv?` "implementation-dependent"; D9's `equal?`
+  compares records by identity. So `equal?`'s walk, SRFI 128's
+  `default-hash` (one hash for every such value) and SRFI 125's `equal?`
+  tables (by identity) need nothing new. chibi-scheme's boxes are records,
+  which its `equal?` compares field by field, so its `(equal? (box 1) (box
+  1))` is `#t`: the differential test doesn't compare it.
+- *Printed without their contents*, as tables are. SRFI 111 declines
+  Racket's and Chez's `#&datum` ("this SRFI does not") and no reader task
+  (M15-71, M15-72) adopts it, so a `#&1` that `write` gave could not be
+  read back; and a box may hold itself, which `write`'s datum labels, for
+  pairs and vectors, would have to cover.
+- *Continuations.* A box is a heap object, as a vector is: the frames
+  copied on a resume (rule 3) hold the same box, so a `set-box!` after a
+  capture is seen by every resumption.
+- *SRFI 161, 189 and 222* are their samples' Scheme over records of their
+  own: 161's unifiable boxes, 189's Justs, Lefts and Rights (which keep
+  their values in a list, as the sample does: SRFI 195 calls its boxes "the
+  natural candidate" for them, but a Just is no box to `box?`), 222's
+  compound objects. No Java.
+- *Rejected:* SRFI 195's sample, a record over a list of the values: its
+  `unbox` applies `values` to the list and its `set-box!` allocates a new
+  one, where SRFI 195 says `set-box!` "does not allocate memory", and its
+  boxes would print as records. *Rejected:* SRFI 111's sample, a record of
+  one value, beside 195's: the two SRFIs' bindings must be the same.
+
 **Decisions a task needs first**, each in a design PR of its own
 (AGENTS.md "Read first"):
 
