@@ -9,8 +9,9 @@
 ;;   COPYING, as tests/srfi/1/COPYING has it.
 ;;
 ;; Its tests sort without a less?, chibi's extension, which (srfi 95) takes too (95/sort.scm).
-;; Ours follow: merge, merge!, sorted? and sort! (chibi's test calls only sort), keys, strings,
-;; and the SRFI's errors.
+;; Ours follow: merge, merge!, sorted? and sort! (chibi's test calls only sort), keys, the SRFI's
+;; errors, and strings and stable merges, where chibi departs from the SRFI
+;; (tests/diff/srfi-95-sorting.scm's header).
 (import (scheme base) (scheme char) (scheme complex) (scheme write) (chibi test) (srfi 95))
 
 (define (call-with-output-string proc)
