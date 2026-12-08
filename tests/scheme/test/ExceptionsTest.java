@@ -69,6 +69,29 @@ public class ExceptionsTest {
                                         (lambda () (display "after ")))))"""));
     }
 
+    /**
+     * The guard's dynamic environment is the one it was entered in, also when its body raises below
+     * a non-tail call: the clauses run after the after-thunks the raise skips, and a parameter set
+     * inside them is restored (SRFI 64's test-error around test-with-runner, plan.md M15-07).
+     */
+    @Test
+    public void guardRewindsFromBelowANonTailCall() {
+        String g = "(define (g thunk) (dynamic-wind (lambda () (display \"in \")) thunk (lambda () (display \"out \"))))";
+        assertEquals("in out (caught x)", run(g + "(display (guard (e (#t (list 'caught e))) (list (g (lambda () (raise 'x))))))"));
+        assertEquals("in out (caught boom)", run(g + "(display (guard (e ((error-object? e) (list 'caught (error-object-message e))))" +
+                        "  (let ((v (g (lambda () (+ 1 (error \"boom\")))))) (list 'value v))))"));
+        // Inside a procedure, the guard's body a non-tail call of a thunk that sets a parameter.
+        assertEquals("(caught 1 1)", run("""
+                        (define p (make-parameter 1))
+                        (define (with v thunk)
+                          (let ((saved (p)))
+                            (dynamic-wind (lambda () (p v)) thunk (lambda () (p saved)))))
+                        (define (run thunk) (guard (e (else (list 'caught (p))))
+                                              (let ((v (thunk))) (list 'value v))))
+                        (let ((r (run (lambda () (with 7 (lambda () (+ 1 (error "deep"))))))))
+                          (display (append r (list (p)))))"""));
+    }
+
     @Test
     public void primitiveErrorsAreRaisedWhereThePrimitiveWasCalled() {
         // D8: a primitive's error reaches Scheme handlers as an error object.

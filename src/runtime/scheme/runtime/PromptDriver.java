@@ -111,6 +111,10 @@ final class PromptDriver extends Node {
      * Continues a prompt with {@code tag}: {@code value} is what its body produced, and
      * {@code initialPending} the segments still to resume. Returns the prompt's value.
      * {@code frame} is the prompt root's: the driver keeps the pending segments in it for tools.
+     * {@code promptEnv} is the dynamic environment the prompt was entered in, read before its body
+     * was called: a capture that aborts to it rewinds there (a guard's clauses run there, R7RS
+     * §4.2.7), and once the body has thrown a capture out of its frames, the context's is the
+     * capture's.
      *
      * <p>No Java local keeps what the program has gone on with (design.md "Tail calls keep nothing
      * alive"): {@code value} is overwritten by each step's result, a capture's value is taken from
@@ -121,8 +125,7 @@ final class PromptDriver extends Node {
      * ({@link #enterPending}, {@link #leavePending}). Whatever the driver still holds when it returns
      * or throws, it drops.
      */
-    Object run(VirtualFrame frame, Object tag, Object value, SegmentList initialPending, SchemeContext context) {
-        DynEnv promptEnv = context.getDynamicEnv();
+    Object run(VirtualFrame frame, Object tag, Object value, SegmentList initialPending, DynEnv promptEnv, SchemeContext context) {
         SegmentList pending = initialPending;
         enterPending(frame, pending, null);
         try {
@@ -470,7 +473,7 @@ final class PromptDriver extends Node {
             }
             Object result;
             try {
-                result = run(frame, Capture.ROOT_TAG, new TailCall(unwind, new Object[]{unwind, outer, UNWOUND}), null, context);
+                result = run(frame, Capture.ROOT_TAG, new TailCall(unwind, new Object[]{unwind, outer, UNWOUND}), null, outer, context);
             } catch (SchemeError e) {
                 leaving = e;
                 continue;

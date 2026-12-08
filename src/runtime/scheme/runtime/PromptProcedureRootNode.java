@@ -33,8 +33,9 @@ public final class PromptProcedureRootNode extends RootNode {
         int use = context.stackUse;
         context.stackUse = use + StackBudget.promptCost(context);
         try {
+            DynEnv promptEnv = context.getDynamicEnv();
             Object first = driver.callThunkInside(arguments[2], context);
-            return driver.run(frame, arguments[1], first, null, context);
+            return driver.run(frame, arguments[1], first, null, promptEnv, context);
         } finally {
             context.stackUse = use;
         }
