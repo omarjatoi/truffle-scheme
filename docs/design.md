@@ -8104,6 +8104,42 @@ test checks.
   first import, a new `PreludeImage.FORMAT`), decided then with the
   numbers. The native launcher's image includes the resources.
 
+**The infrastructure's choices** (M15-01):
+
+- *The name table* is a data file of the project, `src/srfi/scheme/srfi/names.scm`:
+  a datum per final SRFI, `(N class name ... ["reason"])`, with docs/srfi.md's
+  class (`a`, `b`, `c`, `d`, or `threads` for "a, after threads") and its
+  mnemonic names; the reason, for a SRFI that has no `(srfi N)` library
+  (class d, R7RS's syntax 0, 30 and 62, 211 but its `syntax-rules`), is what
+  importing it says. `Libraries` reads it the first time a library name
+  starts with `srfi`, so a context that names no SRFI reads nothing of the
+  project. A lint test checks it against docs/srfi.md's survey (numbers,
+  classes, names, the ² of a shared name). Not a Java table: the lint test
+  and the groups read the same file, and it is no source of the compiler.
+- *Where a name is rewritten*: wherever a library is named, an import, a
+  program's `define-library` and `cond-expand`'s `(library ...)`, so a
+  program's own `(define-library (srfi lists) ...)` is `(srfi 1)`. A name
+  the table doesn't rewrite (`(srfi 280)`, a sublibrary) is looked up as
+  written: the program's libraries, the prelude's resources, the project's,
+  the library path.
+- *Errors.* Only when none of those has the library does a `(srfi ...)` name
+  get its own error rather than "library not found": a shared name lists its
+  candidates; a class d SRFI is not applicable, with its reason; a threads
+  SRFI waits for threads; a number that is no final SRFI says so; a final
+  SRFI without a library says it is not provided yet. So a library of the
+  program's or the library path's own under such a name still loads.
+- *Primitives' names and files.* A SRFI's Java primitive is
+  `%srfi-<N>-<name>` (`%srfi-14-char-set-contains?`), renamed on export; a
+  group's primitives are in `src/builtins/scheme/builtins/Srfi<Group>Primitives.java`,
+  named after docs/srfi.md's group codes (`SrfiListPrimitives`,
+  `SrfiSynPrimitives`, ...), and `Builtins` refuses to start if one
+  registers a name of another form. In the builtins project, not
+  `src/srfi/`: it already runs the Truffle DSL processor, rule 1's check
+  reads its sources, and `Builtins` lists each group's file once, so no
+  group edits it. A SRFI's Java is a primitive as an area's is, so editing
+  it rebuilds the prelude image, which records every primitive's name; its
+  Scheme doesn't.
+
 **Testing.**
 
 - *Each SRFI's own tests, vendored read-only* under `tests/srfi/<N>/`, as
