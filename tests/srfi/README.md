@@ -103,3 +103,4 @@ is a bug.
 
 | SRFI | Test | Upstream's result | The SRFI |
 |---|---|---|---|
+| 152 | `base cases for extended string comparisons` | `(#t ...)`: each of the ten comparisons, called with no string and with one, gives `#t`, as its sample's extension of R7RS's do | "string=? string1 string2 string3 ... → boolean (R5RS)", and the other nine alike, two strings or more; "It is an error to pass values that violate the specification above." (Its R7RS procedures are R7RS's, re-exported: "this SRFI is inherently compatible with R7RS-small", design.md D21) |

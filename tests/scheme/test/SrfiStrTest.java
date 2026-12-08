@@ -15,11 +15,12 @@ import org.graalvm.polyglot.PolyglotException;
 import org.junit.Test;
 
 /**
- * M15-40: the strings and text group's libraries (AGENTS.md "Areas", STR), SRFI 14, 129 and 175,
- * by their names (design.md D21, "Library names"), and the group's Java primitives
- * (SrfiStrPrimitives): SRFI 14's char-sets, inversion lists that {@code (srfi 14)} builds and
- * combines through them, and SRFI 129's titlecase. What the libraries do is tested by their tests
- * (tests/srfi/14, 129 and 175, tests/srfi-ours/14, 129 and 175), which the SRFI targets run.
+ * M15-40, M15-41: the strings and text group's libraries (AGENTS.md "Areas", STR), SRFI 14, 129,
+ * 175, 13, 130 and 152, by their names (design.md D21, "Library names"), and the group's Java
+ * primitives (SrfiStrPrimitives): SRFI 14's char-sets, inversion lists that {@code (srfi 14)}
+ * builds and combines through them, SRFI 129's titlecase, and the searches, prefixes and hashes of
+ * SRFI 13's kernel, which {@code (srfi 130)} and {@code (srfi 152)} share. What the libraries do is
+ * tested by their tests (tests/srfi/, tests/srfi-ours/), which the SRFI targets run.
  */
 public class SrfiStrTest {
 
@@ -37,6 +38,19 @@ public class SrfiStrTest {
     private static final List<String> SRFI_175 = List.of("(srfi 175)", "(srfi 175 ascii)", "(srfi :175)", "(srfi :175 ascii)", "(srfi srfi-175)", "(srfi ascii-175)",
                     "(srfi ascii)");
 
+    /** SRFI 13, String Libraries (mnemonic: strings, which 140 and 152 share: no bare alias). */
+    private static final List<String> SRFI_13 = List.of("(srfi 13)", "(srfi 13 strings)", "(srfi :13)", "(srfi :13 strings)", "(srfi srfi-13)", "(srfi strings-13)");
+
+    /** SRFI 130, Cursor-based string library (mnemonic: string-cursors). */
+    private static final List<String> SRFI_130 = List.of("(srfi 130)", "(srfi 130 string-cursors)", "(srfi :130)", "(srfi :130 string-cursors)", "(srfi srfi-130)",
+                    "(srfi string-cursors-130)", "(srfi string-cursors)");
+
+    /** SRFI 152, String Library (reduced) (mnemonic: strings, shared). */
+    private static final List<String> SRFI_152 = List.of("(srfi 152)", "(srfi 152 strings)", "(srfi :152)", "(srfi :152 strings)", "(srfi srfi-152)", "(srfi strings-152)");
+
+    /** (scheme base) less the two procedures SRFI 13's kernel defines, which (srfi 13) exports. */
+    private static final String BASE_13 = "(except (scheme base) string-map string-for-each)";
+
     private static String run(String program) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (Context context = Context.newBuilder(SCHEME).out(out).build()) {
@@ -48,6 +62,20 @@ public class SrfiStrTest {
     /** What {@code expr} writes, with SRFI 14 and 129 imported. */
     private static String write(String expr) {
         return run("(import (scheme base) (scheme char) (scheme write) (srfi 14) (srfi 129)) (write " + expr + ")");
+    }
+
+    /** What {@code expr} writes, with {@code library} imported beside (scheme base) less BASE_13's two. */
+    private static String write(String library, String expr) {
+        return run("(import " + BASE_13 + " (scheme write) " + library + ") (write " + expr + ")");
+    }
+
+    /** The message of the error {@code expr} raises, with {@code library} imported. */
+    private static String error(String library, String expr) {
+        try (Context context = Context.newBuilder(SCHEME).out(new ByteArrayOutputStream()).err(new ByteArrayOutputStream()).build()) {
+            PolyglotException e = assertThrows(PolyglotException.class, () -> context.eval(SCHEME, "(import " + BASE_13 + " " + library + ") " + expr));
+            assertTrue(e.getMessage(), e.isGuestException());
+            return e.getMessage();
+        }
     }
 
     private static String error(String expr) {
@@ -90,6 +118,106 @@ public class SrfiStrTest {
     @Test
     public void srfi175ByEveryName() {
         assertEquals(allTrue(SRFI_175.size()), run(imports(SRFI_175, "ascii-char?")));
+    }
+
+    @Test
+    public void srfi13ByEveryName() {
+        assertEquals(allTrue(SRFI_13.size()), run(imports(SRFI_13, "string-contains").replace("(scheme base)", BASE_13)));
+    }
+
+    @Test
+    public void srfi130ByEveryName() {
+        assertEquals(allTrue(SRFI_130.size()), run(imports(SRFI_130, "string-cursor-next").replace("(scheme base)", BASE_13)));
+    }
+
+    @Test
+    public void srfi152ByEveryName() {
+        assertEquals(allTrue(SRFI_152.size()), run(imports(SRFI_152, "string-segment")));
+    }
+
+    /**
+     * The R7RS procedures the three name are R7RS's (D21): each imported with (scheme base) is one
+     * binding, and (srfi 152)'s string-map and string-for-each are R7RS's too.
+     */
+    @Test
+    public void r7rsProceduresAreReExported() {
+        assertEquals("(#t #t #t)", write("(prefix (srfi 13) s:)", "(list (eq? string-copy s:string-copy) (eq? string->list s:string->list) (eq? string-copy! s:string-copy!))"));
+        assertEquals("(#t #t)", write("(prefix (srfi 130) s:)", "(list (eq? string-ref s:string-ref/cursor) (eq? substring s:substring/cursors))"));
+        assertEquals("(#t #t #t)",
+                        run("(import (scheme base) (scheme char) (scheme write) (prefix (srfi 152) s:)) " +
+                                        "(write (list (eq? string-map s:string-map) (eq? string-for-each s:string-for-each) (eq? string-ci=? s:string-ci=?)))"));
+    }
+
+    // ---- SRFI 13's kernel: the primitives ------------------------------------------------------
+
+    @Test
+    public void contains() {
+        assertEquals("(6 0 #f 15 3 #f 4)", write("(srfi 13)", "(list (string-contains \"abcabcabd\" \"abd\") (string-contains \"abc\" \"\") (string-contains \"abc\" \"abcd\")" +
+                        " (string-contains \"eek -- what a geek.\" \"ee\" 12 18) (string-contains \"aaaab\" \"ab\") (string-contains \"abcabc\" \"bc\" 2 4)" +
+                        " (string-contains \"abcabc\" \"bcx\" 2 6 0 2))"));
+        // KMP's restarts, on patterns that overlap themselves.
+        assertEquals("(3 4 #f)", write("(srfi 13)",
+                        "(list (string-contains \"aabaabaaab\" \"aabaaab\") (string-contains \"abababca\" \"abca\") (string-contains \"abababab\" \"abba\"))"));
+        assertEquals("(2 1 1)", write("(srfi 13)", "(list (string-contains-ci \"xxABCx\" \"abc\") (string-contains-ci \"\\x3B1;\\x3B2;\\x1F600;\" \"\\x392;\\x1F600;\")" +
+                        " (string-contains \"\\x3B1;\\x3B2;\\x1F600;\" \"\\x3B2;\\x1F600;\"))"));
+        assertEquals("(3 0 6 4 #f 4)", write("(srfi 130)", "(list (string-contains-right \"abcabc\" \"abc\") (string-contains-right \"abcabc\" \"abc\" 0 5)" +
+                        " (string-contains-right \"abcabc\" \"\") (string-contains-right \"abcabc\" \"\" 1 4) (string-contains-right \"abc\" \"abcd\")" +
+                        " (string-contains-right \"abcabc\" \"xbc\" 0 6 1 3))"));
+    }
+
+    @Test
+    public void prefixesAndSuffixes() {
+        assertEquals("(2 0 2 2 1 3 4)", write("(srfi 13)", "(list (string-prefix-length \"abcd\" \"abxy\") (string-prefix-length \"\" \"abc\") (string-prefix-length \"xbcd\" \"bc\" 1)" +
+                        " (string-suffix-length \"xyzcd\" \"abcd\") (string-suffix-length \"abcd\" \"cd\" 0 3 0 1) (string-prefix-length-ci \"ABCd\" \"abcD\" 0 3)" +
+                        " (string-suffix-length-ci \"ABCD\" \"xabcd\"))"));
+        assertEquals("(#t #f #t #t #t #f #t #t #t)", write("(srfi 13)", "(list (string-prefix? \"ab\" \"abc\") (string-prefix? \"abc\" \"ab\") (string-prefix? \"\" \"\")" +
+                        " (string-prefix? \"xab\" \"abc\" 1) (string-suffix? \"bc\" \"abc\") (string-suffix? \"ab\" \"abc\") (string-suffix? \"bc\" \"abcx\" 0 2 0 3)" +
+                        " (string-prefix-ci? \"AB\" \"abc\") (string-suffix-ci? \"\\x3A3;\" \"\\x3C3;\"))"));
+    }
+
+    /** Strings string= (string-ci=) hash alike, below the bound, which 0 or a bignum leaves the default. */
+    @Test
+    public void hashes() {
+        assertEquals("(#t #t #t #t #t #t)", write("(srfi 13)",
+                        "(let ((h (string-hash \"abc\"))) (list (= h (string-hash (string-copy \"abc\"))) (= (string-hash \"bc\") (string-hash \"abcd\" 0 1 3))" +
+                                        " (= (string-hash-ci \"ABC\" 1000) (string-hash-ci \"abc\" 1000)) (< -1 (string-hash \"abc\" 7) 7) (= h (string-hash \"abc\" 0))" +
+                                        " (= h (string-hash \"abc\" (expt 10 30)))))"));
+        assertEquals("#t", write("(srfi 13)", "(= (string-hash-ci \"\\x3A3;\\x1F600;\") (string-hash-ci \"\\x3C3;\\x1F600;\"))"));
+    }
+
+    /** Rule 4: a million characters, wide ones among them, searched and hashed by loops. */
+    @Test
+    public void longStrings() {
+        assertEquals("(999999 1000000 999999 #t #t)", write("(srfi 13)", "(let ((s (string-append (make-string 1000000 #\\x3B1) \"\\x1F600;\")))" +
+                        " (list (string-contains s \"\\x3B1;\\x1F600;\") (string-prefix-length s (make-string 1000005 #\\x3B1))" +
+                        " (string-contains-ci s \"\\x391;\\x1F600;\") (string-suffix? \"\\x1F600;\" s) (= (string-hash s) (string-hash (string-copy s)))))"));
+        assertEquals("999999", write("(srfi 130)", "(string-contains-right (string-append (make-string 1000000 #\\a) \"b\") \"ab\")"));
+    }
+
+    @Test
+    public void primitiveErrorsNameTheProcedure() {
+        assertTrue(error("(srfi 13)", "(string-contains \"abc\" #\\a)").contains("string-contains: argument 2 is not a string"));
+        assertTrue(error("(srfi 13)", "(string-contains-ci 'a \"a\")").contains("string-contains-ci: argument 1 is not a string"));
+        assertTrue(error("(srfi 13)", "(string-contains \"abc\" \"a\" 4)").contains("string-contains: argument 3 is not an index from 0 to 3"));
+        assertTrue(error("(srfi 13)", "(string-contains \"abc\" \"a\" 2 1)").contains("string-contains: argument 4 is not an index from 2 to 3"));
+        assertTrue(error("(srfi 13)", "(string-prefix? \"ab\" \"abc\" 0 2 0 4)").contains("string-prefix?: argument 6 is not an index from 0 to 3"));
+        assertTrue(error("(srfi 13)", "(string-suffix-length-ci \"ab\" 5)").contains("string-suffix-length-ci: argument 2 is not a string"));
+        assertTrue(error("(srfi 13)", "(string-hash \"abc\" -1)").contains("string-hash: argument 2 is not a non-negative exact integer"));
+        assertTrue(error("(srfi 13)", "(string-hash-ci \"abc\" 0 4)").contains("string-hash-ci: argument 3 is not an index from 0 to 3"));
+        assertTrue(error("(srfi 130)", "(string-contains-right \"abc\" 'a)").contains("string-contains-right: argument 2 is not a string"));
+        assertTrue(error("(srfi 13)", "(string-contains \"abc\")").contains("string-contains: expected"));
+    }
+
+    /** What the libraries' Scheme raises names the procedure too (design.md D8). */
+    @Test
+    public void libraryErrorsNameTheProcedure() {
+        assertTrue(error("(srfi 13)", "(string-index \"abc\" #\\a 0 4)").contains("string-index: illegal substring end"));
+        assertTrue(error("(srfi 13)", "(string-pad 'abc 3)").contains("string-pad: not a string"));
+        assertTrue(error("(srfi 13)", "(string-index \"abc\" \"a\")").contains("string-index: criterion is not a char, char-set or predicate"));
+        assertTrue(error("(srfi 13)", "(xsubstring \"\" 0 1)").contains("xsubstring: cannot replicate an empty (sub)string"));
+        assertTrue(error("(srfi 130)", "(string-cursor-next \"abc\" 3)").contains("string-cursor-next: not a cursor of the string"));
+        assertTrue(error("(srfi 152)", "(string-split \"a\" \",\" 'outfix)").contains("string-split: grammar is not infix, strict-infix, prefix or suffix"));
+        assertTrue(error("(srfi 152)", "(string-replicate \"\" 0 1)").contains("string-replicate: cannot replicate an empty (sub)string"));
     }
 
     // ---- SRFI 14 ------------------------------------------------------------------------------

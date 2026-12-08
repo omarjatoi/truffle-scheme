@@ -1,0 +1,4 @@
+# SRFI 130: its repository's srfi-130-test.scm, with each of its checks a test, run by checks.scm
+# (its comment says how), and ours (api.scm). The file also runs as it is, one test counted by its end.
+file	checks.scm	r7rs-program	825
+file	api.scm	r7rs-program	61

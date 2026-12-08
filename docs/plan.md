@@ -3104,7 +3104,7 @@ list below missed it.
   - **Done when** the bar; 14's standard sets agree with `char-alphabetic?`,
     `char-numeric?`, `char-whitespace?`, `char-upper-case?` and
     `char-lower-case?` on every code point.
-- [ ] **M15-41 · String libraries: SRFI 13 with 130 and 152**
+- [x] **M15-41 · String libraries: SRFI 13 with 130 and 152**
   - Depends on M15-40 (their char-set arguments). One kernel, included by
     the three: 13's sample (Shivers), whose `string-map`, `string-for-each`
     and `string-copy!` differ from R7RS's and are its own; 130's cursors are

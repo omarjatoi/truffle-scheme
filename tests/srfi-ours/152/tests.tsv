@@ -1,0 +1,4 @@
+# SRFI 152: its repository's chibi-test.scm, which imports the sample's (srfi-152): srfi-152.sld here
+# is (srfi 152) by that name. chibi-scheme has no (srfi 152), so its number of tests is here. And ours.
+tests	chibi-test.scm	755
+file	api.scm	r7rs-program	66
