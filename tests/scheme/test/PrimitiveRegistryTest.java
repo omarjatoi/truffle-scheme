@@ -440,6 +440,19 @@ public class PrimitiveRegistryTest {
                     %srfi-27-mrg32k3a-random-state (mrg32k3a-random-state)
                     %srfi-27-mrg32k3a-random-integer (mrg32k3a-random-integer (%srfi-27-mrg32k3a-pack-state (vector 1 0 0 1 0 0)) 10)
                     %srfi-27-mrg32k3a-random-real (mrg32k3a-random-real (%srfi-27-mrg32k3a-pack-state (vector 1 0 0 1 0 0)))
+                    %srfi-13-string-contains (string-contains "abc" "b" 0 3 0 1)
+                    %srfi-13-string-contains-ci (string-contains-ci "abc" "B" 0 3 0 1)
+                    %srfi-130-string-contains-right (string-contains-right "abc" "b" 0 3 0 1)
+                    %srfi-13-string-prefix-length (string-prefix-length "abc" "ab" 0 3 0 2)
+                    %srfi-13-string-suffix-length (string-suffix-length "abc" "bc" 0 3 0 2)
+                    %srfi-13-string-prefix-length-ci (string-prefix-length-ci "abc" "AB" 0 3 0 2)
+                    %srfi-13-string-suffix-length-ci (string-suffix-length-ci "abc" "BC" 0 3 0 2)
+                    %srfi-13-string-prefix? (string-prefix? "ab" "abc" 0 2 0 3)
+                    %srfi-13-string-suffix? (string-suffix? "bc" "abc" 0 2 0 3)
+                    %srfi-13-string-prefix-ci? (string-prefix-ci? "AB" "abc" 0 2 0 3)
+                    %srfi-13-string-suffix-ci? (string-suffix-ci? "BC" "abc" 0 2 0 3)
+                    %srfi-13-string-hash (string-hash "abc" 10 0 3)
+                    %srfi-13-string-hash-ci (string-hash-ci "abc" 10 0 3)
                     """;
 
     /**
