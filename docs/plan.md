@@ -2816,7 +2816,7 @@ list below missed it.
 
 **Lists (LIST).**
 
-- [ ] **M15-09 · Lists: SRFI 1 and 117**
+- [x] **M15-09 · Lists: SRFI 1 and 117**
   - Depends on M15-03 and M15-07. 1: the sample implementation (Shivers's
     notice kept). R7RS's `map`, `for-each`, `member`, `assoc`, `list-copy`
     and `make-list` already take SRFI 1's arguments, so they are

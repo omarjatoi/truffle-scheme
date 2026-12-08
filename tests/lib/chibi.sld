@@ -9,7 +9,8 @@
 (define-library (chibi)
   (import (scheme base) (scheme case-lambda) (scheme char) (scheme complex) (scheme cxr)
           (scheme eval) (scheme file) (scheme inexact) (scheme lazy) (scheme load)
-          (scheme process-context) (scheme read) (scheme repl) (scheme time) (scheme write))
+          (scheme process-context) (scheme read) (scheme repl) (scheme time) (scheme write)
+          (only (scheme r5rs) exact->inexact inexact->exact))
   (export
           * + - ... / < <= = => > >= _ abs and append apply assoc assq assv begin
           binary-port? boolean=? boolean? bytevector bytevector-append bytevector-copy
@@ -58,4 +59,6 @@
           tan delay delay-force force make-promise promise? load command-line
           emergency-exit exit get-environment-variable get-environment-variables read
           interaction-environment current-jiffy current-second jiffies-per-second
-          display write write-shared write-simple))
+          display write write-shared write-simple
+          ;; chibi's R5RS names, which SRFI 1's test uses.
+          exact->inexact inexact->exact))
