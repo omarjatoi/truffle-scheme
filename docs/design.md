@@ -8928,8 +8928,8 @@ test checks.
   //:r7rs -- status` and checked by `bazel test //...` as plan.md's status
   block is.
 
-**Hash tables** (M15-22: SRFI 125, and 69 over it; 126 and 250, M15-23,
-build on the same value):
+**Hash tables** (M15-22: SRFI 125, and 69 over it; M15-23: 126 and 250 on
+the same value):
 
 - *One Java value for every table*, `SHashTable` among the runtime's
   values: a disjoint type, printed `#<hash-table>`, an opaque value to
@@ -8984,9 +8984,11 @@ build on the same value):
 - *`make-hash-table`'s other arguments* (SRFI 125: "implementation-
   dependent"): a non-negative exact integer is the initial capacity;
   `thread-safe` holds, a context running one thread (until M16);
-  `weak-keys`, `weak-values`, `ephemeral-keys` and `ephemeral-values` raise
-  an error that says weak tables are SRFI 126's (M15-23), rather than
-  making a strong table (AGENTS.md's usability rule). Any other argument
+  `weak-keys` and `weak-values` make a weak table, as SRFI 126's
+  `weak-key`, `weak-value` and `weak-key-and-value` do, and
+  `ephemeral-keys` and `ephemeral-values` raise 126's error for an
+  ephemeral table (M15-23, below), rather than making a strong table
+  (AGENTS.md's usability rule). Any other argument
   means nothing and is accepted: SRFI 125's own test passes
   `'random-argument`, `"ignored3"` and a vector, and expects a table.
 - *Rejected:* a table with a user's equivalence as Scheme over vectors
@@ -8999,6 +9001,85 @@ build on the same value):
   *Rejected:* a table over the default comparator as a built-in one: its
   equality is Scheme's (numbers by `=`, the values of registered
   comparators by theirs), so it is a table with a user's equivalence.
+- *SRFI 126 (M15-23): the same tables, under R6RS's names.* `hashtable?`
+  holds for every table, whichever library made it: a 126 table is a 125
+  table and a 250 one. (srfi 126)'s procedures are (srfi 125)'s wherever
+  they mean the same, with 126's arguments and results where they differ:
+  `hashtable-ref` without a default is an error on a missing key,
+  `hashtable-update!` returns the new value, `hashtable-keys`, `-values`
+  and `-entries` give vectors, `hashtable-lookup` and `hashtable-find` a
+  flag for whether they found one, and `hashtable-pop!` takes the first
+  entry, as 125's does. `make-eq-hashtable` and `make-eqv-hashtable`, and
+  `make-hashtable` given `#f` and `eq?` or `eqv?`, make tables whose
+  `hashtable-hash-function` is `#f`, as 126 asks; a 125 table made without
+  a hash function gives the one that goes with its equivalence (`#f` for
+  `eq?` and `eqv?`). A pair of hash functions is kept as its car, which 126
+  allows (an implementation "may return a single procedure even when a
+  pair of procedures was passed"). `equal-hash` is `equal?`'s hash above
+  (125's, a record by identity), and `string-hash`, `string-ci-hash`,
+  `symbol-hash` and `hash-salt` are (srfi 128)'s, so a program that
+  imports 126 with 125 or 128 imports each of them once (D7). No external
+  representation (`#hash(...)`, `#hasheq(...)`) and no `quasiquote` of
+  tables: 126 makes both optional, and a library adds no reader syntax.
+- *Weak tables (126's `weakness`; 125's `weak-keys` and `weak-values`).*
+  `weak-key`, `weak-value` and `weak-key-and-value` take effect. The table
+  holds a weak key or value as a `java.lang.ref.WeakReference` in its
+  arrays, in place of the object, registered with a `ReferenceQueue` of the
+  table's own; each operation on the table first takes what its queue
+  holds, and deletes the entries whose key or value was collected, so such
+  an entry leaves the table's size, walks and order, as 126 asks
+  ("associations in the hashtable which have the object as their key or
+  value are deleted"). The entry's hash stays in its array, so the index
+  finds the entry without its key. A boolean, character, number, symbol,
+  the empty list or another constant is held strongly even in a weak
+  table, as 126 recommends: a fixnum or a flonum is a Java box that `eqv?`
+  makes again whenever it likes, and a weak reference would lose it at
+  once. *Rejected:* `java.util.WeakHashMap`, which compares keys with
+  `equals` (not `eq?`, `eqv?` or a program's equality), keeps no order,
+  and would be a second representation, the one rejected above.
+- *Ephemeral tables: an error.* `ephemeral-key`, `ephemeral-value` and
+  `ephemeral-key-and-value` (and 125's `ephemeral-keys` and
+  `ephemeral-values`) raise an error that says the JVM has no ephemerons
+  and names the weak weakness to use instead. Java and Truffle have no
+  ephemerons, and a weak table standing in for one never deletes an entry
+  whose value refers to its key, the one case ephemerons are for: 126 lets
+  a weak table be an ephemeral one, not the reverse. 126 makes every
+  weakness optional and asks to "signal the user ... when an unsupported
+  value is used", as the usability rule does. `hashtable-weakness` gives
+  `#f`, `weak-key`, `weak-value` or `weak-key-and-value`; the `weakness`
+  syntax checks its symbol when it expands, ephemeral ones included.
+- *SRFI 250 (M15-23): the same tables, insertion-ordered already.* 250
+  leaves it to an implementation whether 125's and 126's tables are its
+  own, if they are insertion-ordered, and ours are. So (srfi 250)
+  re-exports 125's binding for each procedure that means the same in both
+  (`hash-table?`, `hash-table-ref`, `-set!`, `-delete!`, `-update!`,
+  `-find`, `-count`, `-copy`, the set operations, ...), and has its own
+  where 250 differs: `make-hash-table`, `hash-table`, `hash-table-unfold`
+  and `alist->hash-table` take a comparator only, `hash-table` makes a
+  mutable table, and `alist->hash-table` adds the entries in the reverse
+  of the list's order, an earlier one taking precedence; `hash-table-add!`
+  and `-replace!` are errors on a key present or absent;
+  `hash-table-intern!` is an error on an immutable table even when the key
+  is there; `hash-table-pop!` takes the last entry; `hash-table-keys`,
+  `-values` and `-entries` give vectors, and `hash-table->alist` is in
+  reverse order; `hash-table-map` takes no comparator, `hash-table-map!`
+  returns the table and `hash-table-prune!` the number it deleted; and
+  `hash-table=`, `hash-table-comparator`, `-fold-left`, `-fold-right` and
+  the cursors are 250's alone. A program that imports 250 with 125
+  excepts or renames the names they define differently (R7RS §5.2), as
+  with R7RS's names above. `hash-table-comparator` makes a comparator of
+  the table's equality, its hash function (or, for a table made without
+  one, the hash that goes with its equivalence) and its type test where
+  Scheme calls one.
+- *250's cursors are positions.* A cursor is an entry's position in the
+  table's arrays, a fixnum, and -1 is the end: the next and the previous
+  cursor are the nearest live entries (a deletion leaves a hole), so a
+  walk allocates nothing. A position holds until the arrays are rebuilt,
+  when the table grows or is cleared, which 250's own limit on a cursor
+  (no association "created, deleted, or moved" since) rules out already.
+- *The runtime's part* (M15-23): `SHashTable` gains the weakness, the
+  positions and the last entry, beside its arrays (plan.md's M15-23 names
+  it).
 
 **Random sources** (M15-35: SRFI 27, and 194's generators over it):
 
