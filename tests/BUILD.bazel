@@ -3,7 +3,7 @@ load("//bazel:java.bzl", "SCHEME_JAVACOPTS", "scheme_java_library")
 load("//bazel:java_module.bzl", "java_module_jar")
 load("//bazel:jvm_test.bzl", "java_driver_test", "junit_test")
 load("//bazel:junit.bzl", "unit_tests")
-load("//tests/harness:defs.bzl", "conformance_tests", "diff_tests", "harness_test", "space_test", "spec_tests", "tools_tests")
+load("//tests/harness:defs.bzl", "conformance_tests", "diff_tests", "harness_test", "space_test", "spec_tests", "srfi_dirs", "srfi_tests", "tools_tests")
 
 # Everything under tests/ but the harness is described here: tests/r7rs/, tests/r7rs-larceny/ and
 # tests/srfi/ are read-only vendored suites (AGENTS.md "Never"), so they get no BUILD files of their own.
@@ -413,6 +413,114 @@ harness_test(
     data = [
         ":chibi_suite",
         ":larceny_suite",
+        "//:scheme-native",
+    ],
+    size = "large",
+    tags = [
+        "cpu:4",
+        "manual",
+    ],
+)
+
+# --- SRFIs --------------------------------------------------------------------------------------
+
+# What every SRFI's tests use (design.md D21, "How the tests run"): the shims in tests/lib, the
+# drivers that run a file of each kind, and the Exceptions table.
+filegroup(
+    name = "srfi_common",
+    srcs = glob([
+        "lib/**",
+        "srfi-ours/drivers/**",
+    ]) + ["srfi/README.md"],
+)
+
+# What docs/srfi.md's block is made from: each SRFI's manifests and the Exceptions table.
+filegroup(
+    name = "srfi_manifests",
+    srcs = glob(
+        [
+            "srfi/*/vendored.tsv",
+            "srfi-ours/*/tests.tsv",
+        ],
+        allow_empty = True,
+    ) + ["srfi/README.md"],
+)
+
+# `srfi_<N>`, `srfi_compile_<N>`, `srfi_torture_<N>` and `srfi_torture_owned_<N>`: each SRFI's tests
+# (tests/srfi/<N>/, tests/srfi-ours/<N>/) pass, interpreted, compiled and under both tortures, but
+# for its listed exceptions. A directory is a SRFI's tests by itself: no edit here.
+_SRFI_TESTS = srfi_tests(
+    name = "srfi",
+    common = ":srfi_common",
+    module = "//:launcher_module",
+)
+
+# The runner fails a SRFI's target when it should: a failing check, an Exceptions row whose test
+# passes, ... (tests/srfi-ours/fixtures), in tests/driver's Srfi and in harness.py's.
+java_driver_test(
+    name = "srfi_runner",
+    args = srfi_dirs("srfi-ours/fixtures/srfi", "srfi-ours/fixtures/srfi-ours"),
+    data = glob(["srfi-ours/fixtures/**"]) + [":srfi_common"],
+    main = "SrfiRunner",
+    module = "//:launcher_module",
+    size = "large",
+)
+
+harness_test(
+    name = "srfi_runner_harness",
+    check = "srfi",
+    args = [
+        "runner",
+        "--runtime=$(rlocationpath //:launcher_runtime)",
+    ],
+    data = glob(["srfi-ours/fixtures/**"]) + [
+        ":srfi_common",
+        "//:launcher_runtime",
+    ],
+    size = "large",
+)
+
+# docs/srfi.md's block of the SRFIs' tests is what their targets check.
+harness_test(
+    name = "srfi_status",
+    check = "srfi",
+    args = [
+        "status",
+        "$(rlocationpath //:docs/srfi.md)",
+    ],
+    data = [
+        ":srfi_manifests",
+        "//:docs/srfi.md",
+    ],
+    size = "small",
+)
+
+test_suite(
+    name = "srfi",
+    tests = _SRFI_TESTS + [
+        ":srfi_runner",
+        ":srfi_runner_harness",
+        ":srfi_status",
+    ],
+)
+
+# Every SRFI's tests through the native launcher, interpreted and compiled at once, only when
+# named, like the other native tests.
+harness_test(
+    name = "srfi_native",
+    check = "srfi",
+    args = [
+        "native",
+        "$(rlocationpath //:scheme-native)",
+    ],
+    data = glob(
+        [
+            "srfi/**",
+            "srfi-ours/**",
+        ],
+        exclude = ["srfi-ours/fixtures/**"],
+    ) + [
+        ":srfi_common",
         "//:scheme-native",
     ],
     size = "large",

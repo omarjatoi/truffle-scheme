@@ -2723,7 +2723,7 @@ list below missed it.
     re-running it at the same commits changes nothing (a Python test of
     vendor.py, offline, on a fixture); AGENTS.md's "Commands" and "Layout"
     list the command and `tests/srfi/`.
-- [ ] **M15-03 · A SRFI's tests, in every mode and through the native launcher**
+- [x] **M15-03 · A SRFI's tests, in every mode and through the native launcher**
   - Depends on M15-01 and M15-02. D21: each SRFI's tests run in the four
     modes the conformance sections run in, and the report gains a line per
     SRFI. A macro beside `conformance_tests` (tests/harness/defs.bzl) makes

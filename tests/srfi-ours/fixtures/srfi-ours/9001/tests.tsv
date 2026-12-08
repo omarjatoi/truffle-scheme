@@ -1,0 +1,3 @@
+# A fixture of the SRFI runner's own tests (tests/srfi-ours/README.md), in tests.tsv's form.
+tests	srfi-64.scm	5
+file	ours.scm	r7rs-program	2

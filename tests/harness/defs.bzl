@@ -171,3 +171,45 @@ def conformance_tests(name, module, suites, plan):
         size = "small",
     )
     native.test_suite(name = name, tests = [name + "_status"] + tests)
+
+def srfi_numbers():
+    """The SRFIs that have tests: a directory tests/srfi/<N>/ (vendored, with its vendored.tsv) or
+    tests/srfi-ours/<N>/ (ours, with its tests.tsv), so adding one edits no BUILD file."""
+    numbers = {}
+    for manifest in native.glob(["srfi/*/vendored.tsv", "srfi-ours/*/tests.tsv"], allow_empty = True):
+        directory = manifest.split("/")[1]
+        if directory.isdigit():
+            numbers[int(directory)] = True
+    return sorted(numbers.keys())
+
+def srfi_tests(name, module, common):
+    """For each SRFI with tests (srfi_numbers) and each mode, a test: `<name>_<N>` (interpreted),
+    `<name>_compile_<N>`, `<name>_torture_<N>` and `<name>_torture_owned_<N>`, tests/driver's Srfi
+    in the pinned JDK (design.md D21, "How the tests run"). Each passes when every test of the
+    SRFI's files passes but the ones tests/srfi/README.md lists as exceptions, which must fail.
+    `common`: what every SRFI's tests use (tests/lib, the drivers, the README). Returns the tests."""
+    tests = []
+    package = native.package_name()
+    for number in srfi_numbers():
+        files = native.glob(["srfi/%d/**" % number, "srfi-ours/%d/**" % number], allow_empty = True)
+        for mode, (prefix, size, tags) in _CONFORMANCE_MODES.items():
+            test = "%s_%s%d" % (name, prefix, number)
+            java_driver_test(
+                name = test,
+                args = ["--srfi=%d" % number, "--mode=" + mode] + srfi_dirs("srfi", "srfi-ours"),
+                data = files + [common],
+                main = "Srfi",
+                module = module,
+                size = size,
+                tags = tags,
+            )
+            tests.append(test)
+    return tests
+
+def srfi_dirs(vendored, ours):
+    """The Srfi driver's directories, as runfiles paths: the SRFIs' (vendored and ours, in this
+    package), the drivers, tests/lib and the README with the Exceptions table."""
+    package = native.package_name()
+    return ["--vendored=_main/%s/%s" % (package, vendored), "--ours=_main/%s/%s" % (package, ours),
+            "--drivers=_main/%s/srfi-ours/drivers" % package, "--lib=_main/%s/lib" % package,
+            "--readme=_main/%s/%s/README.md" % (package, vendored)]

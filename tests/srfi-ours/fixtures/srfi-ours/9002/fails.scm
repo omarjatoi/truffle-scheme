@@ -1,0 +1,5 @@
+(import (scheme base) (chibi test))
+(test-begin "fixture 9002")
+(test 1 1)
+(test "unlisted failure" 1 2)
+(test-end)

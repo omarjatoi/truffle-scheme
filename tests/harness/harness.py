@@ -792,3 +792,258 @@ def graalvm_version(release):
     with open(release, encoding='utf-8') as f:
         m = re.search(r'^GRAALVM_VERSION="?([^"\n]*)"?', f.read(), re.MULTILINE)
     return m.group(1) if m else 'unknown'
+
+
+# ---------------------------------------------------------------------------
+# The SRFIs' tests (design.md D21, "How the tests run"): tests/srfi/<N>/ (vendored) and
+# tests/srfi-ours/<N>/ (ours). tests/driver's Srfi runs them in the Bazel tests' four modes; this
+# is the same runner for the native launcher (//tests:srfi_native) and `r7rs -- test --srfi`.
+# ---------------------------------------------------------------------------
+
+# The kinds of file that run, and the driver in tests/srfi-ours/drivers each runs through (None:
+# the file itself).
+SRFI_DRIVERS = {'r7rs-program': None, 'chibi-test': 'chibi-test.scm', 'r6rs-program': 'r6rs-program.scm'}
+_SRFI_64_SUMMARY = re.compile(r'^# of (expected passes|expected failures|unexpected successes|unexpected failures|skipped tests)'
+                              r'\s+(\d+)\s*$')
+_SRFI_64_FAILURE = re.compile(r'^(?:\S*:\d*: )?(?:FAIL|XPASS)(?: (.*))?$')
+_SRFI_78_SUMMARY = re.compile(r'\*\*\* checks \*\*\* : (\d+) correct, (\d+) failed')
+# How a test with checks of its own is counted: one test, passed when it ends well.
+_BY_END = 'its end'
+
+
+def _tsv_rows(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as f:
+        return [line.rstrip('\n').split('\t') for line in f if line.strip() and not line.startswith('#')]
+
+
+class SrfiFile:
+    """A file of a SRFI's tests that runs: its name (its path in its directory), kind, path, and its
+    number of tests and where that comes from."""
+
+    def __init__(self, name, kind, path, total, total_from):
+        self.name, self.kind, self.path, self.total, self.total_from = name, kind, path, total, total_from
+
+
+class SrfiSuite(Suite):
+    """One SRFI's tests, a suite whose sections are its files, run in a context each (one JVM for
+    them all, or a native process each), as tests/driver's Srfi runs them. `root` holds the
+    `vendored` and `ours` directories (tests/, or the runner's fixtures)."""
+
+    def __init__(self, number, root=None, vendored='srfi', ours='srfi-ours'):
+        root = root or join(repo_root(), 'tests')
+        self.number = number
+        self.name = f'srfi-{number}'
+        self.heading = f'SRFI {number}'
+        self.column = 'File'
+        self.vendored = join(root, vendored, str(number))
+        self.ours = join(root, ours, str(number))
+        self.readme = join(root, vendored, 'README.md')
+        self.drivers = join(repo_root(), 'tests', 'srfi-ours', 'drivers')
+        self.lib = join(repo_root(), 'tests', 'lib')
+
+    def files(self):
+        """The files that run, in order: vendored.tsv's, then tests.tsv's, each with its number of
+        tests: tests.tsv's, else chibi's (vendored.tsv's chibi row), else one."""
+        mine = _tsv_rows(join(self.ours, 'tests.tsv'))
+        theirs = _tsv_rows(join(self.vendored, 'vendored.tsv'))
+        ours_tsv = f'tests/srfi-ours/{self.number}/tests.tsv'
+        totals = {}
+        for row in mine:
+            check(row[0] in ('tests', 'file'), f'{ours_tsv}: unknown row {row}')
+            if row[0] == 'tests':
+                totals[row[1]] = int(row[2])
+        chibi = {row[1]: int(row[3]) for row in theirs if row[0] == 'chibi' and row[3].isdigit()}
+        files = []
+        for row in theirs:
+            if row[0] == 'file' and row[4] in SRFI_DRIVERS:
+                name = row[1]
+                if name in totals:
+                    total, source = totals[name], ours_tsv
+                elif name in chibi:
+                    total, source = chibi[name], "chibi-scheme's count (vendored.tsv)"
+                else:
+                    total, source = 1, 'the default for a test counted by its end'
+                files.append(SrfiFile(name, row[4], join(self.vendored, name), total, source))
+        for row in mine:
+            if row[0] == 'file':
+                check(row[2] in SRFI_DRIVERS, f'{ours_tsv}: {row[1]} is a {row[2]}, which no driver runs ({", ".join(SRFI_DRIVERS)})')
+                files.append(SrfiFile(row[1], row[2], join(self.ours, row[1]), int(row[3]), ours_tsv))
+        return files
+
+    def sections(self):
+        sections = []
+        for f in self.files():
+            driver = SRFI_DRIVERS[f.kind]
+            if driver is None:
+                sections.append(Section(self, f.name, f.name, f.path, f.total))
+            else:
+                sections.append(Section(self, f.name, f.name, join(self.drivers, driver), f.total,
+                                        args=[str(self.number) if f.kind == 'chibi-test' else f.path]))
+        return sections
+
+    def exceptions(self):
+        """The README's Exceptions table's tests for this SRFI."""
+        return srfi_exceptions(self.readme).get(self.number, [])
+
+    def make_workdir(self, workdir):
+        # Links to the test directories' files, as chibi runs them from the top of theirs; and
+        # srfi-lib/, where the library path finds a chibi-test as (srfi N test).
+        for directory in (self.vendored, self.ours):
+            if os.path.isdir(directory):
+                for entry in sorted(os.listdir(directory)):
+                    if not os.path.lexists(join(workdir, entry)):
+                        os.symlink(join(directory, entry), join(workdir, entry))
+        for f in self.files():
+            if f.kind == 'chibi-test':
+                library = join(workdir, 'srfi-lib', 'srfi', str(self.number))
+                os.makedirs(library, exist_ok=True)
+                os.symlink(f.path, join(library, 'test.sld'))
+
+    def runner_args(self, workdir):
+        args = ['-I', self.lib, '-I', join(workdir, 'srfi-lib')]
+        args += [a for d in (self.vendored, self.ours) if os.path.isdir(d) for a in ('-I', d)]
+        return args + ['-C', workdir]
+
+
+def srfi_exceptions(readme):
+    """tests/srfi/README.md's Exceptions table: | N | `test` | upstream's result | the SRFI's text |,
+    as {N: [test, ...]}."""
+    listed = {}
+    in_table = False
+    with open(readme, encoding='utf-8') as f:
+        for line in f:
+            if line.startswith('## '):
+                in_table = line.strip() == '## Exceptions'
+            elif in_table and re.match(r'^\| \d+ \|', line):
+                cells = [c.strip() for c in line.strip().strip('|').split(' | ')]
+                listed.setdefault(int(cells[0]), []).append(cells[1].strip('`').replace('\\|', '|'))
+    return listed
+
+
+def srfi_numbers(root=None):
+    """The SRFIs with tests: tests/srfi/<N>/ with a vendored.tsv, tests/srfi-ours/<N>/ with a
+    tests.tsv (tests/harness/defs.bzl srfi_numbers)."""
+    root = root or join(repo_root(), 'tests')
+    numbers = set()
+    for directory, manifest in (('srfi', 'vendored.tsv'), ('srfi-ours', 'tests.tsv')):
+        base = join(root, directory)
+        for entry in os.listdir(base) if os.path.isdir(base) else []:
+            if entry.isdigit() and os.path.exists(join(base, entry, manifest)):
+                numbers.add(int(entry))
+    return sorted(numbers)
+
+
+def srfi_count(name, output, message):
+    """A file's tests, from its output, as tests/driver's Srfi counts them: (passed, [failing test,
+    ...], ran to its end, how it was counted)."""
+    lines = output.splitlines()
+    shim = [m for m in map(RESULT_LINE.match, lines) if m]
+    if shim:
+        depth, passed, failing = 0, 0, []
+        for m in shim:
+            kind = m.group(1)
+            depth += {'BEGIN': 1, 'END': -1}.get(kind, 0)
+            passed += kind == 'PASS'
+            if kind in ('FAIL', 'ERROR'):
+                failing.append(m.group(2).split(' :: ', 1)[0])
+        return passed, failing, depth == 0, '(chibi test)'
+    srfi64 = {}
+    for line in lines:
+        m = _SRFI_64_SUMMARY.match(line)
+        if m:
+            srfi64[m.group(1)] = int(m.group(2))
+    if srfi64:
+        failed = srfi64.get('unexpected failures', 0) + srfi64.get('unexpected successes', 0)
+        failing = [m.group(1) or name for m in map(_SRFI_64_FAILURE.match, lines) if m]
+        failing = (failing + [name] * failed)[:failed]
+        return srfi64.get('expected passes', 0) + srfi64.get('expected failures', 0), failing, True, '(srfi 64)'
+    srfi78 = _SRFI_78_SUMMARY.findall(output)
+    if srfi78:
+        correct, failed = map(int, srfi78[-1])
+        return correct, [name] * failed, True, '(srfi 78)'
+    passed = message in ('ok', 'exit 0')
+    return int(passed), [] if passed else [name], True, _BY_END
+
+
+def srfi_judge(suite, results):
+    """Whether a SRFI's files pass, from run_conformance's results: each ran to its end and gave its
+    number of tests, and every test passed but the listed exceptions, which failed. Returns
+    {'pass', 'total', 'expected', 'problems', 'failing', 'output'}."""
+    problems, failing, passed, total, output = [], [], 0, 0, ''
+    for f in suite.files():
+        r = results[(suite.name, f.name)]
+        message = r['message']
+        output += r['output'] + f'@@section {f.name} {message}\n'
+        p, fails, complete, how = srfi_count(f.name, r['output'], message)
+        passed += p
+        total += f.total
+        failing += fails
+        # A test counted by its end fails by not ending well; one counted from its output must
+        # end, with 0 unless a test failed.
+        ended = how == _BY_END or message in ('ok', 'exit 0') or (message.startswith('exit ') and fails)
+        if not complete or not ended:
+            problems.append(f'{f.name}: aborted ({message}), counted by {how}')
+        elif p + len(fails) != f.total:
+            problems.append(f'{f.name}: ran {p + len(fails)} tests, counted by {how}, where {f.total_from} says {f.total}')
+    listed = suite.exceptions()
+    unexpected = list(failing)
+    now_passing = []
+    for test in listed:
+        if test in unexpected:
+            unexpected.remove(test)
+        else:
+            now_passing.append(test)
+    if unexpected:
+        problems.append("these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    "
+                        + '\n    '.join(unexpected))
+    if now_passing:
+        problems.append('these tests pass, but tests/srfi/README.md lists them as exceptions (expected failures): '
+                        'remove their rows from its Exceptions table\n    ' + '\n    '.join(now_passing))
+    expected = total - len(listed)
+    if passed != expected and not problems:
+        problems.append(f'{passed} tests pass, {expected} expected')
+    return {'pass': passed, 'total': total, 'expected': expected, 'problems': problems, 'failing': failing, 'output': output}
+
+
+def run_srfis(runtime, suites, compile=False, torture=False, native=None, jobs=1):
+    """Runs SRFIs' tests (SrfiSuite) and judges each: {N: srfi_judge's result}."""
+    sections = [s for suite in suites for s in suite.sections()]
+    results = run_conformance(runtime, sections, compile=compile, torture=torture, native=native, jobs=jobs)
+    return {suite.number: srfi_judge(suite, results) for suite in suites}
+
+
+SRFI_BEGIN = '<!-- srfi-tests:begin -->'
+SRFI_END = '<!-- srfi-tests:end -->'
+
+
+def srfi_block(root=None):
+    """docs/srfi.md's generated block: a row per SRFI with tests, what its targets check."""
+    lines = [SRFI_BEGIN,
+             "Each SRFI's tests (`tests/srfi/<N>/`, vendored; `tests/srfi-ours/<N>/`, ours) and what",
+             '`//tests:srfi_<N>`, its compiled and torture targets and `//tests:srfi_native` check:',
+             'every test passes in each mode but the exceptions, listed in `tests/srfi/README.md`.',
+             'Generated by `bazel run //:r7rs -- status`; `bazel test //...` fails if it is stale.',
+             "Don't edit it by hand.",
+             '',
+             '| SRFI | Files | Tests | Passing in each mode | Exceptions |',
+             '|---|---|---:|---:|---:|']
+    all_total = all_exceptions = 0
+    for number in srfi_numbers(root):
+        suite = SrfiSuite(number, root)
+        files = suite.files()
+        total = sum(f.total for f in files)
+        exceptions = len(suite.exceptions())
+        all_total += total
+        all_exceptions += exceptions
+        names = ', '.join(f'`{f.name}` ({f.kind})' for f in files)
+        lines.append(f'| SRFI {number} | {names} | {total} | {total - exceptions} | {exceptions} |')
+    lines.append(f'| **Total** | | **{all_total}** | **{all_total - all_exceptions}** | **{all_exceptions}** |')
+    return '\n'.join(lines + [SRFI_END])
+
+
+def replace_srfi_block(text, block):
+    """(text with its SRFI tests block replaced by block, the block it had)."""
+    begin, end = text.index(SRFI_BEGIN), text.index(SRFI_END) + len(SRFI_END)
+    return text[:begin] + block + text[end:], text[begin:end]
