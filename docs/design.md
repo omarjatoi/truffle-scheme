@@ -950,6 +950,47 @@ follow it or deviate, with the decision below that says why.
     every kind of root (prompts, primitives, escapes) would need the
     bookkeeping.
 
+- **A deopt in an inlined level of a recursion, compiled at once, is taken
+  for a cycle (M15-10).** A procedure that inlines itself and leaves its
+  compiled code at an inner level the first time it meets something (a
+  branch profile, a specialization) often has no side effect in that level
+  before it leaves. The interpreter then goes on from the outer level's
+  state before its call (`Call.doDirect`, after its `stackUse` store), and
+  makes that call again. The procedure's code is invalid, so
+  `CompileImmediately`, compiling synchronously, compiles it again first,
+  with the same profiles, into the same graph. Graal's deopt-cycle detection
+  (from a target's 15th compilation, `compiler.DeoptCycleDetectionThreshold`)
+  fails that compilation for good, as the same deopt in the same graph
+  ("Deopt taken too many times"). The compilation would have run, and the
+  next level, now the root of its code, would have set the profile in the
+  interpreter: one repeat, not a cycle (docs/upstream.md, "A deopt in an
+  inlined level of a recursion, with synchronous compilation"). SRFI 116's
+  `departures.scm` with `n` at 100,000 failed so 2 runs in 6 on the
+  executors (`ifold-right`'s `recur`, compiled 8 to 22 times a run here):
+  the trap was the spill check's (`Call.doDirect`'s `checked` profile),
+  which a deep recursion meets first at its depth limit, wherever that
+  falls. Which level that is depends on the stack: with the threshold at 3,
+  an `iappend` of two 100,000-long ilists failed 3 runs in 3 under
+  `-Xss256k`; under `-Xss1m`, a `map` over 100,000 records 2 in 3, at the
+  spill check, and `(define (count i) (if (= i 100000) 0 (+ 1 (count (+ i
+  1)))))` called 5 times 3 in 3, at its base case's branch profile, the
+  Bytecode DSL's own.
+  - *The compile modes allow a deopt one repeat*
+    (`compiler.DeoptCycleDetectionAllowedRepeats=1`, beside `engine.OSR=false`
+    and `engine.ReturnTypeSpeculation=false`). A cycle repeats without end,
+    so it still fails, at its second repeat; the argument profile above,
+    which nothing widens, would. With it, the 3 programs passed 3 runs in 3
+    each at a threshold of 3. The JIT and the native launcher don't need
+    it: a target is compiled there in the background, after its calls have
+    run in the interpreter, which sets the profile first.
+  - *Rejected.* Entering the spill check's profiles from compiled code
+    behind a boundary before leaving it (whose state is then the inner
+    level's own): it ended the spill check's repeats, but `count`'s base
+    case took the same path, and so would any profile met first at an
+    inlined level. No recursive inlining in the compile modes
+    (`compiler.InliningRecursionDepth=0`): it would stop them testing the
+    code the JIT runs. A higher threshold: it only puts the failure off.
+
 ### Continuations: a segmented stack
 
 - `call/cc` returns a `Capture` marker. At each non-tail call site,
