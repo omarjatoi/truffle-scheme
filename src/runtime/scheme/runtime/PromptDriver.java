@@ -333,7 +333,9 @@ final class PromptDriver extends Node {
                         leavePending(frame, pending, pending.tail);
                         pending = pending.tail;
                         // PROTOTYPE (M15-58): the frame's call has returned: its marks go.
-                        MarkFrame.popIfOwned(context, ownerOf(head));
+                        if (context.getDynamicEnv().marks != null) {
+                            MarkFrame.popIfOwned(context, ownerOf(head));
+                        }
                         if (head instanceof Capture.Segment segment) {
                             frame.setObject(PENDING_SLOT, pending);
                             Resumption resumption = new Resumption(value);
