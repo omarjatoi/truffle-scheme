@@ -574,6 +574,51 @@ or a list (`foreign->list` copies it); a foreign exception is raised as
 itself, which `guard` catches. A continuation can't cross another language's
 frames: that is a Scheme error (design.md D20).
 
+## SRFIs
+
+A SRFI is a library a program imports as `(srfi N)` (design.md D21;
+[srfi.md](srfi.md) lists every final SRFI and what becomes of it). It has
+the names SRFI 97 and SRFI 261 give it too, which are the same library:
+`(srfi 16)` is also `(srfi 16 case-lambda)`, `(srfi :16)`, `(srfi :16
+case-lambda)`, `(srfi srfi-16)`, `(srfi case-lambda-16)` and, as no other
+SRFI has that name, `(srfi case-lambda)`. A name several SRFIs have, such as
+`(srfi records)`, is none of them: importing it is an error that lists
+them. A SRFI is read when a program first imports it, so a program that
+imports none pays nothing for them, and `features` names none: `cond-expand`'s
+`(library (srfi 16))` tests for one. Importing a SRFI that is no library
+says why: not applicable here (with the reason), waiting for threads, or not
+provided yet.
+
+<!-- readme: run -->
+```sh
+bazel-bin/scheme docs/examples/srfi.scm
+```
+
+<!-- readme: output -->
+```text
+(9 10 8 1)
+case-lambda
+```
+
+<!-- readme: file docs/examples/srfi.scm -->
+```scheme
+(import (scheme base) (scheme write) (srfi 16) (srfi define-values))
+
+;; (srfi 16) is case-lambda; (srfi define-values) is SRFI 244 by its name.
+(define area
+  (case-lambda
+    ((side) (* side side))
+    ((width height) (* width height))))
+
+(define-values (q r) (floor/ (area 7) (area 2 3)))
+(write (list (area 3) (area 2 5) q r))
+(newline)
+
+;; cond-expand's (library ...) sees every name of a SRFI.
+(write (cond-expand ((library (srfi :16 case-lambda)) 'case-lambda) (else 'none)))
+(newline)
+```
+
 ## Debugging and profiling
 
 GraalVM's tools work on Scheme programs: breakpoints, stepping, the stack
@@ -793,6 +838,20 @@ bazel-bin/scheme-native docs/examples/polyglot.scm
 ```text
 #t #f
 no-java "java-type: this native image has no reflection metadata for the class (reachability-metadata.json), so it has none of its constructors, methods or fields"
+```
+
+The image carries the [SRFIs](#srfis) as resources, read when a program
+first imports one, as on the JVM:
+
+<!-- readme: run native -->
+```sh
+bazel-bin/scheme-native docs/examples/srfi.scm
+```
+
+<!-- readme: output -->
+```text
+(9 10 8 1)
+case-lambda
 ```
 
 On an Apple M3 Max (from design.md D17: native startup is the median of 41 runs,

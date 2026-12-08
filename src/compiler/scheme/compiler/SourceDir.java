@@ -15,7 +15,7 @@ import scheme.runtime.SchemeLanguage;
 
 /**
  * Where {@code include} and library lookup find files: a directory read through
- * the language {@code Env} (design.md D10), or the prelude's bundled resources.
+ * the language {@code Env} (design.md D10), or the prelude's or the SRFIs' bundled resources.
  */
 abstract class SourceDir {
 
@@ -26,34 +26,57 @@ abstract class SourceDir {
     abstract SourceDir dirOf(Source source);
 
     /**
-     * The prelude's resources (src/prelude/scheme/prelude): the implementation's own bundled sources.
-     * Each lookup is remembered, so a file is read once, and {@link PreludeImage} knows which files
-     * the standard libraries were made from.
+     * Bundled resources: the prelude's (src/prelude/scheme/prelude), the implementation's own
+     * sources, or the SRFIs' (src/srfi/scheme/srfi, design.md D21). Each lookup is remembered, so a
+     * file is read once, and {@link PreludeImage} knows which files the standard libraries were made
+     * from.
      */
     static final class Resources extends SourceDir {
         private static final String ROOT = "/scheme/prelude/";
+        private static final String NAME = "prelude/";
 
         /** Every file looked up so far, by name: its Source, or null if there is no such file. */
         private final Map<String, Source> read;
+        /** Where the resources are, and what their Sources are named after (the prelude's or not). */
+        private final String root;
+        private final String name;
 
+        /** The prelude's resources. */
         Resources(Map<String, Source> read) {
-            this.read = read;
+            this(read, ROOT, NAME);
         }
 
-        /** The resource's bytes, or null if there is none. */
+        /** The resources under {@code root}, whose Sources are named {@code name} and the file's. */
+        Resources(Map<String, Source> read, String root, String name) {
+            this.read = read;
+            this.root = root;
+            this.name = name;
+        }
+
+        /** The prelude resource's bytes, or null if there is none. */
         @TruffleBoundary
         static byte[] bytes(String relative) {
-            try (InputStream in = SourceDir.class.getResourceAsStream(ROOT + relative)) {
+            return bytes(ROOT, relative);
+        }
+
+        @TruffleBoundary
+        private static byte[] bytes(String root, String relative) {
+            try (InputStream in = SourceDir.class.getResourceAsStream(root + relative)) {
                 return in == null ? null : in.readAllBytes();
             } catch (IOException e) {
-                throw new IllegalStateException("cannot read prelude resource " + relative, e);
+                throw new IllegalStateException("cannot read resource " + root + relative, e);
             }
         }
 
-        /** The Source of the resource with these bytes. */
+        /** The Source of the prelude resource with these bytes. */
         @TruffleBoundary
         static Source source(String relative, byte[] bytes) {
-            return Source.newBuilder(SchemeLanguage.ID, new String(bytes, StandardCharsets.UTF_8), "prelude/" + relative).internal(true).build();
+            return source(NAME, relative, bytes);
+        }
+
+        @TruffleBoundary
+        private static Source source(String name, String relative, byte[] bytes) {
+            return Source.newBuilder(SchemeLanguage.ID, new String(bytes, StandardCharsets.UTF_8), name + relative).internal(true).build();
         }
 
         /** Every file looked up so far. */
@@ -66,8 +89,8 @@ abstract class SourceDir {
             if (read.containsKey(relative)) {
                 return read.get(relative);
             }
-            byte[] bytes = bytes(relative);
-            Source source = bytes == null ? null : source(relative, bytes);
+            byte[] bytes = bytes(root, relative);
+            Source source = bytes == null ? null : source(name, relative, bytes);
             read.put(relative, source);
             return source;
         }

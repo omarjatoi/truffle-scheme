@@ -110,6 +110,16 @@
       ]
     },
     {
+      "name": "srfi",
+      "dsl": false,
+      "sources": [
+        "scheme/srfi"
+      ],
+      "resources": [
+        "scheme/srfi"
+      ]
+    },
+    {
       "name": "launcher",
       "dsl": false,
       "sources": [
@@ -146,7 +156,8 @@
         "compiler",
         "prelude",
         "reader",
-        "runtime"
+        "runtime",
+        "srfi"
       ]
     },
     "scheme.launcher": {

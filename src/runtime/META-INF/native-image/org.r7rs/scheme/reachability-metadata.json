@@ -7,6 +7,10 @@
     {
       "module": "scheme",
       "glob": "scheme/prelude/*.scm"
+    },
+    {
+      "module": "scheme",
+      "glob": "scheme/srfi/**"
     }
   ]
 }

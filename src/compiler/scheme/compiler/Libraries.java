@@ -33,9 +33,11 @@ import scheme.runtime.value.SymbolTable;
  * macros or core forms).
  *
  * <p>A library comes from, in order: a {@code define-library} earlier in a program, the prelude's
- * resources ({@code (scheme base)} is {@code scheme.base.sld}), or a directory on the library path
- * ({@code (chibi test)} is {@code chibi/test.sld}). {@code (r7rs %primitives)} is built in: the
- * Java primitives and the core forms.
+ * resources ({@code (scheme base)} is {@code scheme.base.sld}), the SRFI project's resources for a
+ * name that starts with {@code srfi} ({@code (srfi 16)} is {@code srfi.16.sld}), or a directory on
+ * the library path ({@code (chibi test)} is {@code chibi/test.sld}). {@code (r7rs %primitives)} is
+ * built in: the Java primitives and the core forms. A SRFI's alias is rewritten to its canonical
+ * name {@code (srfi N)} first, wherever a library is named ({@link SrfiNames}, design.md D21).
  */
 final class Libraries {
 
@@ -68,6 +70,10 @@ final class Libraries {
     private final Set<String> loading = new HashSet<>();
     /** The prelude's files, as this context reads them (for {@link PreludeImage}). */
     private final SourceDir.Resources resources = new SourceDir.Resources(new LinkedHashMap<>());
+    /** The SRFI project's files (design.md D21), read on a SRFI's first import, never in the image. */
+    private final SourceDir.Resources srfiResources = new SourceDir.Resources(new HashMap<>(), "/scheme/srfi/", "srfi/");
+    /** The SRFIs' names, read the first time a library name starts with {@code srfi}. */
+    private SrfiNames srfiNames;
 
     /** {@code path}: the library path option, directories separated by the path separator. */
     Libraries(SymbolTable symbols, SyntacticEnvironment top, GlobalEnvironment primitives, Runner runner, TruffleLanguage.Env env, String path) {
@@ -142,6 +148,42 @@ final class Libraries {
         return rest == SConstant.EMPTY_LIST ? parts : null;
     }
 
+    /** The name's elements after {@code srfi} (symbols and integers), or null if it doesn't start with it. */
+    private static List<Object> srfiParts(Object name) {
+        if (!(Syntax.toDatum(name) instanceof SPair p) || !(p.car instanceof SSymbol s) || !s.toString().equals("srfi")) {
+            return null;
+        }
+        List<Object> parts = new ArrayList<>();
+        for (Object rest = p.cdr; rest instanceof SPair q; rest = q.cdr) {
+            parts.add(q.car);
+        }
+        return parts;
+    }
+
+    private SrfiNames srfiNames() {
+        if (srfiNames == null) {
+            Source table = srfiResources.find(SrfiNames.TABLE);
+            if (table == null) {
+                throw new IllegalStateException("no SRFI name table, srfi/" + SrfiNames.TABLE);
+            }
+            srfiNames = new SrfiNames(table, symbols);
+        }
+        return srfiNames;
+    }
+
+    /**
+     * The library name, or its canonical name if it is a SRFI's alias (design.md D21): {@code (srfi
+     * lists)} is {@code (srfi 1)}. {@code (srfi N)} itself reads no table.
+     */
+    private Object canonical(Object name) {
+        List<Object> srfi = srfiParts(name);
+        if (srfi == null || srfi.size() == 1 && srfi.get(0) instanceof Long) {
+            return name;
+        }
+        Object canonical = srfiNames().canonical(srfi);
+        return canonical == null ? name : canonical;
+    }
+
     /** {@code (define-library name declaration ...)} in a program: instantiated on first import. */
     @TruffleBoundary
     void declare(Object form, SourceDir dir, Expander errors) {
@@ -151,26 +193,35 @@ final class Libraries {
         }
         // Stripped of the program's scopes: a library sees only what it imports. Its code keeps its
         // positions in the program, as a library file's has (design.md D8).
-        declared.put(key(q.car), new Declared(Syntax.withoutScopes(form), dir));
+        declared.put(key(canonical(q.car)), new Declared(Syntax.withoutScopes(form), dir));
     }
 
     /** Whether the library exists, for cond-expand's {@code (library name)}; doesn't load it. */
     @TruffleBoundary
     boolean exists(Object name) {
-        List<String> parts = parts(name);
-        if (parts == null) {
+        if (parts(name) == null) {
             return false;
         }
-        String key = key(name);
-        return loaded.containsKey(key) || declared.containsKey(key) || locate(parts) != null;
+        Object canonical = canonical(name);
+        String key = key(canonical);
+        return loaded.containsKey(key) || declared.containsKey(key) || locate(parts(canonical)) != null;
     }
 
-    /** The library's file: a prelude resource, else the first on the library path; or null. */
+    /**
+     * The library's file: a prelude resource, else for a name that starts with {@code srfi} the SRFI
+     * project's, else the first on the library path; or null.
+     */
     private Object[] locate(List<String> parts) {
         String resource = String.join(".", parts).replace("%", "") + ".sld";
         Source source = resources.find(resource);
         if (source != null) {
             return new Object[]{source, resources};
+        }
+        if (parts.get(0).equals("srfi")) {
+            source = srfiResources.find(resource);
+            if (source != null) {
+                return new Object[]{source, srfiResources};
+            }
         }
         String relative = String.join("/", parts) + ".sld";
         for (String dir : path) {
@@ -197,11 +248,12 @@ final class Libraries {
     /** The library, instantiated if this is its first import. */
     @TruffleBoundary
     Library instantiate(Object name, Expander errors) {
-        List<String> parts = parts(name);
-        if (parts == null) {
+        if (parts(name) == null) {
             throw errors.syntaxError("invalid library name", name);
         }
-        String key = key(name);
+        Object canonical = canonical(name);
+        List<String> parts = parts(canonical);
+        String key = key(canonical);
         Library library = loaded.get(key);
         if (library != null) {
             return library;
@@ -218,7 +270,9 @@ final class Libraries {
                 if (SchemeLogs.on(SchemeLogs.LIBRARY)) {
                     SchemeLogs.LIBRARY.fine("library " + key + " not found: no " + String.join("/", parts) + ".sld in the library path " + path);
                 }
-                throw errors.syntaxError("library not found", name);
+                List<Object> srfi = srfiParts(canonical);
+                String why = srfi == null ? null : srfiNames().whyNot(srfi);
+                throw errors.syntaxError(why == null ? "library not found" : why, name);
             }
             from = ((Source) found[0]).getPath() != null ? ((Source) found[0]).getPath() : ((Source) found[0]).getName();
             declaration = new Declared(findDefinition((Source) found[0], key, errors, name), (SourceDir) found[1]);
@@ -240,7 +294,7 @@ final class Libraries {
     private Object findDefinition(Source source, String key, Expander errors, Object name) {
         for (Object form : Expander.readForms(source, symbols, false)) {
             if (Syntax.toDatum(form) instanceof SPair p && p.car instanceof SSymbol s && s.toString().equals("define-library") && p.cdr instanceof SPair q &&
-                            key(q.car).equals(key)) {
+                            parts(q.car) != null && key(canonical(q.car)).equals(key)) {
                 return form;
             }
         }
