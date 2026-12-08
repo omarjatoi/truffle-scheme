@@ -25,10 +25,13 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
     private final int size;
     /** The sum of the scopes' {@link #mix}es: the same for a set however it is represented. */
     private final int hash;
+    /** Whether a scope of the set is a macro-introduction scope ({@link Scope#introduction()}). */
+    private final boolean introduction;
 
-    ScopeSet(int size, int hash) {
+    ScopeSet(int size, int hash, boolean introduction) {
         this.size = size;
         this.hash = hash;
+        this.introduction = introduction;
     }
 
     /** No scope or 2 to {@link #SMALL} of them, sorted by id. */
@@ -36,7 +39,7 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
         final Scope[] scopes;
 
         Small(Scope[] scopes, int hash) {
-            super(scopes.length, hash);
+            super(scopes.length, hash, anyIntroduction(scopes));
             this.scopes = scopes;
         }
     }
@@ -46,7 +49,7 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
         final Scope scope;
 
         Leaf(Scope scope) {
-            super(1, mix(scope));
+            super(1, mix(scope), scope.isIntroduction());
             this.scope = scope;
         }
     }
@@ -59,12 +62,26 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
         final ScopeSet right;
 
         Branch(long prefix, long bit, ScopeSet left, ScopeSet right) {
-            super(left.size + right.size, left.hash + right.hash);
+            super(left.size + right.size, left.hash + right.hash, left.introduction || right.introduction);
             this.prefix = prefix;
             this.bit = bit;
             this.left = left;
             this.right = right;
         }
+    }
+
+    private static boolean anyIntroduction(Scope[] scopes) {
+        for (Scope scope : scopes) {
+            if (scope.isIntroduction()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a scope of the set is a macro-introduction scope: a macro's template made what has it. */
+    public final boolean hasIntroduction() {
+        return introduction;
     }
 
     private static int mix(Scope scope) {

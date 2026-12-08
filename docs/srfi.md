@@ -209,8 +209,9 @@ Don't edit it by hand.
 | SRFI 232 | `curried.scm` (r7rs-program) | 25 | 25 | 0 |
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
+| SRFI 251 | `bodies.scm` (r7rs-program) | 15 | 15 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **17133** | **17130** | **3** |
+| **Total** | | **17148** | **17145** | **3** |
 <!-- srfi-tests:end -->
 
 ## The survey

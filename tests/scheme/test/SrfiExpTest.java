@@ -762,7 +762,7 @@ public class SrfiExpTest {
     /** Every form with a body: lambda, the let forms, case-lambda, parameterize, let-syntax, guard. */
     @Test
     public void redefinitionInEveryBody() {
-        String prefix = "(import (scheme base) (scheme write))\n";
+        String prefix = "(import (scheme base) (scheme case-lambda) (scheme write))\n";
         String body = "(define x 1) (display x) (define x 2) (display x)";
         for (String form : List.of("((lambda () " + body + "))", "(let () " + body + ")", "(let* () " + body + ")", "(letrec () " + body + ")",
                         "(letrec* () " + body + ")", "(let-values () " + body + ")", "(let*-values () " + body + ")", "(let loop () " + body + ")",

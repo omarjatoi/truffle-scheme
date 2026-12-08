@@ -483,10 +483,10 @@ public final class Expander {
 
         /** Binds the symbol with exactly these scopes in {@link #local}, noting it in the journal. */
         void bindLocal(SSymbol name, ScopeSet scopes, Object binding) {
+            Object replaced = local.bind(name, scopes, binding);
             if (journal != null) {
-                journal.add(new Object[]{name, scopes, local.bindingWith(name, scopes)});
+                journal.add(new Object[]{name, scopes, replaced});
             }
-            local.bind(name, scopes, binding);
         }
 
         /** Takes back what was bound since {@link #bound} had {@code boundSize} and the journal {@code journalSize}. */
@@ -544,13 +544,7 @@ public final class Expander {
 
     /** Whether a macro's template introduced the identifier (its user didn't write it). */
     private static boolean introduced(Object id) {
-        ScopeSet scopes = scopes(id);
-        for (int i = 0; i < scopes.size(); i++) {
-            if (scopes.get(i).isIntroduction()) {
-                return true;
-            }
-        }
-        return false;
+        return scopes(id).hasIntroduction();
     }
 
     /**
@@ -1661,7 +1655,7 @@ public final class Expander {
                 } catch (Redefinition r) {
                     // Take back what the group bound, and nest it and the rest of the body.
                     List<Var> dropped = vars.subList(varsBefore, vars.size());
-                    lambda.owned.removeAll(dropped);
+                    dropOwned(dropped);
                     dropped.clear();
                     inits.subList(varsBefore, inits.size()).clear();
                     names.subList(varsBefore, names.size()).clear();
@@ -1679,6 +1673,22 @@ public final class Expander {
             if (exprs.isEmpty()) {
                 throw syntax(vars.isEmpty() ? "a body needs at least one expression" : "a body needs at least one expression after its last definition",
                                 where == null ? SConstant.EMPTY_LIST : where);
+            }
+        }
+
+        /**
+         * Takes the variables a group bound out of the lambda's: the last it bound, as only this body
+         * binds variables in it while it finds its definitions, so from the end.
+         */
+        private void dropOwned(List<Var> dropped) {
+            List<Var> owned = lambda.owned;
+            for (int i = dropped.size() - 1; i >= 0; i--) {
+                Var v = dropped.get(i);
+                int at = owned.size() - 1;
+                while (owned.get(at) != v) {
+                    at--;
+                }
+                owned.remove(at);
             }
         }
 
