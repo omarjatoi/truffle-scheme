@@ -31,7 +31,9 @@ final class Launch {
      * such a call can still set (docs/upstream.md, UpstreamUncheckedReturnProfileTest). A deopt
      * may repeat once: a recursion that deopts at a level it inlined is compiled again,
      * synchronously, into the same graph before its interpreter reaches the profile (docs/upstream.md,
-     * UpstreamRecursiveDeoptCycleTest).
+     * UpstreamRecursiveDeoptCycleTest). No argument type speculation: a type only compiled code
+     * passes, at a call in a level it inlined, is never profiled, and every compilation takes the
+     * same trap (docs/upstream.md, UpstreamUnprofiledArgumentTest).
      */
     static final List<String> COMPILE_VM_ARGS = List.of(
                     "-Dpolyglot.engine.AllowExperimentalOptions=true",
@@ -40,7 +42,8 @@ final class Launch {
                     "-Dpolyglot.engine.CompilationFailureAction=Throw",
                     "-Dpolyglot.engine.OSR=false",
                     "-Dpolyglot.engine.ReturnTypeSpeculation=false",
-                    "-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1");
+                    "-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1",
+                    "-Dpolyglot.engine.ArgumentTypeSpeculation=false");
     /**
      * The compile and torture modes' assertions: Java's, and Truffle's expensive ones, which since
      * GraalVM 25.6 only {@code truffle.DetailedAssertions} turns on (GR-80770): among them, that a

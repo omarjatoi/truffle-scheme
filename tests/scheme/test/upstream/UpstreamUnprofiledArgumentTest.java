@@ -24,11 +24,15 @@ import com.oracle.truffle.api.nodes.RootNode;
  * profiled when the call's deopt goes on before an inlined call, which the interpreter makes again
  * into another target's compiled code (docs/upstream.md, "An argument type only compiled code
  * passes"). Each compilation of the caller then takes the same trap, until Graal gives up ("Deopt
- * taken too many times").
+ * taken too many times"), with a repeat allowed too. SRFI 153's oset-tests.scm, compiled at once,
+ * gave up so after 73 of its tests, in the {@code (chibi test)} shim's {@code run-test} (M15-10).
+ * Our workaround: the compile modes run without argument type speculation
+ * ({@code engine.ArgumentTypeSpeculation=false}).
  *
  * <p>{@code outer(n, v)} calls {@code inner(n, v)}; {@code inner(n, v)} is {@code v} at 0, else
  * {@code outer(n - 1, v < 0 ? "negative" : v)}. In {@code outer}'s compilation, {@code inner} is
- * inlined and its call of {@code outer} isn't (a recursion); in {@code inner}'s, {@code outer} is
+ * inlined and its call of {@code outer} isn't (a recursion, with recursive inlining off, as an
+ * inlining budget would end it); in {@code inner}'s, {@code outer} is
  * inlined and its call of {@code inner} isn't. {@code inner}'s profile has seen a string, from a
  * call of it made first; {@code outer}'s only integers. A negative {@code v} makes {@code outer}'s
  * compiled code pass {@code outer} a string: its argument check fails. Nothing {@code inner} ran
