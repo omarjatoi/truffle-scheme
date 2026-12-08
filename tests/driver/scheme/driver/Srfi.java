@@ -132,8 +132,18 @@ public final class Srfi {
             }
             runner.add(dirs.drivers().resolve(driver).toString());
         }
+        // Each file's time, logged as its @@section line comes: the first file's includes starting the JVM.
+        long[] last = {System.nanoTime()};
+        int[] done = {0};
         Launch.Result r = launch.run(Launch.vmArgs(mode.equals("compile"), mode.startsWith("torture") ? mode : null),
-                        "scheme.launcher/scheme.launcher.ConformanceRunner", runner, null, null, 900);
+                        "scheme.launcher/scheme.launcher.ConformanceRunner", runner, null, null, 900, line -> {
+                            if (line.startsWith("@@section ") && done[0] < files.size()) {
+                                long now = System.nanoTime();
+                                Launch.log(String.format(Locale.ROOT, "SRFI %d (%s): %s took %.1f s", number, mode, files.get(done[0]).name(), (now - last[0]) / 1e9));
+                                last[0] = now;
+                                done[0]++;
+                            }
+                        });
         String output = r.out() + r.err();
 
         // A file's output ends at its @@section line, which carries the runner's message.

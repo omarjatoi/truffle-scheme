@@ -1,3 +1,9 @@
-# SRFI 1: chibi-scheme's test.sld is vendored (tests/srfi/1/); this is ours, for what tests/diff/srfi-1-lists.scm
-# cannot compare with chibi (tests/srfi-ours/README.md).
+# SRFI 1: chibi-scheme's test.sld is vendored (tests/srfi/1/), and runs in four parts of ours
+# (test-part.scm says how), its 161 tests in all; departures.scm is ours, for what
+# tests/diff/srfi-1-lists.scm cannot compare with chibi (tests/srfi-ours/README.md).
 file	departures.scm	r7rs-program	17
+parts	test.sld	test-1.scm	test-2.scm	test-3.scm	test-4.scm
+file	test-1.scm	r7rs-program	39
+file	test-2.scm	r7rs-program	39
+file	test-3.scm	r7rs-program	39
+file	test-4.scm	r7rs-program	44
