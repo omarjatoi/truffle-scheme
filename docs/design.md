@@ -7487,6 +7487,71 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
       that the language's 300 is in the sum. It stops after the analysis:
       67 s on the executors, 22 s on this Mac (*"native-image refused 2703
       runtime-compiled methods over a bound of 2000"*, and 2694 here).
+    - *Growth, and the share's steps (M15-03).* By `302d63e` (M15-32,
+      #428) the count was 2,971 on Linux x86-64 and 2,962 on macOS arm64,
+      29 under the bound, with most of M15's SRFIs still to add their Java
+      primitives. `-H:+PrintRuntimeCompileMethods` prints the list before
+      the bound refuses a build, so `//:schemevm_over_bound`'s build with
+      the option added gives it in 85 s on the executors. The lists at
+      four commits, diffed by class:
+
+      | Commit | Count | Added since the one before |
+      |---|---:|---|
+      | `1f314fe` (M11-08) | 2,703 | |
+      | `869deba` (M15-02, before M15's primitives) | 2,794 | +91: M13's polyglot nodes (`ForeignNodes` 27, `PolyglotPrimitives` 11), interop of pairs (10) and errors (12), the root's new operations (13) |
+      | `4af1a8d` (before M15-32) | 2,936 | +142 |
+      | `302d63e` (M15-32) | 2,971 | +35, for 53 primitives (SRFI 143's and 141's) |
+
+      M15's +177 are its SRFIs' primitives: NUM 61 methods for 69
+      primitives in 18 node classes, VEC 21 for 171 in 15 and
+      `SNumericVector` 25, HASH 24 for 36 in 17 and `SHashTable` 10, STR
+      16 for 33 in 13, REC 8 for 7 in 7 and `SBox` 12. So the count grows
+      by node class, not by primitive: a class's `invoke`, a DSL node's
+      `execute`, those of its specializations too large to inline before
+      the analysis (SRFI 143's `FxUnaryNode` adds none of its three, 141's
+      `DivisionNode` two and its `fallbackGuard_`), and each helper not
+      behind a boundary, about 1.9 methods a class; primitives that share
+      a class add none (SRFI 160's 171 are 15 classes, 21 methods). A new
+      value type adds its interop exports: 10 methods (`SBox`,
+      `SHashTable`), 25 with array messages (`SNumericVector`). Of the
+      2,971, 995 are our classes', 368 of them the interop exports of 29
+      value types. A `@TruffleBoundary` on a primitive's `invoke` takes it
+      out of the count, with whatever only it reaches: on
+      `%srfi-27-mrg32k3a-pack-state` and `-random-state`, 2,971 → 2,969.
+    - *The decision.* The language's share becomes 600, a bound of 3,300:
+      329 over Linux's count, as the 297 of M11-09, so the bound still
+      catches hundreds of methods at once. Three rules keep it so:
+      1. *A Java primitive costs as few methods as its speed needs* (any
+         area's, M15's SRFI groups' most): primitives of one shape share a
+         node class, their operation a final field that partial evaluation
+         folds (SRFI 143's `FxBinary`, SRFI 160's classes); a cold
+         primitive, one that makes or walks a whole structure once, does
+         I/O or a system call, or spends its time in a Java library, puts
+         its whole `invoke` behind `@TruffleBoundary`; a new Java value
+         type costs about 10 methods of interop exports, which its task's
+         decision counts.
+      2. *A floor of 100.* `//tests:compile_bound_native` fails when the
+         count is less than 100 under `//:scheme-native`'s bound, saying
+         so, though the image still builds: two PRs in parallel that each
+         pass with a few dozen methods still leave the image under its
+         bound.
+      3. *The PR that crosses the floor raises the share*, by hundreds, to
+         a margin of about 300 again, with the per-class diff of
+         `-H:+PrintRuntimeCompileMethods`'s lists against this record's as
+         its evidence.
+
+      The 9 M15 tasks with primitives so far added about 20 methods each.
+      18 more add Java (docs/srfi.md's J and T rows: M15-23, -33, -34,
+      -42, -44, -47, -48, -49, -53, -59, -60, -61, -62, -63, -66, -67, -68
+      and -77): about 360 at that rate, about 250 with rule 1, which
+      leaves the I/O and system ones (M15-61 to -63, -66, -68) near none.
+      So the floor comes near M15's end, and the threads group (M16) is
+      the next raise. *Rejected:* a share sized to all of M15 (700 to 800:
+      a margin of 430 to 530 would pass a missing boundary's 300 methods
+      today); boundaries on the merged groups' cold primitives (at most
+      about 15 methods, in files their groups own); one interop export
+      shared by the value types (perhaps 150 methods, a change to the
+      runtime's 29 value types: a follow-up, measured first).
   - Numbers on an Apple M3 Max (16 cores, macOS), median of 10 runs; the
     JVM launcher is the `java` command `bazel-bin/scheme` runs (M6-06;
     since M7-05 the first context restores the prelude image, which D13
