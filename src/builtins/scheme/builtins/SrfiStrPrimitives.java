@@ -268,9 +268,13 @@ final class SrfiStrPrimitives {
         return Arrays.copyOf(out, n);
     }
 
-    /** A char-set's bits, a primitive's argument; only {@code (srfi 14)} passes them. */
+    /**
+     * A char-set's bits, a primitive's argument; only {@code (srfi 14)} passes them, but a program
+     * that imports {@code (r7rs %primitives)} could pass any immutable bytevector, whose length is
+     * checked so that reading its bounds stays within it.
+     */
     static byte[] bitsArg(String who, int position, Object value) {
-        if (value instanceof SBytevector bv && bv.immutable) {
+        if (value instanceof SBytevector bv && bv.immutable && (bv.bytes.length & 3) == 0) {
             return bv.bytes;
         }
         throw ControlPrimitives.notA(who, position, "char-set's bits", value);
