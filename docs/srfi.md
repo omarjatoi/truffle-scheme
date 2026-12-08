@@ -149,9 +149,11 @@ Don't edit it by hand.
 | SRFI 31 | `rec.scm` (r7rs-program) | 14 | 14 | 0 |
 | SRFI 43 | `vectors.scm` (r7rs-program) | 117 | 117 | 0 |
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
+| SRFI 69 | `test.sld` (chibi-test) | 85 | 85 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 95 | `chibi.scm` (r7rs-program), `sort.scm` (r7rs-program), `merge.scm` (r7rs-program) | 84 | 84 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
+| SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
 | SRFI 129 | `titlecase.scm` (r7rs-program), `departures.scm` (r7rs-program) | 40 | 40 | 0 |
 | SRFI 130 | `srfi-130-test.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 887 | 887 | 0 |
@@ -179,7 +181,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **9028** | **9027** | **1** |
+| **Total** | | **9536** | **9535** | **1** |
 <!-- srfi-tests:end -->
 
 ## The survey
@@ -197,7 +199,7 @@ Don't edit it by hand.
 | 9 | Defining Record Types | b | INF | — | `records`² | yes |  | R7RS's `define-record-type`; re-export. |
 | 10 | #, external form | d | — | — | — |  |  | `#,(tag datum ...)` calls a Scheme constructor from `define-reader-ctor`'s table while reading: the reader is a Java leaf (D5) and can't call Scheme, and the table is global reader state. |
 | 11 | Syntax for receiving multiple values | b | INF | — | `let-values` | yes |  | R7RS's `let-values`, `let*-values`; re-export. |
-| 13 | String Libraries | a | STR | J | `strings`² |  |  | Sample implementation (Shivers), the kernel 130 and 152 include, its searches, prefixes and hashes Java primitives. Its `string-map`, `string-for-each`, `string-upcase` and `string-downcase` take a start and an end, so those are its own bindings; `string-copy!`, `string-copy`, `string->list` and `string-fill!` are R7RS's, which take its arguments. Ours: its repository has no tests. |
+| 13 | String Libraries | a | STR | S | `strings`² |  |  | Sample implementation (Shivers). Shares its kernel with 130 and 152; its `string-map`, `string-for-each` and `string-copy!` signatures differ from R7RS's, so those are its own bindings. |
 | 14 | Character-set Library | a | STR | J | `char-sets` | yes | yes | Char-sets over the JDK's Unicode tables (D9): an inversion list in a bytevector, in a record, with primitives for the binary set algebra; the n-ary algebra and all that calls a procedure in Scheme. chibi's `test.sld` and ours: the repository's test assumes Latin-1's `char-set:digit`. |
 | 16 | Syntax for procedures of variable arity | b | INF | — | `case-lambda` | yes |  | `(scheme case-lambda)`; re-export. |
 | 17 | Generalized set! | a | SYN | S | `generalized-set!` |  |  | Exports its own `set!` (a `syntax-rules` over the core form) and `setter`, whose table of setters is keyed on procedures (`eq?`). |
@@ -241,7 +243,7 @@ Don't edit it by hand.
 | 64 | A Scheme API for test suites | a | TEST | S | `testing` | yes | yes | The test API: sample implementation (Taylan Kammer's). First, since vendored suites use it. |
 | 66 | Octet Vectors | a | VEC | S | `octet-vectors` |  |  | Octet vectors are bytevectors: renames of R7RS's bytevector procedures plus `u8vector-compare`. |
 | 67 | Compare Procedures | a | HASH | S | `compare-procedures` |  |  | Compare procedures; sample implementation and examples. |
-| 69 | Basic hash tables | c | HASH | S | `basic-hash-tables` | yes |  | Superseded by 125, which keeps 69's names as deprecated: `(srfi 69)` re-exports them. |
+| 69 | Basic hash tables | c | HASH | S | `basic-hash-tables` | yes |  | Superseded by 125, which keeps 69's names as deprecated: `(srfi 69)` re-exports them, but for SRFI 69's own `make-hash-table`, `alist->hash-table`, `hash-table-copy` and `hash` (D21, "Hash tables"). |
 | 70 | Numbers | d | — | — | — |  |  | Rewrites R5RS's numbers chapter, not a library; R7RS §6.2 is ours (SRFI 261's reason). |
 | 71 | Extended LET-syntax for multiple values | a | SYN | S | `let`² |  |  | Exports its own `let`, `let*`, `letrec` with `(values ...)` clauses. |
 | 72 | Hygienic macros | d | — | — | — |  | yes | A syntax-case macro system; the maintainer excluded `syntax-case`. |
@@ -281,7 +283,7 @@ Don't edit it by hand.
 | 127 | Lazy Sequences | a | GEN | S | `lazy-sequences` | yes | yes | Lazy sequences over 158; sample implementation and tests (MIT). |
 | 128 | Comparators (reduced) | a | HASH | S | `comparators`² | yes | yes | Comparators (with 162's additions); `default-hash`, `string-hash` as Java primitives. Sample implementation and tests (MIT). |
 | 129 | Titlecase procedures | a | STR | J | `titlecase` | yes | yes | `char-title-case?`, `char-titlecase`, `string-titlecase` over the JDK's tables, word breaks as the SRFI defines them. |
-| 130 | Cursor-based string library | a | STR | J | `string-cursors` | yes | yes | Cursor strings: cursors are indexes, which the SRFI permits; 13's kernel. Upstream tests, each check counted, with the ASCII strings their results are written for, and ours. |
+| 130 | Cursor-based string library | a | STR | S | `string-cursors` | yes | yes | Cursor strings: cursors are indexes, which the SRFI permits; shares 13's kernel. Upstream tests. |
 | 131 | ERR5RS Record Syntax (reduced) | a | REC | S | `records`² |  |  | Reduced ERR5RS record syntax over 99's runtime. |
 | 132 | Sort Libraries | a | LIST | S | `sorting` | yes | yes | Sort libraries: the sample implementation's merge and quick sorts in Scheme (the comparison is a user procedure, rule 1). Upstream tests. |
 | 133 | Vector Library (R7RS-compatible) | a | VEC | S | `vectors`² | yes | yes | Vector library; R7RS's `vector-map`, `vector-fill!`, ... re-exported. Sample implementation and tests (MIT). |
@@ -298,11 +300,11 @@ Don't edit it by hand.
 | 145 | Assumptions | a | SYN | S | `assume` | yes |  | `assume`: checks its expression always (the SRFI permits it). |
 | 146 | Mappings | a | HASH | S | `mappings` | yes | yes | Mappings: red-black trees and `(srfi 146 hash)`'s HAMT, sample implementation (MIT) over 128. Upstream tests. |
 | 147 | Custom macro transformers | a | EXP | X | — | yes | yes | Custom macro transformers: a transformer spec may be a keyword or a macro use that expands into one; `define-syntax`, `let-syntax`, `letrec-syntax` exported with that rule. |
-| 148 | Eager syntax-rules | a | EXP | S | — |  | yes | Eager `syntax-rules`: the sample implementation, over 147. Its test imports `(srfi 2)`. |
-| 149 | Basic Syntax-rules Template Extensions | a | EXP | X | — |  |  | `syntax-rules` with more ellipses in templates, which (scheme base)'s already has (D3, "Template extensions"; D18): `(srfi 149)` re-exports it. |
+| 148 | Eager syntax-rules | a | EXP | S | — |  | yes | Eager `syntax-rules`: the sample implementation, over 147. |
+| 149 | Basic Syntax-rules Template Extensions | a | EXP | X | — |  |  | `syntax-rules` with more ellipses in templates: a variant `(srfi 149)` exports, since D18 keeps the base `syntax-rules`'s syntax errors for them. |
 | 150 | Hygienic ERR5RS Record Syntax (reduced) | a | REC | X | — |  | yes | Hygienic record field names: `define-record-type` whose field names are identifiers, over 99's runtime. |
 | 151 | Bitwise Operations | a | NUM | J | `bitwise-operations` | yes | yes | Bitwise operations on `long` and `SBigInteger` as Bytecode DSL operations. Upstream tests. |
-| 152 | String Library (reduced) | a | STR | J | `strings`² |  | yes | Reduced string library on 13's kernel; R7RS's string procedures re-exported, `string-map` and the comparisons among them (so not its sample's extensions). Upstream tests and ours. |
+| 152 | String Library (reduced) | a | STR | S | `strings`² |  | yes | Reduced string library on 13's kernel; R7RS's string procedures re-exported. |
 | 153 | Ordered Sets | a | HASH | S | `ordered-sets` |  | yes | Ordered sets over 128; sample implementation and tests. |
 | 156 | Syntactic combiners for binary predicates | a | SYN | S | `predicate-combiners` |  | yes | `is`, `isnt`, `syntax-rules`. |
 | 158 | Generators and Accumulators | a | GEN | S | `generators-and-accumulators` | yes | yes | Generators and accumulators (with 221's additions). `make-coroutine-generator` captures a continuation per value: the torture modes and a loop's allocation matter (D12). Sample implementation (MIT). |

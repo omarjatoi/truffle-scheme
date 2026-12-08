@@ -1,0 +1,9 @@
+# SRFI 125: ours, beside its repository's test (tests/srfi/125/tables-test.sps, counted by its
+# end): the same operations (battery.scm, included) on a table over each built-in equivalence and
+# over the program's procedures, a table's order, walks and continuations, and the errors
+# (tests/srfi-ours/README.md). Five files, not one: each takes under a minute compiled at once.
+file	built-in.scm	r7rs-program	133
+file	built-in-strings.scm	r7rs-program	86
+file	user.scm	r7rs-program	121
+file	default-comparator.scm	r7rs-program	43
+file	tables.scm	r7rs-program	39

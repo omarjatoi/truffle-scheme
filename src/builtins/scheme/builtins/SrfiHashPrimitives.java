@@ -10,12 +10,15 @@ import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import scheme.runtime.PrimitiveNode;
 import scheme.runtime.PrimitiveSpec;
 import scheme.runtime.PrimitiveSpec.Result;
+import scheme.runtime.Intrinsics;
 import scheme.runtime.SchemeError;
+import scheme.runtime.value.MultipleValues;
 import scheme.runtime.value.SBigInteger;
 import scheme.runtime.value.SBytevector;
 import scheme.runtime.value.SChar;
 import scheme.runtime.value.SComplex;
 import scheme.runtime.value.SConstant;
+import scheme.runtime.value.SHashTable;
 import scheme.runtime.value.SPair;
 import scheme.runtime.value.SRational;
 import scheme.runtime.value.SString;
@@ -52,6 +55,13 @@ import scheme.runtime.value.SVector;
  * The hashes are below {@link #HASH_BOUND}, {@code (hash-bound)}, and depend on the salt,
  * {@code (hash-salt)}, which is fixed: the same in every run, so that a program's hashes, and the
  * order of a hash table's entries, are too (SRFI 128 lets an implementation say so).
+ *
+ * <p>
+ * SRFI 125's hash tables (plan.md M15-22; design.md D21, "Hash tables"), {@link SHashTable}s: the
+ * built-in equivalences ({@link Equivalences}), which hash and compare keys calling nothing, and
+ * the primitives (srfi 125)'s Scheme calls. These never call the hash function or the equality
+ * predicate of a table over another equivalence: they read and change its entries once Scheme has
+ * found the key (AGENTS.md rule 1).
  */
 final class SrfiHashPrimitives {
 
@@ -82,7 +92,35 @@ final class SrfiHashPrimitives {
         SYMBOL_HASH("%srfi-128-symbol-hash", 1, 2),
         NUMBER_HASH("%srfi-128-number-hash", 1, 2),
         DEFAULT_HASH("%srfi-128-default-hash", 1, 3),
-        DEFAULT_HASH_LEAVES("%srfi-128-default-hash-leaves", 1, 1, Result.NEW_LIST);
+        DEFAULT_HASH_LEAVES("%srfi-128-default-hash-leaves", 1, 1, Result.NEW_LIST),
+        // SRFI 125, Intermediate hash tables
+        MAKE_TABLE("%srfi-125-make", 5, 5, Result.NEW_OBJECT),
+        IS_TABLE("%srfi-125-hash-table?", 1, 1),
+        IS_USER_TABLE("%srfi-125-user?", 1, 1),
+        REF("%srfi-125-builtin-ref", 3, 3),
+        SET("%srfi-125-builtin-set!", 3, 3),
+        ADD("%srfi-125-builtin-add!", 3, 3),
+        DELETE("%srfi-125-builtin-delete!", 2, 2),
+        CANDIDATES("%srfi-125-candidates", 2, 2, Result.NEW_LIST),
+        STORED_REF("%srfi-125-stored-ref", 4, 4),
+        STORED_SET("%srfi-125-stored-set!", 4, 4),
+        STORED_DELETE("%srfi-125-stored-delete!", 3, 3),
+        SIZE("%srfi-125-hash-table-size", 1, 1),
+        IS_MUTABLE("%srfi-125-hash-table-mutable?", 1, 1),
+        CLEAR("%srfi-125-hash-table-clear!", 1, 1),
+        COPY("%srfi-125-copy", 3, 3, Result.NEW_OBJECT),
+        ENTRIES("%srfi-125-entries", 1, 1, Result.NEW_OBJECT),
+        KEYS("%srfi-125-hash-table-keys", 1, 1, Result.NEW_LIST),
+        VALUES("%srfi-125-hash-table-values", 1, 1, Result.NEW_LIST),
+        TO_ALIST("%srfi-125-hash-table->alist", 1, 1, Result.NEW_LIST),
+        POP("%srfi-125-hash-table-pop!", 1, 1),
+        EQUALITY("%srfi-125-equality", 1, 1),
+        HASH_FUNCTION("%srfi-125-hash-function", 1, 1),
+        TYPE_TEST("%srfi-125-type-test", 1, 1),
+        EQ_HASH("%srfi-125-hash-by-identity", 1, 2),
+        EQV_HASH("%srfi-125-eqv-hash", 1, 2),
+        EQUAL_HASH("%srfi-125-equal-hash", 1, 2),
+        HASH("%srfi-69-hash", 1, 2);
 
         final PrimitiveSpec spec;
 
@@ -120,6 +158,60 @@ final class SrfiHashPrimitives {
                     return new DefaultHash();
                 case DEFAULT_HASH_LEAVES:
                     return new DefaultHashLeaves();
+                case MAKE_TABLE:
+                    return new MakeTable();
+                case IS_TABLE:
+                    return new TableQuery(false);
+                case IS_USER_TABLE:
+                    return new TableQuery(true);
+                case REF:
+                    return new Ref();
+                case SET:
+                    return new Put();
+                case ADD:
+                    return new Add();
+                case DELETE:
+                    return new Delete();
+                case CANDIDATES:
+                    return new Candidates();
+                case STORED_REF:
+                    return new StoredRef();
+                case STORED_SET:
+                    return new StoredSet();
+                case STORED_DELETE:
+                    return new StoredDelete();
+                case SIZE:
+                    return new Whole(Whole.SIZE);
+                case IS_MUTABLE:
+                    return new Whole(Whole.MUTABLE);
+                case CLEAR:
+                    return new Whole(Whole.CLEAR);
+                case ENTRIES:
+                    return new Whole(Whole.ENTRIES);
+                case KEYS:
+                    return new Whole(Whole.KEYS);
+                case VALUES:
+                    return new Whole(Whole.VALUES);
+                case TO_ALIST:
+                    return new Whole(Whole.ALIST);
+                case POP:
+                    return new Whole(Whole.POP);
+                case EQUALITY:
+                    return new Whole(Whole.EQUALITY);
+                case HASH_FUNCTION:
+                    return new Whole(Whole.HASH_FUNCTION);
+                case TYPE_TEST:
+                    return new Whole(Whole.TYPE_TEST);
+                case COPY:
+                    return new Copy();
+                case EQ_HASH:
+                    return new IdentityHash("hash-by-identity", false);
+                case EQV_HASH:
+                    return new IdentityHash("eqv-hash", true);
+                case EQUAL_HASH:
+                    return new EqualHash("equal-hash");
+                case HASH:
+                    return new EqualHash("hash");
                 default:
                     throw new IllegalStateException(name());
             }
@@ -156,6 +248,8 @@ final class SrfiHashPrimitives {
     private static final long OTHER = seed(16);
     /** What a node past the budget adds to its parent's hash. */
     private static final long CUTOFF = seed(17);
+    private static final long IDENTITY = seed(18);
+    private static final long FLONUM_BITS = seed(19);
 
     private static long seed(int kind) {
         return mix(SALT ^ ((long) kind << 32));
@@ -415,6 +509,9 @@ final class SrfiHashPrimitives {
             collect.add(x);
             return 0;
         }
+        if (others == BY_IDENTITY) {
+            return identityHash(x);
+        }
         if (others == null) {
             return finish(OTHER);
         }
@@ -443,6 +540,152 @@ final class SrfiHashPrimitives {
             return hash;
         }
         throw ControlPrimitives.notA(who, position, "positive exact integer", bound);
+    }
+
+    // ---- SRFI 125's hashes and equivalences ---------------------------------------------------------
+
+    /** {@link #defaultHash}'s {@code others} for {@code equal?}'s hash: each "other" value by identity. */
+    private static final Object[] BY_IDENTITY = new Object[0];
+
+    /**
+     * A value's hash by its identity hash code, which a collection never changes (design.md D21,
+     * "Hash tables").
+     */
+    static long identityHash(Object x) {
+        return finish(combine(IDENTITY, System.identityHashCode(x)));
+    }
+
+    /**
+     * {@code eq?}'s hash: by value for what {@code eq?} compares by value (fixnums, flonums,
+     * characters, booleans: design.md D1), by identity for the rest. With {@code eqv},
+     * {@code eqv?}'s: the other numbers by value too.
+     */
+    static long identityHash(Object x, boolean eqv) {
+        if (x instanceof Long l) {
+            return integerHash(l);
+        }
+        if (x instanceof Double d) {
+            // eq? and eqv? compare flonums' bits, every NaN the same (Intrinsics.sameDouble).
+            return finish(combine(FLONUM_BITS, Double.doubleToLongBits(d)));
+        }
+        if (x instanceof SChar c) {
+            return charHash(c.codePoint);
+        }
+        if (x instanceof Boolean b) {
+            return booleanHash(b);
+        }
+        if (eqv && (x instanceof SBigInteger || x instanceof SRational || x instanceof SComplex)) {
+            return numberHash(x);
+        }
+        return identityHash(x);
+    }
+
+    /**
+     * {@code equal?}'s hash: {@code default-hash}'s walk, but each value {@code equal?} compares
+     * with {@code eqv?} (a record, a procedure, ...) hashes by identity, where {@code default-hash}
+     * gives all of them one hash.
+     */
+    @TruffleBoundary
+    static long equalHash(Object x) {
+        return defaultHash(x, BY_IDENTITY, null);
+    }
+
+    /** The equivalences a table compares its keys with in Java, calling nothing. */
+    enum Equivalences implements SHashTable.Equivalence {
+        EQ,
+        EQV,
+        EQUAL,
+        STRING,
+        STRING_CI;
+
+        @Override
+        public int hash(Object key) {
+            switch (this) {
+                case EQ:
+                    return (int) identityHash(key, false);
+                case EQV:
+                    return (int) identityHash(key, true);
+                case EQUAL:
+                    return (int) equalHash(key);
+                case STRING:
+                    return (int) stringHash(string(key));
+                default:
+                    return (int) stringCiHash(string(key));
+            }
+        }
+
+        private static SString string(Object key) {
+            if (key instanceof SString s) {
+                return s;
+            }
+            throw SchemeError.of("hash table: a key of a table over string=? or string-ci=? is not a string", key);
+        }
+
+        @Override
+        public boolean same(Object stored, Object key) {
+            switch (this) {
+                case EQ:
+                    return Intrinsics.eq(stored, key);
+                case EQV:
+                    return ControlPrimitives.Eqv.eqv(stored, key);
+                case EQUAL:
+                case STRING:
+                    return ControlPrimitives.Equal.equal(stored, key);
+                default:
+                    return CharStringPrimitives.foldString((SString) stored).equals(CharStringPrimitives.foldString((SString) key));
+            }
+        }
+    }
+
+    /** The table {@code x}, the first argument of {@code who}, or an error. */
+    static SHashTable table(String who, Object x) {
+        if (x instanceof SHashTable t) {
+            return t;
+        }
+        throw ControlPrimitives.notA(who, 1, "hash table", x);
+    }
+
+    /** The table {@code x}, which {@code who} changes: an error if it is immutable. */
+    static SHashTable mutableTable(String who, Object x) {
+        SHashTable t = table(who, x);
+        if (!t.isMutable()) {
+            throw tableError(who, ": the hash table is immutable", t);
+        }
+        return t;
+    }
+
+    /**
+     * The table {@code x}, which must be over a built-in equivalence ({@code builtin}) or over
+     * another ((srfi 125) calls each primitive only on its kind of table), and mutable if
+     * {@code mutate}.
+     */
+    static SHashTable table(String who, Object x, boolean builtin, boolean mutate) {
+        SHashTable t = mutate ? mutableTable(who, x) : table(who, x);
+        if ((t.equivalence != null) != builtin) {
+            throw tableError(who, builtin ? ": the hash table's equivalence is not built in" : ": the hash table's equivalence is built in", t);
+        }
+        return t;
+    }
+
+    @TruffleBoundary
+    private static SchemeError tableError(String who, String what, Object irritant) {
+        return SchemeError.of(who + what, irritant);
+    }
+
+    /** A hash function's result, an exact integer, as a table's hash. */
+    static int userHash(Object h) {
+        if (h instanceof Long l) {
+            return Long.hashCode(l);
+        }
+        if (h instanceof SBigInteger b) {
+            return bigHash(b);
+        }
+        throw SchemeError.of("hash table: the hash function returned no exact integer", h);
+    }
+
+    @TruffleBoundary
+    private static int bigHash(SBigInteger b) {
+        return b.value.hashCode();
     }
 
     // ---- The primitives --------------------------------------------------------------------------
@@ -561,6 +804,229 @@ final class SrfiHashPrimitives {
                 list = new SPair(out.get(i), list);
             }
             return list;
+        }
+    }
+
+    /**
+     * {@code (%srfi-125-make kind equality hash type-test capacity)}: a new mutable table, over the
+     * built-in equivalence {@code kind} (0 {@code eq?}, 1 {@code eqv?}, 2 {@code equal?}, 3
+     * {@code string=?}, 4 {@code string-ci=?}) or, for 5, over {@code equality}, whose
+     * {@code hash} and {@code type-test} ({@code #f} for none) (srfi 125)'s Scheme calls; with room
+     * for {@code capacity} entries before it grows. {@code equality} and {@code hash} are kept for
+     * reflection either way.
+     */
+    static final class MakeTable extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return make(args[1], args[2], args[3], args[4], args[5]);
+        }
+
+        @TruffleBoundary
+        private static SHashTable make(Object kind, Object equality, Object hash, Object typeTest, Object capacity) {
+            if (!(kind instanceof Long k && k >= 0 && k <= 5)) {
+                throw ControlPrimitives.notA("make-hash-table", 1, "kind of hash table, 0 to 5", kind);
+            }
+            if (!(capacity instanceof Long c && c >= 0)) {
+                throw ControlPrimitives.notA("make-hash-table", 5, "non-negative fixnum", capacity);
+            }
+            SHashTable.Equivalence equivalence = k == 5 ? null : Equivalences.values()[(int) (long) k];
+            return new SHashTable(equivalence, equality, hash, typeTest, (int) Math.min(c, 1 << 29));
+        }
+    }
+
+    /** {@code (%srfi-125-hash-table? obj)}, and {@code (%srfi-125-user? obj)}: a table over another equivalence. */
+    static final class TableQuery extends PrimitiveNode {
+        private final boolean user;
+
+        TableQuery(boolean user) {
+            this.user = user;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            return args[1] instanceof SHashTable t && (!user || t.equivalence == null);
+        }
+    }
+
+    /** {@code (%srfi-125-builtin-ref table key default)}: a built-in table's value of key, or default. */
+    static final class Ref extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-ref", args[1], true, false).get(args[2], args[3]);
+        }
+    }
+
+    /** {@code (%srfi-125-builtin-set! table key value)}: associates value with key in a built-in table. */
+    static final class Put extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            table("hash-table-set!", args[1], true, true).put(args[2], args[3]);
+            return SConstant.UNSPECIFIED;
+        }
+    }
+
+    /**
+     * {@code (%srfi-125-builtin-add! table key value)}: associates value with key in a built-in
+     * table if key has no association; whether it had none.
+     */
+    static final class Add extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-set!", args[1], true, true).putIfAbsent(args[2], args[3]);
+        }
+    }
+
+    /** {@code (%srfi-125-builtin-delete! table key)}: deletes key's association; whether there was one. */
+    static final class Delete extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-delete!", args[1], true, true).remove(args[2]);
+        }
+    }
+
+    /**
+     * {@code (%srfi-125-candidates table hash)}: the keys a table over another equivalence holds
+     * under {@code hash}, its hash function's result, as a new list, for (srfi 125) to compare
+     * with the table's equality predicate.
+     */
+    static final class Candidates extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-ref", args[1], false, false).candidates(userHash(args[2]));
+        }
+    }
+
+    /** {@code (%srfi-125-stored-ref table key hash default)}: the value of the stored key key, or default. */
+    static final class StoredRef extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-ref", args[1], false, false).getStored(args[2], userHash(args[3]), args[4]);
+        }
+    }
+
+    /**
+     * {@code (%srfi-125-stored-set! table key hash value)}: associates value with the stored key
+     * key, or adds key under hash, a key the equality predicate calls no stored key the same.
+     */
+    static final class StoredSet extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            table("hash-table-set!", args[1], false, true).putStored(args[2], userHash(args[3]), args[4]);
+            return SConstant.UNSPECIFIED;
+        }
+    }
+
+    /** {@code (%srfi-125-stored-delete! table key hash)}: deletes the stored key key's entry; whether there was one. */
+    static final class StoredDelete extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-delete!", args[1], false, true).removeStored(args[2], userHash(args[3]));
+        }
+    }
+
+    /** The primitives on a whole table, of either kind, named after the procedures that call them. */
+    static final class Whole extends PrimitiveNode {
+        static final int SIZE = 0;
+        static final int MUTABLE = 1;
+        static final int CLEAR = 2;
+        static final int ENTRIES = 3;
+        static final int KEYS = 4;
+        static final int VALUES = 5;
+        static final int ALIST = 6;
+        static final int POP = 7;
+        static final int EQUALITY = 8;
+        static final int HASH_FUNCTION = 9;
+        static final int TYPE_TEST = 10;
+
+        private final int op;
+
+        Whole(int op) {
+            this.op = op;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            switch (op) {
+                case SIZE:
+                    return (long) table("hash-table-size", args[1]).size();
+                case MUTABLE:
+                    return table("hash-table-mutable?", args[1]).isMutable();
+                case CLEAR:
+                    mutableTable("hash-table-clear!", args[1]).clear();
+                    return SConstant.UNSPECIFIED;
+                case ENTRIES:
+                    return table("hash-table-for-each", args[1]).entries();
+                case KEYS:
+                    return table("hash-table-keys", args[1]).list(SHashTable.Part.KEYS);
+                case VALUES:
+                    return table("hash-table-values", args[1]).list(SHashTable.Part.VALUES);
+                case ALIST:
+                    return table("hash-table->alist", args[1]).list(SHashTable.Part.PAIRS);
+                case POP:
+                    return pop(mutableTable("hash-table-pop!", args[1]));
+                case EQUALITY:
+                    return table("hash-table-equivalence-function", args[1]).equality;
+                case HASH_FUNCTION:
+                    return table("hash-table-hash-function", args[1]).hashFunction;
+                default:
+                    return table("hash-table-set!", args[1]).typeTest;
+            }
+        }
+
+        private static Object pop(SHashTable t) {
+            Object[] entry = t.pop();
+            if (entry == null) {
+                throw SchemeError.of("hash-table-pop!: the hash table is empty", t);
+            }
+            return new MultipleValues(entry);
+        }
+    }
+
+    /** {@code (%srfi-125-copy table mutable? empty?)}: a new table with table's equivalence, and its entries unless empty?. */
+    static final class Copy extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return table("hash-table-copy", args[1]).copy(args[2] != Boolean.FALSE, args[3] != Boolean.FALSE);
+        }
+    }
+
+    /** {@code (hash-by-identity obj [bound])}, {@code eq?}'s hash, and {@code eqv?}'s. */
+    static final class IdentityHash extends PrimitiveNode {
+        private final String name;
+        private final boolean eqv;
+
+        IdentityHash(String name, boolean eqv) {
+            this.name = name;
+            this.eqv = eqv;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            long h = hash(args[1], eqv);
+            return args.length > 2 ? bounded(name, 2, h, args[2]) : h;
+        }
+
+        @TruffleBoundary
+        private static long hash(Object x, boolean eqv) {
+            return identityHash(x, eqv);
+        }
+    }
+
+    /**
+     * {@code (equal-hash obj [bound])}, and SRFI 69's {@code hash}: {@code equal?}'s hash
+     * ({@link #equalHash}).
+     */
+    static final class EqualHash extends PrimitiveNode {
+        private final String name;
+
+        EqualHash(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            long h = equalHash(args[1]);
+            return args.length > 2 ? bounded(name, 2, h, args[2]) : h;
         }
     }
 }

@@ -2949,7 +2949,7 @@ list below missed it.
     of value (numbers of each kind and exactness, characters, strings,
     symbols, pairs, vectors, bytevectors, records), and ends on a circular
     list and a deep structure (rule 4).
-- [ ] **M15-22 · Hash tables: SRFI 125 and 69**
+- [x] **M15-22 · Hash tables: SRFI 125 and 69**
   - Depends on M15-21. 125 (D21, "Hash tables"): every table is one Java
     value; a table over `eq?`, `eqv?`, `equal?`, `string=?` or
     `string-ci=?` hashes and probes in Java and calls nothing; a table whose

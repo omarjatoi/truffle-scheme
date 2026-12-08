@@ -24,6 +24,7 @@ import scheme.runtime.value.SComplex;
 import scheme.runtime.value.SConstant;
 import scheme.runtime.value.SEnvironment;
 import scheme.runtime.value.SErrorObject;
+import scheme.runtime.value.SHashTable;
 import scheme.runtime.value.SPair;
 import scheme.runtime.value.SRational;
 import scheme.runtime.value.SPort;
@@ -321,6 +322,8 @@ public final class Printer {
             out.append("#<environment>");
         } else if (v instanceof SPromise) {
             out.append("#<promise>");
+        } else if (v instanceof SHashTable) {
+            out.append("#<hash-table>");
         } else if (v instanceof Continuation) {
             out.append("#<continuation>");
         } else if (v instanceof TruffleObject) {
