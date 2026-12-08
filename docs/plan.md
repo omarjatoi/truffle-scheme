@@ -3065,7 +3065,7 @@ list below missed it.
 
 **Vectors and bytevectors (VEC).**
 
-- [ ] **M15-36 · Vectors: SRFI 133, 43 and 223**
+- [x] **M15-36 · Vectors: SRFI 133, 43 and 223**
   - Depends on M15-03 and M15-07. 133 (the sample, MIT), re-exporting R7RS's
     `vector-map`, `vector-fill!` and the rest; 43, superseded but
     incompatible (its `vector-map` passes the index), from its own sample;
