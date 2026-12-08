@@ -233,12 +233,38 @@ public final class Expander {
         return resolve(topScope == null ? id : Syntax.addScope(id, topScope));
     }
 
-    /** {@code free-identifier=?}: whether two identifiers refer to the same binding, for transformers. */
+    /**
+     * {@code free-identifier=?}: whether two identifiers refer to the same binding, for transformers
+     * (a syntax-rules literal's match). R7RS §4.3.2: also "the two identifiers are equal and both
+     * have no lexical binding", though each resolves to its own unit's variable of the name.
+     */
     @TruffleBoundary
     public boolean freeIdentifierEquals(Object a, Object b) {
         Object x = resolve(a);
         Object y = resolve(b);
-        return x == y;
+        return x == y || symbol(a) == symbol(b) && hasNoBinding(a, x) && hasNoBinding(b, y);
+    }
+
+    /**
+     * Whether the identifier, which resolves to {@code binding}, has no binding: no import,
+     * definition or keyword binds it, so it is its unit's variable of that name, which nothing
+     * defines (a definition at the top level binds the cell itself, not always an entry: its unit's
+     * {@link #defines} it, or another unit, already run, gave it a value).
+     */
+    private boolean hasNoBinding(Object id, Object binding) {
+        if (!(binding instanceof GlobalCell cell) || cell.valueOrNull() != null || defined.contains(cell)) {
+            return false;
+        }
+        SSymbol name = symbol(id);
+        ScopeSet scopes = scopes(id);
+        for (SyntacticEnvironment env : new SyntacticEnvironment[]{local, top}) {
+            for (Entry entry : env.candidates(name)) {
+                if (entry.scopes().isSubsetOf(scopes)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /**
