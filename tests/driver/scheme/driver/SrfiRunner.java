@@ -11,8 +11,10 @@ import java.util.Map;
  * failing R6RS assert, a failing SRFI 64 test, fewer tests than chibi-scheme ran, a test that ends
  * early, a vendored-style test of (srfi 64) with a failing test-assert or of (srfi 78) with a
  * failing check, and an R6RS program whose copy of Larceny's test library reports failing tests
- * each fail it; every kind of file, every way of counting (SRFI 64's summaries of
- * two outermost groups summed), and a listed exception that fails, pass. tests/harness/check_srfi.py's {@code runner} checks harness.py's runner on the same
+ * each fail it, and so do parts of a vendored file (tests.tsv's parts row) whose table leaves a
+ * group out or whose tests don't add up to the file's; every kind of file, every way of counting
+ * (SRFI 64's summaries of two outermost groups summed), a listed exception that fails, and a
+ * vendored file run only in parts, pass. tests/harness/check_srfi.py's {@code runner} checks harness.py's runner on the same
  * fixtures.
  *
  * <p>
@@ -37,6 +39,9 @@ public final class SrfiRunner {
         EXPECTED.put(9008, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing test-assert");
         EXPECTED.put(9009, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    fails-78.scm");
         EXPECTED.put(9010, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    (+ 1 2)\n    (- 5 1)");
+        EXPECTED.put(9011, "");
+        EXPECTED.put(9012, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    part-1.scm\n    part-2.scm");
+        EXPECTED.put(9013, "the parts of whole.scm give 2 tests, where chibi-scheme's count (vendored.tsv) says 3");
     }
 
     public static void main(String[] args) throws Exception {

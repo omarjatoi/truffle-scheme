@@ -1,0 +1,5 @@
+# A fixture of the SRFI runner's own tests (tests/srfi-ours/README.md), in tests.tsv's form.
+# whole.scm in two parts, which run its groups each once.
+parts	whole.scm	part-1.scm	part-2.scm
+file	part-1.scm	r7rs-program	1
+file	part-2.scm	r7rs-program	2

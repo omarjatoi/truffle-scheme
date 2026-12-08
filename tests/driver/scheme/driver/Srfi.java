@@ -88,7 +88,8 @@ public final class Srfi {
     static Result check(Launch launch, Dirs dirs, int number, String mode) throws IOException, InterruptedException {
         Path vendored = dirs.vendored().resolve(String.valueOf(number));
         Path ours = dirs.ours().resolve(String.valueOf(number));
-        List<TestFile> files = files(number, vendored, ours);
+        List<String> problems = new ArrayList<>();
+        List<TestFile> files = files(number, vendored, ours, problems);
         if (files.isEmpty()) {
             throw Launch.fail("SRFI " + number + ": no test to run in " + vendored + " or " + ours);
         }
@@ -152,7 +153,9 @@ public final class Srfi {
         if (r.status() != 0 || messages.size() != files.size()) {
             throw Launch.fail("ConformanceRunner failed (exit " + r.status() + "); " + messages.size() + " of " + files.size() + " files ran:\n" + output);
         }
-        return judge(files, outputs, messages, exceptions(dirs.readme()).getOrDefault(number, List.of()), output);
+        Result judged = judge(files, outputs, messages, exceptions(dirs.readme()).getOrDefault(number, List.of()), output);
+        problems.addAll(judged.problems());
+        return new Result(judged.pass(), judged.total(), judged.expected(), problems, output);
     }
 
     /**
@@ -288,18 +291,28 @@ public final class Srfi {
 
     /**
      * The files of a SRFI that run, in order: vendored.tsv's, then tests.tsv's, each with its number
-     * of tests: tests.tsv's, else chibi's (vendored.tsv's chibi row), else one.
+     * of tests: tests.tsv's, else chibi's (vendored.tsv's chibi row), else one. A vendored file a
+     * {@code parts} row names doesn't run whole: the part programs of ours the row names run it,
+     * and their tests must add up to its own, where tests.tsv or chibi-scheme counts them (a
+     * problem, added to {@code problems}, if not).
      */
-    static List<TestFile> files(int number, Path vendored, Path ours) throws IOException {
+    static List<TestFile> files(int number, Path vendored, Path ours, List<String> problems) throws IOException {
+        Path tsv = ours.resolve("tests.tsv");
         Map<String, Integer> totals = new LinkedHashMap<>();
+        Map<String, List<String>> parts = new LinkedHashMap<>();
+        Map<String, Integer> mineTotals = new LinkedHashMap<>();
         List<TestFile> files = new ArrayList<>();
-        List<String[]> mine = rows(ours.resolve("tests.tsv"));
+        List<String[]> mine = rows(tsv);
         for (String[] row : mine) {
             switch (row[0]) {
                 case "tests" -> totals.put(row[1], Integer.valueOf(row[2]));
-                case "file" -> {
+                case "file" -> mineTotals.put(row[1], Integer.valueOf(row[3]));
+                case "parts" -> {
+                    if (row.length < 3 || parts.put(row[1], List.of(row).subList(2, row.length)) != null) {
+                        throw Launch.fail(tsv + ": a parts row names a vendored file once, and then its parts: " + String.join("\t", row));
+                    }
                 }
-                default -> throw Launch.fail(ours.resolve("tests.tsv") + ": unknown row " + String.join("\t", row));
+                default -> throw Launch.fail(tsv + ": unknown row " + String.join("\t", row));
             }
         }
         Map<String, Integer> chibi = new LinkedHashMap<>();
@@ -309,12 +322,33 @@ public final class Srfi {
                 chibi.put(row[1], Integer.valueOf(row[3]));
             }
         }
+        List<String> vendoredFiles = new ArrayList<>();
         for (String[] row : theirs) {
-            if (row[0].equals("file") && DRIVERS.containsKey(row[4])) {
+            if (row[0].equals("file")) {
+                vendoredFiles.add(row[1]);
+            }
+            if (row[0].equals("file") && DRIVERS.containsKey(row[4]) && !parts.containsKey(row[1])) {
                 String from = totals.containsKey(row[1]) ? "tests/srfi-ours/" + number + "/tests.tsv"
                                 : chibi.containsKey(row[1]) ? "chibi-scheme's count (vendored.tsv)" : "the default for a test counted by its end";
                 int total = totals.containsKey(row[1]) ? totals.get(row[1]) : chibi.getOrDefault(row[1], 1);
                 files.add(new TestFile(row[1], row[4], vendored.resolve(row[1]), total, from));
+            }
+        }
+        for (Map.Entry<String, List<String>> e : parts.entrySet()) {
+            String file = e.getKey();
+            if (!vendoredFiles.contains(file)) {
+                throw Launch.fail(tsv + ": parts of " + file + ", which tests/srfi/" + number + "/vendored.tsv doesn't name");
+            }
+            int sum = 0;
+            for (String part : e.getValue()) {
+                if (!mineTotals.containsKey(part)) {
+                    throw Launch.fail(tsv + ": " + part + ", a part of " + file + ", has no file row");
+                }
+                sum += mineTotals.get(part);
+            }
+            Integer whole = totals.containsKey(file) ? totals.get(file) : chibi.get(file);
+            if (whole != null && sum != whole) {
+                problems.add("the parts of " + file + " give " + sum + " tests, where " + (totals.containsKey(file) ? "its tests row" : "chibi-scheme's count (vendored.tsv)") + " says " + whole);
             }
         }
         for (String[] row : mine) {

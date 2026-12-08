@@ -91,6 +91,7 @@ Tab-separated, `#` comments; paths relative to the directory they are in:
 |---|---|---|
 | `file` | path, kind, tests | a test of ours, in `tests/srfi-ours/<N>/` |
 | `tests` | path, tests | a vendored file's number of tests, where chibi gives none (or not the same) |
+| `parts` | path, then the parts' paths | a vendored file that runs only in parts, the programs of ours its `file` rows name (below) |
 
 ## Adding a SRFI's tests
 
@@ -104,6 +105,26 @@ Tab-separated, `#` comments; paths relative to the directory they are in:
   implementation's top level, say): a program of ours in
   `tests/srfi-ours/<N>/` that includes it, with a `file` row; the vendored
   file stays as it is, and its `vendored.tsv` kind (`included`) runs nothing.
+- **Vendored, with a file too long to run whole** (over ConformanceRunner's
+  120 s compiled at once, whatever its kind): part programs of ours, each
+  with a `file` row and its number of tests, and a `parts` row that names
+  the vendored file and the parts, so no runner runs it whole. The parts'
+  tests must add up to the file's, where its `tests` row or chibi counts
+  them, or the target fails. A part reads the file as data and runs its
+  share in the interaction environment, through tests/lib's `(tests
+  parts)`, which refuses to run unless the parts table names each unit (a
+  test group, say) once:
+
+  ```scheme
+  ;; test-1.scm, part 1 of 3: the file's test groups in three runs of consecutive ones
+  (import (scheme base) (scheme eval) (scheme repl) (tests parts))
+  (eval '(import (chibi test)) (interaction-environment))  ; what the file uses but doesn't import
+  (run-part "test-1.scm" 3 1 (read-forms "test.scm") test-group-name)
+  ```
+
+  `parts` may be a list of parts instead, each a list of unit names;
+  `part-forms` gives a part's forms without running them, for a test whose
+  units are inside another form (a library's `run-tests`).
 - **Ours**: `tests/srfi-ours/<N>/` with the test files and a `tests.tsv`
   with a `file` row each; an R7RS program using `(srfi 64)`, `(srfi 78)` or
   the `(chibi test)` shim. A vendored SRFI may have them too, beside its
