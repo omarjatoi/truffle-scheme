@@ -2918,13 +2918,14 @@ list below missed it.
     symbols, pairs, vectors, bytevectors, records), and ends on a circular
     list and a deep structure (rule 4).
 - [ ] **M15-22 · Hash tables: SRFI 125 and 69**
-  - Depends on M15-21. 125: a table over `eq?`, `eqv?`, `equal?`, `string=?`
-    or `string-ci=?` is a Java value whose hashing and probing call nothing;
-    a table whose hash or equality is a user procedure is Scheme (open
-    addressing over vectors), and so are the procedures that take one
-    (`hash-table-update!`, `hash-table-fold`, ...), rule 1. 69, superseded:
-    `(srfi 69)` re-exports 125's deprecated names. Tests: its repository's
-    for 125; chibi's `test.sld` for 69.
+  - Depends on M15-21. 125 (D21, "Hash tables"): every table is one Java
+    value; a table over `eq?`, `eqv?`, `equal?`, `string=?` or
+    `string-ci=?` hashes and probes in Java and calls nothing; a table whose
+    equality is a user procedure keeps its entries in the same value, and
+    Scheme calls its hash function and equality, as it calls the procedures
+    that take one (`hash-table-update!`, `hash-table-fold`, ...), rule 1.
+    69, superseded: `(srfi 69)` re-exports 125's deprecated names. Tests:
+    its repository's for 125; chibi's `test.sld` for 69.
   - Changes the runtime's values and printer, if the table's value class
     lives there.
   - **Done when** the bar; 125's tests run on both kinds of table (a table

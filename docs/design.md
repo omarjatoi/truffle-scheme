@@ -8400,6 +8400,78 @@ test checks.
   //:r7rs -- status` and checked by `bazel test //...` as plan.md's status
   block is.
 
+**Hash tables** (M15-22: SRFI 125, and 69 over it; 126 and 250, M15-23,
+build on the same value):
+
+- *One Java value for every table*, `SHashTable` among the runtime's
+  values: a disjoint type, printed `#<hash-table>`, an opaque value to
+  interop (meta object `hash-table`), whatever its equivalence. Its entries
+  are in arrays in the order they were added (key, value, the key's hash),
+  with an index of open addressing over them, as CPython's dictionaries
+  have been since 3.6. So a table's order, which SRFI 125 leaves
+  unspecified, is the order its keys were added in, less those deleted,
+  the same in every run whatever the hashes (identity hash codes differ
+  from run to run, and `(hash-salt)` is fixed, M15-21). A deletion leaves
+  a hole, which the next resize compacts.
+- *Built-in equivalences: Java alone.* A table over `eq?`, `eqv?`,
+  `equal?`, `string=?` or `string-ci=?`, given as a procedure or as a
+  comparator's equality predicate (SRFI 128's `eq-comparator`,
+  `string-ci-comparator`, ...), or over `symbol=?` (as `eq?`: symbols are
+  interned), hashes and probes in a primitive that calls nothing. A hash
+  function given with one of them is kept for `hash-table-hash-function`
+  and never called: any hash function consistent with the equivalence makes
+  the same table, and SRFI 125 lets a table call it "zero, one, or more
+  times". The hashes: `eq?`'s and `eqv?`'s, of a value they compare by
+  identity, its identity hash code (`System.identityHashCode`), which a
+  collection never changes, so nothing is rehashed when the collector moves
+  a key (SRFI 125's "addresses as hashes", without its rehashing), and of
+  the numbers, characters and booleans D1's `eq?` compares by value, by
+  value. `equal?`'s is `default-hash`'s walk (M15-21: an explicit stack, a
+  budget of nodes, so it ends on circular structure), except that a value
+  `equal?` compares with `eqv?` (a record, a procedure, ...) hashes by
+  identity, not to `default-hash`'s one constant. `string=?`'s and
+  `string-ci=?`'s are `string-hash` and `string-ci-hash`.
+- *Any other equivalence: Scheme calls, Java stores* (rule 1). A table
+  whose equality predicate is another procedure (`=`, the default
+  comparator's, a program's) keeps its entries in the same arrays. (srfi
+  125)'s Scheme calls the comparator's type test and the hash function, a
+  primitive lists the keys stored under that hash, Scheme calls the
+  equality predicate on them, and a primitive reads, sets or deletes the
+  entry of the key it found (found by `eq?`, which D1 makes hold for a
+  fixnum read anew). What needs no equality is Java for both kinds: size,
+  copies, keys, values, `hash-table-pop!`, `hash-table-clear!`.
+- *The procedures that take procedures are Scheme*
+  (`hash-table-update!`, `-intern!`, `-fold`, `-for-each`, `-map!`,
+  `-prune!`, `-find`, `-count`, the set operations, ...): a walk is over a
+  snapshot, a fresh vector of the entries that a primitive copies, so a
+  procedure that mutates the table it walks (an error, SRFI 125) can't
+  break the walk, and a continuation captured in a walk and resumed (twice,
+  under torture) walks the rest of the same snapshot.
+- *Immutable tables*, as SRFI 125 and R6RS have them: `hash-table` and
+  `hash-table-copy` without a true second argument make one, and a mutator
+  raises an error on it. SRFI 69 has no immutable tables, so (srfi 69)
+  has its own `hash-table-copy` (a mutable copy), and its own
+  `make-hash-table` and `alist->hash-table`, whose equivalence defaults to
+  `equal?`; its other names are (srfi 125)'s.
+- *`make-hash-table`'s other arguments* (SRFI 125: "implementation-
+  dependent"): a non-negative exact integer is the initial capacity;
+  `thread-safe` holds, a context running one thread (until M16);
+  `weak-keys`, `weak-values`, `ephemeral-keys` and `ephemeral-values` raise
+  an error that says weak tables are SRFI 126's (M15-23), rather than
+  making a strong table (AGENTS.md's usability rule). Any other argument
+  means nothing and is accepted: SRFI 125's own test passes
+  `'random-argument`, `"ignored3"` and a vector, and expects a table.
+- *Rejected:* a table with a user's equivalence as Scheme over vectors
+  (plan.md's first idea for M15-22): two representations, so `hash-table?`
+  and every procedure on both, and the arrays written twice, where keeping
+  them in Java costs such a table a primitive call or two per operation,
+  beside its calls of the user's procedures. *Rejected:*
+  `java.util.HashMap` with a wrapper per key: an allocation per lookup, an
+  order that follows the hashes, and no place for Scheme to compare keys.
+  *Rejected:* a table over the default comparator as a built-in one: its
+  equality is Scheme's (numbers by `=`, the values of registered
+  comparators by theirs), so it is a table with a user's equivalence.
+
 **Decisions a task needs first**, each in a design PR of its own
 (AGENTS.md "Read first"):
 
