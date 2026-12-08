@@ -2953,14 +2953,17 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     torture; a deep recursion that marks every frame spills, and resumes
     the same way (rule 4). M15-59 adds marks to `tests/spec` and runs
     226's tests in every mode, as every suite does.
-  - *What a program that sets no mark pays: nothing per call* (the bar
-    M15-59 is held to). Calls, tail calls and returns are as before: the
-    request's specialization is inactive until a mark is set (a DSL state
-    bit compiled code folds), the foreign-call specialization gains a guard
-    on its own path only, and each frame's owner is an argument
-    (`frame.getArguments()`) the trampoline already has. A driver resuming
-    a segment tests the top node for null. Measured on the prototype
-    (below).
+  - *What a program that sets no mark may pay: nothing* (the bar M15-59
+    is held to: first runs and steady state, JIT and native, interleaved,
+    no slower, continuation-heavy programs included). By design, calls,
+    tail calls and returns are as before: the request's specialization is
+    inactive until a mark is set (a DSL state bit compiled code folds), the
+    foreign-call specialization gains a guard on its own path only, and
+    each frame's owner is an argument (`frame.getArguments()`) the
+    trampoline already has; a driver resuming a segment tests the top node
+    for null. The prototype meets this for programs that capture nothing,
+    and not yet for those that capture or escape a lot (below): closing
+    that gap is part of M15-59.
   - *Rejected:* a mark position counter bumped by every non-tail call
     (Racket BC's `cont_mark_pos`): a cost on every call (M9-02's stack-use
     counter alone made `fib` 1.06 times slower until its inlined check
@@ -3047,8 +3050,33 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   tail position, kept per frame across non-tail calls, a 100,000-iteration
   tail loop that marks every iteration with one node, a 200,000-deep
   marked recursion (it spills), and a continuation re-entered three times
-  inside two marked frames; so does every existing test.
-  XXMEASURED
+  inside two marked frames. Every existing test passes but
+  `PrimitiveRegistryTest`'s list of each primitive's error calls, which
+  its new primitives aren't in.
+  - *Measured.* Frozen copies of `main` (at #364) and of the prototype,
+    an Apple M3 Max shared with other agents, each run a process of 8
+    iterations of ecraven's harness with bench-check's inputs (and 10 of
+    four dynamic-environment loops of ours: `parameterize`, a caught
+    `raise` every seventh `guard`, `dynamic-wind`, a `call/cc` generator),
+    the first iteration and the median of the last six, medians over
+    interleaved rounds, every run started and ended below a 1-minute load
+    of 10. Five rounds of 15 programs (load 4.4-8.9): `fib`, `tak`,
+    `takl`, `cpstak`, `deriv`, `browse`, `mazefun`, `peval`, `string`,
+    and the `parameterize` and `dynamic-wind` loops within noise, JIT
+    (steady state 0.986-1.016 of `main`'s) and native (0.975-1.016,
+    `peval` 1.059 in one set and 1.014 in the next). Programs that capture
+    or escape did not: steady state, JIT and native, `fibc` 1.14 and 1.09,
+    `ctak` 1.04 and 1.05, the `guard` loop 1.09 and 1.01. Six rounds with
+    an A/A copy of `main` (load 4.9-8.5, one run that ended over 10 left
+    out): the copy's steady states 0.94-1.03 of `main`'s (geometric mean
+    0.989 JIT, 0.996 native), and the prototype again `fibc` 1.15 and 1.09, `ctak` 1.03 and 1.05,
+    `guard` 1.06 and 1.02, whether or not the driver tests for marks
+    before finding the resumed frame's owner. A third copy without the
+    request's specialization (five rounds, JIT) was as slow (`fibc` 1.16,
+    `ctak` 1.06, `guard` 1.06): the cost is not in the specialization but
+    in the owner threaded through the drivers' and `%call/ec`'s calls and
+    `DynEnv`'s extra field, which M15-59 measures apart before it builds on
+    them.
 
 ### D5. Java builtins never call Scheme
 
