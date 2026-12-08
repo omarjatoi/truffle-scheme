@@ -205,7 +205,7 @@ final class PromptDriver extends Node {
                             }
                             case TORTURE: {
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, markerOwner(frame)));
                                     return capture;
                                 }
                                 context.tortureCaptures++;
@@ -225,7 +225,7 @@ final class PromptDriver extends Node {
                             case SPILL: {
                                 // Only the root prompt resets the depth: inner prompts pass it on.
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, markerOwner(frame)));
                                     return capture;
                                 }
                                 context.spills++;
@@ -244,7 +244,7 @@ final class PromptDriver extends Node {
                             }
                             case FULL: {
                                 if (tag != Capture.ROOT_TAG) {
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, markerOwner(frame)));
                                     return capture;
                                 }
                                 Continuation k = Continuation.capture(capture.segmentsBefore(pending), capture.dynEnv, false, context);
@@ -265,7 +265,7 @@ final class PromptDriver extends Node {
                                     if (tag == Capture.ROOT_TAG) {
                                         throw noPrompt(capture.tag);
                                     }
-                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, frame.getArguments()));
+                                    capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, markerOwner(frame)));
                                     return capture;
                                 }
                                 SegmentList outer = pending;
@@ -472,9 +472,28 @@ final class PromptDriver extends Node {
         return frame.getValue(PENDING_SLOT) instanceof SegmentList pending ? ownerOf(pending.head) : frame.getArguments();
     }
 
-    /** The identity of a pending segment's frame, or of the frame of a prompt flattened into a marker. */
+    /**
+     * The identity of a pending segment's frame, or of the frame of a prompt flattened into a marker:
+     * the prompt's own ({@link #markerOwner}), or the marker, which stands for it from then on.
+     */
     static Object ownerOf(Object head) {
-        return head instanceof Capture.Segment segment ? segment.frame().getArguments() : ((Capture.PromptMarker) head).owner();
+        if (head instanceof Capture.Segment segment) {
+            return segment.frame().getArguments();
+        }
+        Capture.PromptMarker marker = (Capture.PromptMarker) head;
+        return marker.owner() != null ? marker.owner() : marker;
+    }
+
+    /**
+     * The owner a marker for this prompt keeps ({@link #ownerOf}): its frame's identity, the owner
+     * of any node of marks on the prompt's frame, or before any mark is set, none, and the marker
+     * stands for the frame. Not read until then: a reference to the frame's arguments here, in the
+     * driver's loop, would make a prompt inlined into its caller allocate the arguments array its
+     * call otherwise doesn't (design.md D4, "SRFI 226 and 248": a program that sets no mark pays
+     * nothing).
+     */
+    private Object markerOwner(VirtualFrame frame) {
+        return language().noMarks.isValid() ? null : frame.getArguments();
     }
 
     /** What the prelude's {@code %unwind-root} returns once it has run every after-thunk ({@link #leave}). */
