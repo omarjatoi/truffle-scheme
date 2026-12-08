@@ -43,7 +43,11 @@ library path. It passes when every file ran to its end and gave its number of
 tests, and every test passed but the SRFI's rows of `tests/srfi/README.md`'s
 Exceptions table, which must fail. `tests/driver/scheme/driver/Srfi.java` is
 the runner of the Bazel targets; `tests/harness/harness.py`'s `SrfiSuite`
-the same in Python, for the native launcher and `r7rs -- test --srfi`.
+the same in Python, for the native launcher and `r7rs -- test --srfi`. A
+target's log gives each file's time (`SRFI 132 (compile): departures.scm
+took 40.3 s`, the first file's with the JVM's start): ConformanceRunner gives
+a file 120 s, and a file compiled at once that takes more than about a minute
+on the executors runs in parts (below).
 
 ## Kinds, and how each runs
 

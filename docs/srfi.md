@@ -138,7 +138,7 @@ Don't edit it by hand.
 
 | SRFI | Files | Tests | Passing in each mode | Exceptions |
 |---|---|---:|---:|---:|
-| SRFI 1 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 178 | 178 | 0 |
+| SRFI 1 | `departures.scm` (r7rs-program), `test-1.scm` (r7rs-program), `test-2.scm` (r7rs-program), `test-3.scm` (r7rs-program), `test-4.scm` (r7rs-program) | 178 | 178 | 0 |
 | SRFI 2 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 4 | `shared.scm` (r7rs-program) | 194 | 192 | 2 |
 | SRFI 6 | `test.scm` (r7rs-program) | 11 | 11 | 0 |
@@ -174,7 +174,7 @@ Don't edit it by hand.
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
 | SRFI 129 | `titlecase.scm` (r7rs-program), `departures.scm` (r7rs-program) | 40 | 40 | 0 |
 | SRFI 130 | `srfi-130-test.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 887 | 887 | 0 |
-| SRFI 132 | `srfi-132-test-1.scm` (r7rs-program), `srfi-132-test-2.scm` (r7rs-program), `srfi-132-test-3.scm` (r7rs-program), `departures.scm` (r7rs-program) | 63 | 63 | 0 |
+| SRFI 132 | `srfi-132-test-1.scm` (r7rs-program), `srfi-132-test-2.scm` (r7rs-program), `srfi-132-test-3.scm` (r7rs-program), `srfi-132-test-4.scm` (r7rs-program), `srfi-132-test-5.scm` (r7rs-program), `departures.scm` (r7rs-program) | 65 | 65 | 0 |
 | SRFI 133 | `vectors.scm` (r7rs-program), `departures.scm` (r7rs-program) | 147 | 147 | 0 |
 | SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program) | 119 | 119 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
@@ -208,7 +208,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **16671** | **16668** | **3** |
+| **Total** | | **16673** | **16670** | **3** |
 <!-- srfi-tests:end -->
 
 ## The survey

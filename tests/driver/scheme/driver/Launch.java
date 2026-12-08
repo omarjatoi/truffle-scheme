@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * What the test drivers share: their options, and running a JVM of the language (the launcher, or
@@ -151,6 +152,15 @@ final class Launch {
      */
     Result run(List<String> jvmArgs, String main, List<String> args, Path dir, Map<String, String> env, long timeoutSeconds)
                     throws IOException, InterruptedException {
+        return run(jvmArgs, main, args, dir, env, timeoutSeconds, null);
+    }
+
+    /**
+     * {@link #run}, giving each line of the child's stdout, as it comes and without its line break,
+     * to {@code onLine} (when not null).
+     */
+    Result run(List<String> jvmArgs, String main, List<String> args, Path dir, Map<String, String> env, long timeoutSeconds, Consumer<String> onLine)
+                    throws IOException, InterruptedException {
         List<String> command = new ArrayList<>();
         command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
         command.add("-Djava.io.tmpdir=" + System.getenv("TEST_TMPDIR"));
@@ -168,7 +178,7 @@ final class Launch {
             builder.environment().putAll(env);
         }
         Process process = builder.start();
-        CompletableFuture<String> out = drain(process.getInputStream());
+        CompletableFuture<String> out = onLine == null ? drain(process.getInputStream()) : drainLines(process.getInputStream(), onLine);
         CompletableFuture<String> err = drain(process.getErrorStream());
         if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
             process.destroyForcibly();
@@ -183,6 +193,30 @@ final class Launch {
                 return new String(in.readAllBytes(), StandardCharsets.UTF_8);
             } catch (IOException e) {
                 return "(" + e + ")";
+            }
+        });
+    }
+
+    private static CompletableFuture<String> drainLines(InputStream in, Consumer<String> onLine) {
+        return CompletableFuture.supplyAsync(() -> {
+            StringBuilder all = new StringBuilder();
+            StringBuilder line = new StringBuilder();
+            try (java.io.Reader reader = new java.io.InputStreamReader(in, StandardCharsets.UTF_8)) {
+                char[] buffer = new char[8192];
+                for (int n = reader.read(buffer); n >= 0; n = reader.read(buffer)) {
+                    all.append(buffer, 0, n);
+                    for (int i = 0; i < n; i++) {
+                        if (buffer[i] == '\n') {
+                            onLine.accept(line.toString());
+                            line.setLength(0);
+                        } else {
+                            line.append(buffer[i]);
+                        }
+                    }
+                }
+                return all.toString();
+            } catch (IOException e) {
+                return all + "(" + e + ")";
             }
         });
     }

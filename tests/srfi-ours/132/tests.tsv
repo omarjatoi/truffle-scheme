@@ -1,7 +1,10 @@
-# SRFI 132: its repository's test, a Larceny program that is no R7RS program, run by ours in three
+# SRFI 132: its repository's test, a Larceny program that is no R7RS program, run by ours in five
 # parts (srfi-132-test-part.scm says how), each counted by its end; and ours, for what
 # tests/diff/srfi-132-sorting.scm cannot compare with chibi (tests/srfi-ours/README.md).
+parts	sorting/srfi-132-test.sps	srfi-132-test-1.scm	srfi-132-test-2.scm	srfi-132-test-3.scm	srfi-132-test-4.scm	srfi-132-test-5.scm
 file	srfi-132-test-1.scm	r7rs-program	1
 file	srfi-132-test-2.scm	r7rs-program	1
 file	srfi-132-test-3.scm	r7rs-program	1
+file	srfi-132-test-4.scm	r7rs-program	1
+file	srfi-132-test-5.scm	r7rs-program	1
 file	departures.scm	r7rs-program	60
