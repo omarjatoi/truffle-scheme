@@ -1,0 +1,4 @@
+# A fixture of the SRFI runner's own tests (tests/srfi-ours/README.md), in vendored.tsv's form.
+source	repository	https://example.org/fixture	0000000000000000000000000000000000000000
+file	program.sps	program.sps	0000000000000000000000000000000000000000000000000000000000000000	r6rs-program
+chibi	-	-	-	chibi-scheme has no (srfi 9004)

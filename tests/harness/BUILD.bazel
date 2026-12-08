@@ -17,6 +17,7 @@ exports_files([
     "check_readme.py",
     "check_rules.py",
     "check_space_native.py",
+    "check_srfi.py",
     "check_srfi_names.py",
     "check_stack_traces.py",
     "check_status.py",

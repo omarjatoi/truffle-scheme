@@ -1,0 +1,5 @@
+(import (scheme base) (chibi test))
+(test-begin "fixture 9007")
+(test 1 1)
+(car '())
+(test-end)
