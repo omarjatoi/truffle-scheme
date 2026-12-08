@@ -92,8 +92,8 @@ public final class SyntacticEnvironment {
 
     /** The namespace of the first top-level scope among {@code scopes}, or null. */
     GlobalEnvironment namespaceOf(ScopeSet scopes) {
-        for (int i = 0; i < scopes.size(); i++) {
-            GlobalEnvironment namespace = namespaces.get(scopes.get(i));
+        for (Scope scope : scopes.scopes()) {
+            GlobalEnvironment namespace = namespaces.get(scope);
             if (namespace != null) {
                 return namespace;
             }

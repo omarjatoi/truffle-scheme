@@ -625,12 +625,11 @@ public class SrfiExpTest {
         begins.append("(syntax-rules () ((_) (k1))))").append(")".repeat(depth - 1));
         assertEquals("1", run(IMPORTS_147 + "(define-syntax m " + begins + ")\n(write (m))"));
         assertEquals("1", run(IMPORTS_147 + "(write (let-syntax ((m " + begins + ")) (m)))"));
-        // Nested binding forms: fewer, as each level adds scopes to everything inside it, so their
-        // sets grow with the depth (R7RS's let-syntax as much: about 5 GB at 20,000 levels).
-        int forms = 5_000;
-        String lets = "(let-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(forms) + "(m)" + ")".repeat(forms);
+        // Nested binding forms: each level adds a scope to everything inside it, so the sets share
+        // their structure (design.md D3, "Scope sets"; //tests:space_let_syntax_deep bounds the heap).
+        String lets = "(let-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(depth) + "(m)" + ")".repeat(depth);
         assertEquals("1", run(IMPORTS_147 + "(write " + lets + ")"));
-        String letrecs = "(letrec-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(forms) + "(m)" + ")".repeat(forms);
+        String letrecs = "(letrec-syntax ((m (syntax-rules () ((_) 1)))) ".repeat(depth) + "(m)" + ")".repeat(depth);
         assertEquals("1", run(IMPORTS_147 + "(write " + letrecs + ")"));
     }
 

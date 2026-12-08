@@ -335,12 +335,24 @@ space_test(
     module = "//:launcher_module",
 )
 
+# M15-56's follow-up: 20,000 nested let-syntax and letrec-syntax forms, through eval, under a heap
+# a scope set per identifier, copied a level at a time, would overflow many times over (more than
+# 8 GB before scope sets shared their structure, design.md D3, "Scope sets").
+space_test(
+    name = "space_let_syntax_deep",
+    src = "space/let-syntax-deep.scm",
+    expect = "40000",
+    limits = "-Xss256k -Xmx256m",
+    module = "//:launcher_module",
+)
+
 test_suite(
     name = "space",
     tests = [
         ":space_deep_apply_1m",
         ":space_deep_mixed_1m",
         ":space_deep_recursion_1m",
+        ":space_let_syntax_deep",
         ":space_loop_10m",
         ":space_srfi_101_long",
         ":space_srfi_116_deep",

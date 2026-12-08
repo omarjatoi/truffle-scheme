@@ -12,12 +12,16 @@ public final class Scope implements Comparable<Scope> {
     /** Whether a macro use made it, to mark what its template introduced. */
     private final boolean introduction;
 
+    /** The set of this scope alone, which every set holding it shares (a {@link ScopeSet} leaf). */
+    final ScopeSet singleton;
+
     public Scope() {
         this(false);
     }
 
     private Scope(boolean introduction) {
         this.introduction = introduction;
+        this.singleton = ScopeSet.leaf(this);
     }
 
     /**

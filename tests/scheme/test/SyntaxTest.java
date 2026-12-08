@@ -7,6 +7,11 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.TreeSet;
+
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
 import org.junit.Test;
@@ -100,6 +105,84 @@ public class SyntaxTest {
         assertEquals(ab.flip(a), empty.add(b));
         assertEquals(ab.flip(a).flip(a), ab);
         assertTrue(empty.isEmpty());
+    }
+
+    /**
+     * Scope sets as persistent tries (design.md D3, "Scope sets"): every operation agrees with a
+     * sorted set of the scopes' indices, on random sets of scopes made in a random order, and a set
+     * made from another shares it where nothing changed.
+     */
+    @Test
+    public void scopeSetsAgreeWithSortedSets() {
+        Random random = new Random(7);
+        List<Scope> all = new ArrayList<>();
+        for (int i = 0; i < 300; i++) {
+            all.add(i % 3 == 0 ? Scope.introduction() : new Scope());
+        }
+        for (int round = 0; round < 400; round++) {
+            TreeSet<Integer> a = new TreeSet<>();
+            TreeSet<Integer> b = new TreeSet<>();
+            ScopeSet x = ScopeSet.EMPTY;
+            ScopeSet y = ScopeSet.EMPTY;
+            int spread = 1 + random.nextInt(all.size());
+            for (int n = random.nextInt(40); n > 0; n--) {
+                int i = random.nextInt(spread);
+                a.add(i);
+                x = x.add(all.get(i));
+            }
+            for (int n = random.nextInt(40); n > 0; n--) {
+                int i = random.nextInt(spread);
+                b.add(i);
+                y = y.add(all.get(i));
+            }
+            check(a, x, all);
+            check(b, y, all);
+            TreeSet<Integer> union = new TreeSet<>(a);
+            union.addAll(b);
+            check(union, x.union(y), all);
+            check(union, y.union(x), all);
+            TreeSet<Integer> difference = new TreeSet<>(a);
+            difference.removeAll(b);
+            check(difference, x.minus(y), all);
+            TreeSet<Integer> symmetric = new TreeSet<>(union);
+            TreeSet<Integer> both = new TreeSet<>(a);
+            both.retainAll(b);
+            symmetric.removeAll(both);
+            check(symmetric, x.flipAll(y), all);
+            check(symmetric, y.flipAll(x), all);
+            assertEquals(b.containsAll(a), x.isSubsetOf(y));
+            assertEquals(a.containsAll(b), y.isSubsetOf(x));
+            assertTrue(x.isSubsetOf(x.union(y)));
+            assertEquals(a.equals(b), x.equals(y));
+            assertSame(x, x.union(x.minus(y)));
+            assertSame(x.union(y), x.union(y).union(x));
+            int i = random.nextInt(spread);
+            TreeSet<Integer> removed = new TreeSet<>(a);
+            removed.remove(i);
+            check(removed, x.remove(all.get(i)), all);
+            assertEquals(x, x.flip(all.get(i)).flip(all.get(i)));
+            if (!a.contains(i)) {
+                assertSame(x, x.remove(all.get(i)));
+            }
+        }
+    }
+
+    /** {@code set} has exactly the scopes {@code expected} indexes, in order, equal to one made afresh. */
+    private static void check(TreeSet<Integer> expected, ScopeSet set, List<Scope> all) {
+        assertEquals(expected.size(), set.size());
+        assertEquals(expected.isEmpty(), set.isEmpty());
+        ScopeSet fresh = ScopeSet.EMPTY;
+        int k = 0;
+        for (int i : expected) {
+            assertSame(all.get(i), set.get(k++));
+            fresh = fresh.add(all.get(i));
+        }
+        for (int i = 0; i < all.size(); i++) {
+            assertEquals(expected.contains(i), set.contains(all.get(i)));
+        }
+        assertEquals(fresh, set);
+        assertEquals(fresh.hashCode(), set.hashCode());
+        assertEquals(expected.size(), set.scopes().size());
     }
 
     @Test
