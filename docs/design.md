@@ -5926,7 +5926,25 @@ Each entry: the decision, why, and what was rejected.
        launcher's large heaps faster and smaller but costs a program that
        allocates moderately 130 to 300 MB ("The native image's collector",
        below). Each stays an option docs/usage.md names.
-NATIVE_PLACEHOLDER
+    6. *The native launcher* has one compilation isolate for all its
+       compiler threads (`CompileInIsolates`), so item 1's counterpart is
+       fewer Truffle compiler threads, which it was measured with, the
+       report's way (its `--vm.Xmx2g --vm.XX:+PrintGC`), interleaved with
+       an A/A pair, 3 rounds, load 2.9-9.8: `--engine.CompilerThreads=3`
+       (of 6) takes its median peak RSS from 191 MB to 184 (the A/A pair
+       195), its peak RSS 0.865 times on the geometric mean, and makes its
+       first iteration 1.014 times and steady state 1.026 (the A/A pair
+       0.991 and 0.996; `nucleic` 1.47, `simplex` 1.27, `matrix` 1.23
+       first), in each round. Rejected too. Item 2's counterpart,
+       `BySpaceAndTime`, and item 4's, its heap's growth without a
+       maximum, were measured at M12-04 and M13 ("The native image's
+       collector" and "Not changed: the collector", below).
+
+    So the report's median peak RSS stays where M13's exit left it: 948 MB
+    for the JIT and 195 for the native launcher before (`docs/benchmarks.md`
+    at #355), 952 and 194 after (`bench-report --implementations jit,native
+    --scale 0.1`, its memory table, on the same machine at a load of 3.1 to
+    7.3, the launchers unchanged).
   - *Compiler threads.* `-XX:CICompilerCount=4` where the JVM would start
     more (16 processors or more; it starts 3 with 4 to 7, and 4 with 8 to
     15): fewer libgraal isolates, and fewer host compilations competing with
