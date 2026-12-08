@@ -1,0 +1,3 @@
+# SRFI 111's tests (tests/srfi-ours/README.md): ours, as its repository has none;
+# tests/diff/srfi-111-boxes.scm compares the rest with chibi-scheme.
+file	boxes.scm	r7rs-program	22

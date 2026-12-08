@@ -1,0 +1,4 @@
+# SRFI 189: its repository's tests, test-body.scm and test-syntax.scm, as one program of ours
+# (maybe-either.scm says why and what changed): vendor-srfi would take test-body.scm, which its
+# includer runs, for a program of its own (tests/srfi-ours/README.md).
+file	maybe-either.scm	r7rs-program	304

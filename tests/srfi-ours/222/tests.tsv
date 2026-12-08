@@ -1,0 +1,3 @@
+# SRFI 222: its repository's test, whose SRFI 64 summary chibi-scheme, which has no (srfi 222),
+# never counted (tests/srfi-ours/README.md).
+tests	srfi-222-test.scm	61

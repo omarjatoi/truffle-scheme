@@ -1,0 +1,3 @@
+# SRFI 161: its repository's test, srfi/161/test.sld, whose SRFI 64 summary chibi-scheme, which has
+# no (srfi 161), never counted (tests/srfi-ours/README.md).
+tests	srfi/161/test.sld	14

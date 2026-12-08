@@ -3196,7 +3196,7 @@ list below missed it.
   - **Done when** the bar; `condition?` and the `&error` and `&message`
     accessors on an error `car` raises, and 36's predicates on an
     `open-input-file` of a missing file.
-- [ ] **M15-52 · Boxes and containers: SRFI 111 with 195, 161, 189 and 222**
+- [x] **M15-52 · Boxes and containers: SRFI 111 with 195, 161, 189 and 222**
   - Depends on M15-03 and M15-07. 111 and 195: one Java value type for
     single- and multiple-value boxes (not D2's `Box` of `set!` variables);
     161's unifiable boxes over a record; 189's Maybe and Either; 222's
