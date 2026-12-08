@@ -922,7 +922,7 @@ final class SrfiHashPrimitives {
 
     /**
      * A weakness as the libraries give it, an exact integer: 0 none, 1 weak keys, 2 weak values, 3
-     * both ({@link SHashTable.Weakness}'s order). (srfi 126) and (srfi 125) turn SRFI 126's
+     * both ({@code SHashTable.Weakness}'s order). (srfi 126) and (srfi 125) turn SRFI 126's
      * symbols, and SRFI 125's options, into one, and raise the errors for the ephemeral ones.
      */
     static SHashTable.Weakness weakness(String who, int position, Object weakness) {
