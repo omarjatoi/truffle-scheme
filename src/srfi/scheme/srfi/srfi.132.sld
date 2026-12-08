@@ -51,7 +51,7 @@
 
     ;; A pivot index in [0, n) for select.scm's quickselect, from a linear congruential
     ;; generator (glibc's constants) scaled by its high bits: any spread of indices does, and
-    ;; none needs (srfi 27)'s state.
+    ;; none needs (srfi 27)'s state, whose default source the user's program may be drawing from.
     (define random-state 12345)
     (define (random-integer n)
       (set! random-state (modulo (+ (* random-state 1103515245) 12345) 2147483648))

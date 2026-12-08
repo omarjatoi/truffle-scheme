@@ -13,9 +13,6 @@
 ;;   n parts run each check once. Compiled at once, the whole test compiles for minutes on the
 ;;   executors, more than ConformanceRunner gives a file; in parts, each compiles what its checks
 ;;   call.
-;; - The test imports random-integer from (srfi 27), only to fill its random vectors. Until (srfi
-;;   27) is a library (plan.md M15-35), a part declares a stand-in first: a linear congruential
-;;   generator, which serves the test as well. With (srfi 27), the real one runs.
 ;; - The test imports (scheme base) without its vector-copy, which Olin's code then calls, but
 ;;   never defines it: the interaction environment's is R7RS's, which does what that code means.
 ;; - A failing check prints "Error: test failed: <name>" and goes on, and the program ends
@@ -69,18 +66,6 @@
          (from (quotient (* (- k 1) checks) n))
          (to (quotient (* k checks) n))
          (output (open-output-string)))
-    (cond-expand
-     ((library (srfi 27)))
-     (else
-      (eval '(define-library (srfi 27)
-               (export random-integer)
-               (import (scheme base))
-               (begin
-                 (define state 4242)
-                 (define (random-integer n)
-                   (set! state (modulo (+ (* state 1103515245) 12345) 2147483648))
-                   (quotient (* state n) 2147483648))))
-            env)))
     (parameterize ((current-output-port output))
       (let loop ((forms forms) (i 0))
         (if (pair? forms)
