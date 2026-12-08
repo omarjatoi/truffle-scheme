@@ -33,6 +33,7 @@ import scheme.runtime.value.SClosure;
 import scheme.runtime.value.SComplex;
 import scheme.runtime.value.SConstant;
 import scheme.runtime.value.SErrorObject;
+import scheme.runtime.value.SNumericVector;
 import scheme.runtime.value.SPair;
 import scheme.runtime.value.SPromise;
 import scheme.runtime.value.SRational;
@@ -947,8 +948,8 @@ final class ControlPrimitives {
     }
 
     /**
-     * {@code (equal? a b)} (R7RS §6.1): structural equality on pairs, vectors, strings and
-     * bytevectors, eqv? elsewhere (so records compare by identity). Adams and Dybvig's interleaved
+     * {@code (equal? a b)} (R7RS §6.1): structural equality on pairs, vectors, strings,
+     * bytevectors and SRFI 160's homogeneous vectors, eqv? elsewhere (so records compare by identity). Adams and Dybvig's interleaved
      * algorithm (design.md D9; "Efficient nondestructive equality checking for trees and graphs",
      * ICFP 2008): a depth-first walk that starts in a fast phase, which compares without remembering
      * anything, and alternates with short slow phases, which put the pairs and vectors they compare
@@ -1143,6 +1144,10 @@ final class ControlPrimitives {
             }
             if (x instanceof SBytevector u) {
                 return y instanceof SBytevector v && java.util.Arrays.equals(u.bytes, v.bytes) ? SAME : DIFFERENT;
+            }
+            if (x instanceof SNumericVector u) {
+                // SRFI 160's homogeneous vectors: one type, eqv? elements (design.md D21).
+                return y instanceof SNumericVector v && u.sameElements(v) ? SAME : DIFFERENT;
             }
             return Eqv.eqv(x, y) ? SAME : DIFFERENT;
         }

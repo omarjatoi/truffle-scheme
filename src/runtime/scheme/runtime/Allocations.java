@@ -11,6 +11,7 @@ import scheme.runtime.value.SBytevector;
 import scheme.runtime.value.SChar;
 import scheme.runtime.value.SClosure;
 import scheme.runtime.value.SConstant;
+import scheme.runtime.value.SNumericVector;
 import scheme.runtime.value.SPair;
 import scheme.runtime.staticobject.SRecord;
 import scheme.runtime.value.SString;
@@ -91,6 +92,11 @@ public final class Allocations {
             return HEADER + 2 * REFERENCE + 8 + array(string.isLatin1() ? string.length() : string.length() * 4L);
         } else if (value instanceof SBytevector bytevector) {
             return HEADER + REFERENCE + 8 + array(bytevector.bytes.length);
+        } else if (value instanceof SNumericVector vector) {
+            // Each type's storage, whose element size is its tag's number of bits over 8.
+            String tag = SNumericVector.tag(vector.type);
+            long bytes = Long.parseLong(tag.substring(1)) / 8;
+            return HEADER + 3 * 4 + REFERENCE + array(vector.length * bytes);
         } else if (value instanceof SClosure closure) {
             return HEADER + 2 * REFERENCE + array(closure.captured.length * REFERENCE);
         } else if (value instanceof SRecord record) {
