@@ -343,7 +343,7 @@ final class SrfiHashPrimitives {
     /**
      * {@code default-hash}'s walk of {@code root}, which hashes each value of no type SRFI 128 names
      * (an "other" value) as {@code others} gives, if it isn't null: the next of its exact integers,
-     * which {@code default-hash} computed from the values {@link #others} listed, in the same order;
+     * which {@code default-hash} computed from the values {@link DefaultHashLeaves} listed, in the same order;
      * else as one constant. With {@code collect}, it adds them to it instead (its result is then of
      * no use). The walk: a pair's hash is of its car's and its cdr's, a vector's of its elements', in
      * order; a stack of the pairs and vectors whose hashes are being computed (AGENTS.md rule 4); at
@@ -358,10 +358,9 @@ final class SrfiHashPrimitives {
         Object[] nodes = new Object[16];
         int[] index = new int[16];
         long[] state = new long[16];
-        int sp = 0;
         nodes[0] = root;
         state[0] = start(root);
-        sp = 1;
+        int sp = 1;
         int budget = BUDGET - 1;
         while (true) {
             int top = sp - 1;
