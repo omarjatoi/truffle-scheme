@@ -63,6 +63,12 @@ import scheme.runtime.value.SVector;
  * the primitives (srfi 125)'s Scheme calls. These never call the hash function or the equality
  * predicate of a table over another equivalence: they read and change its entries once Scheme has
  * found the key (AGENTS.md rule 1).
+ *
+ * <p>
+ * SRFI 126's and 250's tables are the same value (plan.md M15-23): their libraries call these
+ * primitives too, and a few of their own, named for them: a table's weakness, its keys', values'
+ * and entries' vectors, and 250's cursors, which are its entries' positions in their order, the
+ * fixnum -1 at the end (design.md D21, "Hash tables").
  */
 final class SrfiHashPrimitives {
 
