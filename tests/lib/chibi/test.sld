@@ -20,8 +20,8 @@
 
 (define-library (chibi test)
   (export test test-equal test-assert test-not test-values test-error
-          test-begin test-end test-equal? current-test-epsilon)
-  (import (scheme base) (scheme write) (scheme complex))
+          test-begin test-end test-group test-exit test-equal? current-test-epsilon)
+  (import (scheme base) (scheme write) (scheme complex) (scheme process-context))
   (begin
 
     (define report-port (current-output-port))
@@ -59,7 +59,13 @@
           (->string (cons (error-object-message e) (error-object-irritants e)))
           (->string e)))
 
+    ;; The tests that failed or raised so far, for test-exit.
+    (define failures 0)
+
     (define (report status label . detail)
+      (if (not (equal? status "PASS"))
+          (if (not (member status '("BEGIN" "END")))
+              (set! failures (+ failures 1))))
       (write-string "@@r7rs-test " report-port)
       (write-string status report-port)
       (write-string " " report-port)
@@ -158,4 +164,16 @@
       (if (pair? groups)
           (let ((name (car groups)))
             (set! groups (cdr groups))
-            (report "END" name))))))
+            (report "END" name))))
+
+    ;; chibi's test-group runs its body as a body, between a test-begin and a test-end of its name;
+    ;; test-exit exits with success only if no test failed (SRFI 117's test uses both).
+    (define-syntax test-group
+      (syntax-rules ()
+        ((_ name body ...)
+         (begin (test-begin name)
+                (let () body ... (if #f #f))
+                (test-end name)))))
+
+    (define (test-exit)
+      (exit (= failures 0)))))
