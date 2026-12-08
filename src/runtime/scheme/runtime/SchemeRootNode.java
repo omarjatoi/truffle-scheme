@@ -357,12 +357,12 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
         try {
             result = trampoline.runOther(frame, trampoline.executeCall(frame, closure, new Object[]{closure, e.getRaised()}));
         } catch (SchemeError failed) {
-            if (context.marksSet) {
+            if (!SchemeLanguage.get(trampoline).noMarks.isValid()) {
                 MarkFrame.pop(context, frame.getArguments());
             }
             throw failed;
         }
-        if (context.marksSet && !(result instanceof Capture)) {
+        if (!SchemeLanguage.get(trampoline).noMarks.isValid() && !(result instanceof Capture)) {
             MarkFrame.pop(context, frame.getArguments());
         }
         return result;

@@ -145,7 +145,7 @@ final class PromptDriver extends Node {
                             // Handled here, so a jump or escape out of raise leaves nothing behind. An
                             // error that leaves the driver instead unwinds through that frame too.
                             if (pending != null && e.isRaisable() && context.raise instanceof SClosure) {
-                                if (context.marksSet) {
+                                if (!language().noMarks.isValid()) {
                                     MarkFrame.pop(context, ownerOf(pending.head));
                                 }
                                 leavePending(frame, pending, pending.tail);
@@ -333,7 +333,7 @@ final class PromptDriver extends Node {
                         frame.setObject(PENDING_SLOT, pending);
                         value = callWithProcedure(frame, tailArguments[0], tailArguments);
                     } else if (pending == null) {
-                        if (context.marksSet) {
+                        if (!language().noMarks.isValid()) {
                             // The prompt's own frame has its value.
                             MarkFrame.pop(context, frame.getArguments());
                         }
@@ -342,7 +342,7 @@ final class PromptDriver extends Node {
                         Object head = pending.head;
                         leavePending(frame, pending, pending.tail);
                         pending = pending.tail;
-                        if (context.marksSet) {
+                        if (!language().noMarks.isValid()) {
                             // The frame pending first gets the value: its call is over, and the
                             // node of the frame that made it goes (design.md D4, "SRFI 226 and 248").
                             MarkFrame.pop(context, ownerOf(head));
