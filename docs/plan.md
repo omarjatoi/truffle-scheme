@@ -3682,7 +3682,7 @@ targets for the interpreter alone; R7RS-large; build and test plumbing;
 and the CI image (#232), the maintainer's. Upstream issues are never filed
 or commented on from here: docs/upstream.md only.
 
-- [ ] **M17-01 · Where the first iteration goes, JIT and native** *(early)*
+- [x] **M17-01 · Where the first iteration goes, JIT and native** *(early)*
   - The report: the JIT's first iteration 4.05 ×fastest against its
     steady state's 1.55, the native launcher's 2.86 against 1.86. First
     iteration over steady state, by program: on the JIT `fft` 21, `sum1`
@@ -3731,7 +3731,11 @@ or commented on from here: docs/upstream.md only.
     estimated from these numbers. No code changes are needed.
 - [ ] **M17-02 · Shorter first iterations** *(early)*
   - Depends on M17-01. Candidates where M17-01 finds their cause,
-    GraalVM's and Truffle's mechanisms first:
+    GraalVM's and Truffle's mechanisms first. M17-01's split
+    (bench/README.md "Where the first iteration goes") estimates what half
+    of each cause's time would give the first iteration's geometric mean,
+    JIT / native: the host's warm-up 0.91 / –, on-stack replacement 0.96 /
+    0.98, the queue 0.94 / 0.96, first-tier code 0.95 / 0.93:
     - The host's warm-up, on the JVM: the warm-up thread running the
       instructions the programs' first iterations reach that its procedure
       doesn't (M10-02's traps), without holding a core longer (M8-03's
@@ -3743,12 +3747,19 @@ or commented on from here: docs/upstream.md only.
       experimental option as a launcher default (M8-03's reason for
       rejecting them: a D17 decision first if the launcher is to accept
       one), for instance through what the language reports to Truffle's
-      loop counters, where the Bytecode DSL lets it.
+      loop counters, where the Bytecode DSL lets it. M17-01: a loop's
+      iterations count towards its procedure's compilation, but the
+      procedure is queued only at its next call, so a procedure entered
+      once runs its loop interpreted until on-stack replacement.
     - Fewer or smaller compilations before compiled code runs, for programs
       of many procedures: what M17-01 finds the queue spends its time on
       (first-tier compilations later recompiled, splits that double a
-      compilation, `--engine.TraceSplitting`).
-    - The native launcher's exit, where M17-01 finds it waits.
+      compilation, `--engine.TraceSplitting`). M17-01: `compiler` has up
+      to 638 compilations queued in its first iteration (656 natively).
+    - First-tier code sooner at the last tier, on both launchers: M17-01's
+      largest native cause (1.22 of the native launcher's first iteration
+      over its steady state; 1.19 on the JVM).
+    - Not the native launcher's exit: M17-01 found it takes 2 ms.
   - **Done when** each candidate M17-01 ranks is measured (the report's
     programs at its counts, 3 iterations in a process, interleaved with an
     A/A pair: the first iteration, the steady state, the whole process and
@@ -4077,7 +4088,9 @@ report's. Geometric means ×fastest (M13's exit in brackets), and why each:
 - JIT first iteration at most 3.5 (4.05): 40% of its distance to the
   native launcher's first iteration (2.86), which doesn't pay the host's
   warm-up. M17-01 may revise this target from its split of the gap, in
-  this plan, before M17-02 starts.
+  this plan, before M17-02 starts. M17-01 kept it (bench/README.md
+  "Where the first iteration goes"): half of the host's warm-up, the
+  compile queue and on-stack replacement would make it 3.44.
 - Native first iteration at most 2.55 (2.86), and with start-up at most
   2.85 (3.19): the steady state's gain, at today's ratio of first
   iteration to steady state (1.54) and of start-up to first iteration.

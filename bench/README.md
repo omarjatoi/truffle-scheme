@@ -774,6 +774,306 @@ The two-list loop takes `matrix` and `dynamic` 5-16% down, JIT and native, stead
 first iteration. `eqv?` takes `compiler`'s steady state on the JVM from 1.01 to 0.97 (an A/A
 spread of 1.03) and changes the rest by no more than the A/A pairs.
 
+## Where the first iteration goes
+
+M17-01 (plan.md): where the first iteration's time goes, on the JVM and natively, for the 37
+programs whose first iteration in M14's report (#418) is at least twice their steady state on
+either launcher (which include the worst first iterations: `pi`, `chudnovsky`, `compiler`,
+`matrix`, `dynamic` and `maze`). The geometric means are over all 57 programs.
+
+### How it was measured
+
+`main` at `d53c575` (M14's report's code with M15's SRFI libraries, which no benchmark
+imports), its launcher runtime's jars, JDK and native launcher copied out of `bazel-out`. Each run
+is a fresh process at the report's counts (`--scale 0.1`), `-Xmx2g` (`--vm.Xmx2g
+--vm.XX:+PrintGC` natively), with the report's JIT command line (`Runtime.launcher`, the warm-up
+thread on); 3 rounds of five kinds of run, interleaved in a rotating order, every line of output
+stamped as it arrived; the medians of the rounds. The 1-minute load was read before and every
+second during each run: 1,026 runs kept at 1.3-10.0, and 7 that passed 10 left out and run again.
+
+- *Plain*, JIT and native, 3 iterations: the first iteration and the steady state (the best of
+  the other two). Natively, 3 more rounds of all 57 (174 runs at a load of 2.9-6.0), read by a
+  process that does nothing else meanwhile: the start-up (to the first iteration's `Running`
+  line), the gaps between iterations and the exit (from the last line).
+- *Traced*, JIT and native, 3 iterations: `--engine.TraceCompilation` and
+  `TraceCompilationDetails` for Truffle's compilations (queued, started, done, unqueued with their
+  reason, invalidated, deoptimized), counted up to the end of the first iteration; on the JVM also
+  JFR (`jdk.Compilation`, `jdk.Deoptimization`, `jdk.ExecutionSample` every 1 ms,
+  `jdk.GarbageCollection`); natively the collector's `-XX:+PrintGC` lines. Its first iteration
+  took 1.02 times a plain one's (geometric mean).
+- *Sampled*, one iteration: `--cpusampler --cpusampler.ShowTiers=true --cpusampler.Period=1
+  --cpusampler.GatherHitTimes=true`, with `--engine.TraceCompilation`. Natively that needs the
+  profiler in the image: a library built as `//:schemevm` is, with GraalVM's profiler and JSON
+  modules added and `-H:-DeleteLocalSymbols`, used only for these runs. The sampler took the
+  JIT's first iteration 1.22 times as long (most programs 1.0-1.1; `divrec` 5.8, whose deep
+  recursion it walks), so its shares, not its times, are used. It samples `ack` too seldom to
+  count (5% of its time).
+
+How each part is counted:
+
+- *Interpreted, compiled at the first tier, at the last* (T0, T1, T2): the sampler's samples of the
+  evaluation thread inside the first iteration, by tier, as shares of the iteration's time. The
+  rest is what it doesn't sample: mostly the collector.
+- *Why interpreted*: each interpreted sample, by what its procedure's compilation was doing at the
+  time (from the same run's trace, and the queue-to-done latency of the traced run): *loop*, a
+  procedure entered once whose loop has run past the threshold, which runs interpreted until its
+  next call or on-stack replacement (its iterations count towards its compilation every 256 back
+  edges, `REPORT_LOOP_STRIDE`, but Truffle queues a procedure only when it is called: `fft`'s
+  `loop4` is queued at a count of 16,387 against a threshold of 400, and on-stack replacement waits
+  for 100,352 back edges), or an activation entered before its procedure was compiled;
+  *queued*, queued or compiling; *threshold*, before its procedure reached the first tier's
+  threshold (400 calls and iterations); *cold*, never compiled in the run; *invalidated*,
+  after its code was invalidated.
+- *The host's `continueAt`* (`SchemeRootNodeGen$CachedBytecodeNode.continueAt`, the bytecode
+  interpreter), on the JVM: JFR's samples of the evaluation thread with it on the stack, by how
+  HotSpot ran it: its interpreter, C1's code, or libgraal's (a frame compiled while a level-4
+  compilation of it was installed and not yet deoptimized); its libgraal compilations ending in
+  the first iteration, and their time; the time into the iteration when the first was
+  installed (negative: before it began); its traps (`jdk.Deoptimization`).
+
+### The geometric means
+
+Over the 57 programs (M14's report in brackets): the JIT's first iteration 2.60 times its steady
+state (2.66), the native launcher's 1.57 (1.57), and the JIT's first iteration 1.40 times the
+native launcher's (1.38). Each program's gap (the log of its ratio) is shared among the causes by
+the time each adds, and the geometric mean of each share is its factor; the factors multiply to
+the gap. The time a cause adds is its time less what the same work takes at the last tier: for
+interpreted code, its time times 1 - 1/*r*, *r* the program's interpreter time over its JIT steady
+state in the report (at least 5); for first-tier code, 2/3 of its time (first-tier code taken as 3
+times as slow as the last tier's; at 2 or 5 times, the factor is 1.14 or 1.24 on the JVM); the
+collector's, the first iteration's pauses less the steady state's.
+
+| Cause | JIT: first / steady | Native: first / steady |
+|---|--:|--:|
+| Interpreted: a loop, until its next call or on-stack replacement | 1.18 | 1.06 |
+| Interpreted: queued or compiling | 1.23 | 1.11 |
+| Interpreted: below the threshold | 1.11 | 1.03 |
+| Interpreted: never compiled | 1.10 | 1.05 |
+| Interpreted: after an invalidation | 1.03 | 1.00 |
+| First-tier code | 1.19 | 1.22 |
+| Collections | 1.02 | 1.05 |
+| Other: last-tier code not yet at its steady speed, what the sampler doesn't see | 1.16 | 0.96 |
+| **All** | **2.60** | **1.57** |
+
+On the JVM, 1.39 of the 2.60 is interpreted code run while HotSpot still ran `continueAt` in its
+interpreter or C1's code (the same time as the interpreted rows above, by another cut).
+
+The JIT's first iteration over the native launcher's, 1.40, by where their times differ:
+interpreted code run on the host's cold `continueAt` 1.27, other interpreted code 1.10,
+first-tier code 1.00, last-tier code 0.98, collections 0.92 (the native launcher's are longer),
+the rest 1.12.
+
+Natively, the first iteration with the process's start-up and exit is 1.089 times the first
+iteration (3 rounds of all 57; a hello-world program takes 11.0 ms): the launcher's start-up
+(11 ms) 1.056, the program's own start before the harness's timer 1.013, the exit 1.017, the gaps
+between iterations 1.001.
+
+### By program
+JIT, in the first iteration: seconds, then shares of its time (%), and `continueAt`'s libgraal compilations and traps in it:
+
+| Program | First / steady (s) | T0 / T1 / T2 (%) | T0: loop / queued / threshold / cold / invalidated (%) | `continueAt`: interpreter / C1 / libgraal (%) | `continueAt` compiled: n, ms; first at (ms) | Traps |
+|---|--:|--:|--:|--:|--:|--:|
+| `deriv` | 0.570 / 0.191 | 27 / 24 / 45 | 0 / 9 / 4 / 13 / 0 | 1 / 14 / 41 | 2, 162; 164 | 2 |
+| `destruc` | 0.346 / 0.179 | 24 / 8 / 62 | 0 / 15 / 7 / 2 / 0 | 1 / 13 / 44 | 3, 286; 40 | 2 |
+| `puzzle` | 0.367 / 0.166 | 39 / 5 / 51 | 1 / 20 / 9 / 2 / 7 | 0 / 42 / 16 | 2, 242; 33 | 3 |
+| `triangl` | 0.343 / 0.070 | 54 / 7 / 34 | 3 / 17 / 4 / 3 / 27 | 4 / 33 / 26 | 2, 278; 189 | 0 |
+| `fibc` | 0.239 / 0.075 | 26 / 20 / 45 | 0 / 15 / 8 / 3 / 0 | 0 / 30 / 18 | 1, 119; 139 | 1 |
+| `fibfp` | 0.208 / 0.072 | 31 / 36 / 28 | 0 / 21 / 7 / 3 / 0 | 0 / 33 / 23 | 1, 108; 121 | 0 |
+| `sum` | 0.207 / 0.061 | 56 / 9 / 31 | 18 / 23 / 5 / 9 / 0 | 15 / 40 / 6 | 2, 183; 41 | 1 |
+| `sumfp` | 0.201 / 0.038 | 76 / 17 / 10 | 55 / 17 / 0 / 4 / 0 | 0 / 35 / 26 | 2, 159; 34 | 2 |
+| `fft` | 0.461 / 0.020 | 86 / 13 / 1 | 58 / 25 / 0 / 3 / 0 | 24 / 8 / 29 | 3, 280; 40 | 2 |
+| `mbrot` | 0.204 / 0.051 | 51 / 23 / 16 | 2 / 35 / 9 / 4 / 0 | 3 / 21 / 35 | 1, 24; 36 | 1 |
+| `nucleic` | 0.803 / 0.114 | 34 / 24 / 43 | 2 / 13 / 17 / 2 / 1 | 1 / 2 / 53 | 4, 612; 33 | 3 |
+| `pi` | 0.115 / 0.036 | 83 / 16 / 0 | 0 / 12 / 23 / 48 / 0 | 1 / 51 / 0 | 0, 0; 187 | 0 |
+| `pnpoly` | 0.288 / 0.075 | 34 / 19 / 42 | 0 / 21 / 9 / 3 / 0 | 2 / 8 / 46 | 2, 223; 48 | 2 |
+| `ray` | 0.456 / 0.059 | 42 / 14 / 41 | 1 / 6 / 10 / 3 / 22 | 3 / 23 / 32 | 3, 404; 203 | 2 |
+| `simplex` | 0.423 / 0.090 | 29 / 22 / 42 | 0 / 14 / 10 / 4 / 0 | 0 / 37 / 20 | 2, 279; 271 | 2 |
+| `array1` | 0.492 / 0.150 | 59 / 7 / 32 | 49 / 9 / 0 / 2 / 0 | 2 / 17 / 39 | 4, 301; 42 | 3 |
+| `string` | 0.067 / 0.020 | 91 / 0 / 0 | 0 / 0 / 0 / 91 / 0 | 2 / 41 / 0 | 0, 0; 41 | 0 |
+| `sum1` | 0.265 / 0.028 | 92 / 0 / 0 | 75 / 15 / 0 / 3 / 0 | 3 / 8 / 38 | 2, 123; 48 | 1 |
+| `cat` | 0.619 / 0.262 | 48 / 15 / 35 | 45 / 0 / 0 / 3 / 0 | 12 / 5 / 39 | 4, 264; 136 | 3 |
+| `tail` | 0.305 / 0.055 | 66 / 10 / 16 | 40 / 12 / 1 / 13 / 0 | 2 / 6 / 43 | 4, 241; 40 | 2 |
+| `wc` | 0.599 / 0.115 | 67 / 13 / 17 | 62 / 4 / 0 / 2 / 0 | 12 / 4 / 46 | 4, 276; 135 | 6 |
+| `read1` | 0.250 / 0.071 | 57 / 38 / 0 | 0 / 13 / 25 / 19 / 0 | 1 / 12 / 38 | 2, 156; 45 | 1 |
+| `compiler` | 1.469 / 0.557 | 50 / 40 / 8 | 0 / 17 / 16 / 18 / 0 | 0 / 3 / 55 | 3, 638; -3 | 2 |
+| `conform` | 0.787 / 0.278 | 21 / 15 / 63 | 0 / 7 / 9 / 1 / 4 | 0 / 26 / 34 | 4, 476; 172 | 4 |
+| `dynamic` | 1.076 / 0.264 | 45 / 28 / 25 | 1 / 18 / 16 / 3 / 7 | 9 / 8 / 43 | 4, 666; 223 | 5 |
+| `matrix` | 0.575 / 0.187 | 42 / 15 / 41 | 1 / 23 / 12 / 4 / 2 | 0 / 16 / 39 | 2, 411; 186 | 2 |
+| `maze` | 0.428 / 0.082 | 39 / 27 / 34 | 0 / 15 / 14 / 9 / 0 | 0 / 28 / 28 | 2, 225; 203 | 5 |
+| `mazefun` | 0.438 / 0.195 | 29 / 14 / 55 | 0 / 16 / 10 / 2 / 0 | 1 / 45 / 11 | 2, 309; 175 | 2 |
+| `paraffins` | 0.426 / 0.224 | 4 / 4 / 37 | 0 / 2 / 0 / 1 / 1 | 1 / 29 / 7 | 1, 317; 160 | 1 |
+| `parsing` | 0.844 / 0.284 | 27 / 16 / 57 | 0 / 9 / 3 / 12 / 3 | 1 / 9 / 51 | 3, 377; 171 | 3 |
+| `peval` | 0.903 / 0.349 | 36 / 35 / 29 | 0 / 18 / 7 / 10 / 0 | 0 / 27 / 33 | 2, 415; 214 | 2 |
+| `primes` | 0.252 / 0.078 | 27 / 17 / 44 | 0 / 17 / 8 / 2 / 0 | 1 / 55 / 0 | 1, 101; 122 | 1 |
+| `quicksort` | 0.330 / 0.100 | 37 / 12 / 51 | 1 / 11 / 19 / 4 / 2 | 4 / 14 / 42 | 3, 376; 68 | 4 |
+| `scheme` | 0.912 / 0.427 | 33 / 28 / 36 | 3 / 17 / 6 / 8 / 0 | 0 / 11 / 48 | 4, 375; 16 | 4 |
+| `slatex` | 1.792 / 0.764 | 55 / 42 / 2 | 3 / 21 / 10 / 1 / 20 | 1 / 6 / 26 | 4, 699; 217 | 4 |
+| `chudnovsky` | 0.173 / 0.030 | 79 / 14 / 0 | 0 / 51 / 23 / 5 / 0 | 0 / 53 / 0 | 0, 0; 179 | 0 |
+| `bv2string` | 0.206 / 0.044 | 50 / 27 / 15 | 1 / 24 / 20 / 4 / 0 | 1 / 24 / 25 | 2, 150; 49 | 1 |
+
+Truffle's compilations from the start to the end of the first iteration, JIT / native; the queue's wait, from queued to started; the collections' pauses in the first iteration and the steady state (JIT, native):
+
+| Program | Queued | Done T1 + T2 | Retried (hold) | Invalidated + deopts | Queue peak | Wait median (ms) | GC first / steady (ms) |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| `deriv` | 28 / 28 | 25 / 22 | 0 / 0 | 0 / 0 | 7 / 7 | 1 / 8 | 23 / 15, 10 / 2 |
+| `destruc` | 23 / 23 | 22 / 22 | 0 / 0 | 0 / 0 | 1 / 2 | 0 / 0 | 8 / 0, 3 / 1 |
+| `puzzle` | 35 / 35 | 30 / 30 | 0 / 0 | 11 / 2 | 1 / 5 | 0 / 0 | 0 / 0, 2 / 0 |
+| `triangl` | 5 / 8 | 3 / 6 | 0 / 0 | 1 / 26 | 1 / 1 | 0 / 0 | 8 / 0, 1 / 0 |
+| `fibc` | 14 / 14 | 12 / 12 | 0 / 0 | 0 / 0 | 3 / 2 | 0 / 0 | 8 / 4, 3 / 0 |
+| `fibfp` | 2 / 2 | 2 / 2 | 0 / 0 | 0 / 0 | 0 / 0 | 3 / 0 | 12 / 4, 0 / 0 |
+| `sum` | 17 / 18 | 11 / 14 | 0 / 0 | 0 / 0 | 3 / 3 | 0 / 0 | 0 / 0, 0 / 0 |
+| `sumfp` | 4 / 4 | 4 / 4 | 0 / 0 | 2 / 3 | 1 / 0 | 1 / 0 | 0 / 0, 0 / 0 |
+| `fft` | 5 / 6 | 4 / 6 | 0 / 0 | 0 / 0 | 1 / 0 | 1 / 0 | 0 / 0, 0 / 0 |
+| `mbrot` | 6 / 6 | 4 / 5 | 0 / 0 | 0 / 0 | 1 / 0 | 0 / 0 | 0 / 0, 0 / 0 |
+| `nucleic` | 232 / 210 | 94 / 87 | 23 / 5 | 41 / 29 | 93 / 97 | 3 / 94 | 30 / 14, 27 / 5 |
+| `pi` | 9 / 9 | 6 / 5 | 0 / 0 | 0 / 0 | 3 / 3 | 0 / 0 | 0 / 0, 0 / 0 |
+| `pnpoly` | 19 / 20 | 17 / 17 | 0 / 0 | 0 / 0 | 2 / 4 | 0 / 0 | 7 / 5, 3 / 1 |
+| `ray` | 58 / 58 | 46 / 41 | 0 / 0 | 5 / 4 | 8 / 13 | 1 / 4 | 8 / 0, 8 / 1 |
+| `simplex` | 65 / 62 | 57 / 51 | 0 / 0 | 0 / 0 | 7 / 23 | 4 / 52 | 8 / 0, 8 / 1 |
+| `array1` | 7 / 6 | 7 / 6 | 0 / 0 | 3 / 4 | 1 / 0 | 0 / 0 | 35 / 5, 146 / 46 |
+| `string` | 2 / 2 | 0 / 2 | 0 / 0 | 0 / 0 | 0 / 0 | 1 / 0 | 0 / 5, 3 / 1 |
+| `sum1` | 7 / 7 | 5 / 5 | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 0 / 0, 0 / 0 |
+| `cat` | 12 / 12 | 12 / 12 | 0 / 0 | 8 / 8 | 1 / 1 | 0 / 0 | 8 / 5, 6 / 3 |
+| `tail` | 20 / 19 | 18 / 19 | 0 / 0 | 2 / 1 | 1 / 2 | 0 / 0 | 0 / 0, 5 / 3 |
+| `wc` | 12 / 10 | 12 / 10 | 0 / 0 | 8 / 11 | 1 / 1 | 0 / 0 | 7 / 0, 2 / 0 |
+| `read1` | 7 / 7 | 6 / 6 | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 0 / 0, 0 / 1 |
+| `compiler` | 1154 / 1114 | 446 / 400 | 25 / 23 | 13 / 3 | 638 / 656 | 238 / 674 | 57 / 32, 123 / 28 |
+| `conform` | 174 / 178 | 113 / 92 | 6 / 6 | 1 / 0 | 42 / 69 | 29 / 88 | 16 / 6, 15 / 6 |
+| `dynamic` | 460 / 332 | 169 / 99 | 51 / 20 | 170 / 7 | 147 / 176 | 21 / 159 | 26 / 13, 121 / 41 |
+| `matrix` | 166 / 159 | 107 / 83 | 0 / 0 | 3 / 0 | 47 / 63 | 37 / 96 | 21 / 18, 17 / 5 |
+| `maze` | 134 / 134 | 86 / 78 | 0 / 0 | 0 / 0 | 40 / 56 | 20 / 71 | 9 / 6, 7 / 2 |
+| `mazefun` | 83 / 88 | 77 / 58 | 0 / 0 | 0 / 0 | 21 / 34 | 25 / 85 | 14 / 5, 10 / 3 |
+| `paraffins` | 11 / 12 | 10 / 11 | 0 / 0 | 4 / 6 | 1 / 1 | 0 / 0 | 158 / 106, 1610 / 1055 |
+| `parsing` | 82 / 74 | 54 / 36 | 0 / 0 | 11 / 9 | 20 / 26 | 6 / 42 | 15 / 6, 15 / 8 |
+| `peval` | 202 / 189 | 66 / 62 | 15 / 15 | 6 / 0 | 84 / 89 | 54 / 101 | 29 / 13, 24 / 8 |
+| `primes` | 15 / 16 | 14 / 14 | 0 / 0 | 0 / 0 | 2 / 3 | 0 / 0 | 7 / 4, 3 / 1 |
+| `quicksort` | 22 / 21 | 20 / 18 | 0 / 0 | 2 / 4 | 1 / 3 | 0 / 0 | 13 / 0, 7 / 0 |
+| `scheme` | 293 / 299 | 83 / 82 | 24 / 24 | 0 / 0 | 120 / 138 | 70 / 111 | 23 / 7, 27 / 12 |
+| `slatex` | 173 / 166 | 135 / 79 | 4 / 4 | 9 / 0 | 31 / 96 | 102 / 569 | 12 / 9, 26 / 8 |
+| `chudnovsky` | 16 / 15 | 15 / 12 | 0 / 0 | 0 / 0 | 3 / 6 | 0 / 0 | 0 / 0, 0 / 0 |
+| `bv2string` | 14 / 14 | 11 / 11 | 0 / 0 | 0 / 0 | 1 / 1 | 0 / 0 | 0 / 0, 1 / 0 |
+
+Natively: seconds, shares of the first iteration (%), and the start-up and exit:
+
+| Program | First / steady (s) | T0 / T1 / T2 (%) | T0: loop / queued / threshold / cold / invalidated (%) | Start-up / exit (ms) |
+|---|--:|--:|--:|--:|
+| `deriv` | 0.487 / 0.234 | 5 / 50 / 45 | 0 / 5 / 0 / 0 / 0 | 11 / 4 |
+| `destruc` | 0.235 / 0.201 | 9 / 6 / 86 | 1 / 6 / 2 / 0 / 0 | 12 / 2 |
+| `puzzle` | 0.213 / 0.148 | 9 / 16 / 76 | 0 / 7 / 1 / 0 / 1 | 12 / 3 |
+| `triangl` | 0.180 / 0.072 | 18 / 50 / 32 | 4 / 8 / 0 / 0 / 6 | 12 / 2 |
+| `fibc` | 0.135 / 0.070 | 7 / 37 / 54 | 0 / 7 / 1 / 0 / 0 | 11 / 3 |
+| `fibfp` | 0.051 / 0.030 | 16 / 33 / 49 | 0 / 16 / 0 / 0 / 0 | 11 / 1 |
+| `sum` | 0.078 / 0.061 | 11 / 20 / 69 | 2 / 8 / 0 / 0 / 0 | 11 / 2 |
+| `sumfp` | 0.075 / 0.035 | 46 / 13 / 41 | 41 / 5 / 0 / 0 / 0 | 11 / 2 |
+| `fft` | 0.066 / 0.017 | 56 / 33 / 12 | 24 / 28 / 0 / 4 / 0 | 11 / 2 |
+| `mbrot` | 0.074 / 0.049 | 22 / 29 / 46 | 0 / 19 / 1 / 1 / 0 | 11 / 2 |
+| `nucleic` | 0.589 / 0.159 | 9 / 36 / 54 | 0 / 4 / 2 / 3 / 0 | 20 / 5 |
+| `pi` | 0.028 / 0.024 | 38 / 62 / 0 | 3 / 15 / 12 / 8 / 0 | 12 / 2 |
+| `pnpoly` | 0.143 / 0.089 | 13 / 45 / 42 | 1 / 12 / 0 / 0 / 0 | 12 / 3 |
+| `ray` | 0.228 / 0.060 | 6 / 24 / 68 | 0 / 4 / 1 / 1 / 0 | 12 / 9 |
+| `simplex` | 0.294 / 0.117 | 13 / 34 / 53 | 0 / 11 / 1 / 2 / 0 | 14 / 15 |
+| `array1` | 0.315 / 0.241 | 18 / 5 / 76 | 11 / 6 / 0 / 0 / 0 | 12 / 2 |
+| `string` | 0.032 / 0.027 | 89 / 9 / 0 | 3 / 60 / 25 / 0 / 0 | 11 / 2 |
+| `sum1` | 0.096 / 0.070 | 100 / 0 / 0 | 92 / 8 / 0 / 0 / 0 | 11 / 2 |
+| `cat` | 0.607 / 0.477 | 19 / 18 / 63 | 18 / 0 / 0 / 1 / 0 | 11 / 2 |
+| `tail` | 0.169 / 0.137 | 38 / 12 / 51 | 7 / 9 / 1 / 21 / 0 | 11 / 2 |
+| `wc` | 0.306 / 0.140 | 39 / 19 / 42 | 36 / 2 / 0 / 0 / 0 | 11 / 2 |
+| `read1` | 0.127 / 0.124 | 38 / 61 / 0 | 1 / 5 / 27 / 5 / 0 | 11 / 2 |
+| `compiler` | 1.462 / 0.642 | 45 / 49 / 6 | 0 / 27 / 3 / 15 / 0 | 118 / 5 |
+| `conform` | 0.665 / 0.330 | 7 / 27 / 65 | 0 / 5 / 1 / 2 / 0 | 14 / 25 |
+| `dynamic` | 0.993 / 0.367 | 37 / 44 / 19 | 2 / 23 / 3 / 7 / 2 | 21 / 5 |
+| `matrix` | 0.508 / 0.258 | 18 / 35 / 47 | 0 / 15 / 1 / 2 / 0 | 14 / 26 |
+| `maze` | 0.264 / 0.116 | 17 / 46 / 38 | 1 / 12 / 2 / 2 / 0 | 15 / 25 |
+| `mazefun` | 0.355 / 0.215 | 13 / 21 / 66 | 0 / 11 / 1 / 1 / 0 | 12 / 3 |
+| `paraffins` | 2.182 / 0.934 | 1 / 2 / 26 | 0 / 0 / 0 / 0 / 1 | 12 / 9 |
+| `parsing` | 0.672 / 0.370 | 9 / 24 / 67 | 0 / 4 / 1 / 2 / 2 | 18 / 19 |
+| `peval` | 0.797 / 0.414 | 27 / 49 / 24 | 0 / 17 / 1 / 8 / 0 | 15 / 5 |
+| `primes` | 0.110 / 0.072 | 11 / 14 / 68 | 0 / 10 / 1 / 0 / 0 | 12 / 3 |
+| `quicksort` | 0.217 / 0.101 | 18 / 13 / 70 | 0 / 4 / 14 / 0 / 0 | 19 / 3 |
+| `scheme` | 1.140 / 0.562 | 17 / 41 / 42 | 1 / 10 / 1 / 5 / 0 | 17 / 38 |
+| `slatex` | 1.254 / 0.763 | 73 / 26 / 0 | 0 / 44 / 3 / 26 / 0 | 23 / 6 |
+| `chudnovsky` | 0.041 / 0.021 | 98 / 0 / 0 | 0 / 2 / 7 / 89 / 0 | 12 / 2 |
+| `bv2string` | 0.098 / 0.048 | 16 / 41 / 40 | 0 / 14 / 2 / 0 / 0 | 12 / 2 |
+
+### What the hypotheses came to
+
+- *(a) The host's warm-up, on the JVM.* Holds, and is the largest single part of the gap to the
+  native launcher: interpreted code run while HotSpot still ran `continueAt` in its interpreter or
+  as C1's code is 1.27 of the JIT's 1.40 over the native launcher. It is the most in programs that
+  are mostly interpreted and short: `primes` 56% of the first iteration, `chudnovsky` 53%, `pi`
+  52%, `mazefun` 46%, `string` 43%, `puzzle` 42%. libgraal's first compilation of `continueAt`
+  is installed 16-271 ms into the first iteration (`compiler`'s 3 ms before it begins, `pi`'s and
+  `chudnovsky`'s only after it ends), and 1-4 of its compilations end within the iteration
+  (24-700 ms of compiler threads' time in all), after traps at instructions its profile hadn't
+  seen (`null_assert_or_unreached0`, `reinterpret`), as M10-02 found.
+- *(b) Loops in a procedure entered once.* Holds, for the loop programs: 40-75% of the first
+  iteration interpreted in such a loop on the JVM (`sum1` 75, `wc` 62, `fft` 58, `sumfp` 55,
+  `array1` 49, `cat` 45, `tail` 40), and natively `sum1` 92, `sumfp` 41, `wc` 36, `fft` 24. Not
+  `ray` and `triangl`: their interpreted time is after invalidations (22-27%) and in the queue.
+  The loop's iterations count towards its procedure's compilation, but the procedure is compiled
+  only at its next call, and the running loop leaves the interpreter only by on-stack replacement,
+  after 100,352 back edges.
+- *(c) Programs of many procedures waiting for their compilations.* Holds, and it is the queue:
+  `compiler` queues 1,154 compilations before its first iteration ends, finishes 446, and has up
+  to 638 waiting (656 natively), with a median wait of 238 ms on the JVM and 674 ms natively;
+  `scheme`, `peval`, `dynamic`, `nucleic`, `slatex`, `matrix`, `maze`, `conform` and `mazefun`
+  have queues of 21-176 and median waits of 3-102 ms on the JVM and 71-569 ms natively. More than
+  half of `compiler`'s queued compilations (626-631 of about 1,150) are never started: the
+  engine's close unqueues them at the exit. M12-05 found that 8 compiler
+  threads instead of 6 didn't shorten these programs; the queue's size says fewer or smaller
+  compilations, not more threads (each thread compiled at about 16 ms a compilation).
+- *(d) The compile hold's retries.* Not a first-iteration cost: at most 60 retries before the
+  first iteration ends (`dynamic`; 15-25 in `compiler`, `scheme`, `peval`, `nucleic`), each
+  declined within a few ms, 28 ms of compiler threads' time at most. M17-03 measures them on
+  deep recursions.
+- *(e) The native launcher's exit.* Doesn't hold: an exit takes 2 ms (median; 0.6 ms for a
+  hello-world program), at most 38 ms (`scheme`, 6-38 ms between runs, with no compilation
+  logged after its last line). "With startup"'s outliers are the programs' own start: `mperm`
+  builds its permutation lists before the harness's timer starts (0.68-0.86 s, of which 0.56-0.69 s
+  is 4 collections, one of them full), and `compiler` reads and expands its 11,198 lines (0.12 s). M13's 0.74 s for
+  `mperm` and 0.20 s for `compiler` were these.
+
+Two more causes, not hypotheses: first-tier code (1.19 on the JVM, 1.22 natively, the largest
+native one: `compiler`, `peval`, `dynamic`, `maze`, `deriv` and `pi` spend 44-62% of their first
+iteration in it natively), and invalidations (`triangl` 27%, `ray` 22%, `slatex` 20% on the JVM).
+
+### M17-02's candidates, ranked
+
+What each would give the first iteration's geometric mean ×fastest (M14's report: JIT 4.01,
+native 2.90), from the split above: all of its added time removed, an upper bound, and half of
+it. On-stack replacement and the queue are both launchers'.
+
+| Candidate | JIT: all | JIT: half | Native: all | Native: half |
+|---|--:|--:|--:|--:|
+| The host's warm-up (interpreted code on cold `continueAt`) | 0.82 (3.27) | 0.91 (3.66) | – | – |
+| Fewer or smaller compilations before compiled code runs (the queue) | 0.88 (3.52) | 0.94 (3.77) | 0.92 (2.68) | 0.96 (2.79) |
+| First-tier code sooner at the last tier | 0.89 (3.56) | 0.95 (3.79) | 0.86 (2.50) | 0.93 (2.69) |
+| On-stack replacement sooner (or a loop's procedure queued without waiting for a call) | 0.90 (3.60) | 0.96 (3.84) | 0.96 (2.79) | 0.98 (2.84) |
+| Lower first-tier thresholds (below the threshold, never compiled) | 0.87 (3.47) | 0.94 (3.76) | 0.96 (2.77) | 0.97 (2.82) |
+| Fewer invalidations | 0.98 | 0.99 | 1.00 | 1.00 |
+| The native launcher's exit | – | – | 0.98 (with start-up) | – |
+
+The threshold row is the least likely to move: M8-03 measured lower thresholds (small gains, and
+experimental options), and most code below them is run a few times only. Half of the host's
+warm-up, the queue and on-stack replacement together would take the JIT's first iteration to 0.86
+(3.44), within plan.md's target of 3.5, which stays; half of the queue, first-tier code and
+on-stack replacement natively to 0.87 (2.53), within its 2.55.
+
+### M14's first-iteration follow-ups (#418)
+
+M14's exit had `paraffins`' native first iteration at 1.67 times M13's report and `nucleic`'s at
+1.10 (JIT) and 1.12 (native), against M13's single run. Interleaved here: M13's last code
+(`9bb7276`, #347) against `main` (`d53c575`) with an A/A pair, 8 rounds, 3 iterations at the
+report's counts, a 1-minute load of 2.0-5.6, the medians of each round's ratio to M13's:
+`nucleic`'s first iteration 0.95 and 1.00 (A/A) on the JVM, 1.02 and 1.02 natively;
+`paraffins`' native first iteration 1.00 and 1.07 (its steady state 0.98 and 0.83). Neither is
+slower. `paraffins`' native first iteration is 80-90% collections, with one full collection or
+two (1.2-1.4 s for two), so it takes about 1.4 s or about 2 s: M13's build 1.33-1.45 s in 3 of
+its 8 runs and 1.91-2.19 s in 5, `main` 1.91-2.21 s in its 16 here and 1.39 s in one of the
+traced runs above. M13's report met the short one. Where its full collections fall is the
+collector's (M17-08, which lists `paraffins`). The steady-state follow-ups, `slatex` and `bv2string` on the JVM, are
+M17-04's.
+
 ## Polyglot
 
 `polyglot/foreign.scm` (ours) times foreign access, `(graalvm polyglot)`
