@@ -2576,6 +2576,872 @@ native launcher.
 
 ## M15 · SRFIs
 
+Every final SRFI design.md D21 brings in, except its threads group (M16),
+drawn from docs/srfi.md's survey and its "Groups and order". That is 194
+libraries: the 172 to implement, the 14 re-exports of R7RS-small (13, and
+`(srfi 211 syntax-rules)`), and the 8 superseded SRFIs provided anyway. Also
+#302's follow-up, the launcher skipping a script's `#!` line, which #323
+left to M15. The maintainer's calls (D21): SRFI 106 uses JDK socket
+channels, gated by `Env.isSocketIOAllowed()` (D10's one exception); SRFI 254
+has inert guardians; 138, 203 and 211's low-level sublibraries are skipped,
+and 211 provides only `(srfi 211 syntax-rules)`. R7RS-large stays out: no
+`(scheme list)`-style names, no `syntax-case`. The samples written with it
+(201, 202, 226, 237, 239, 240, 241, 255, 265) are ported, not vendored. The
+14 not applicable (docs/srfi.md's class d) are no libraries. Not here: the
+threads group (18, 21, 120, 216, 230 and 226's thread libraries), M16's;
+SRFI 115 on TRegex (a new Maven artifact, the maintainer's, #302); drafts
+and withdrawn SRFIs (a draft finalized meanwhile is surveyed first, D21);
+and what M14's "Not here" left to later milestones (#319, #313, #322, #312
+and #306's performance follow-ups, #309's `exp` and `log`, #308's sticky
+end, #286, #281 and #290's plumbing, and the CI image, #232, the
+maintainer's). M14's exit (its report, thresholds and suites) runs after a
+bisect of M13's slowdowns that is benchmarking on this machine first; M15's
+*(early)* tasks can start meanwhile. No M15 measurement runs while a
+benchmark measures (bench/README.md's load rule). Upstream issues are never
+filed or commented on from here: docs/upstream.md only.
+
+**Areas.** Each of D21's groups (docs/srfi.md, "Groups and order") is an
+area, as AGENTS.md's are, so tasks of different groups run in parallel
+without editing one file. M15-01 adds a row per group to AGENTS.md's
+"Areas". A group owns, for each SRFI whose Group column in docs/srfi.md's
+survey names it:
+
+- its libraries in `src/srfi/` (`srfi.<N>.sld`, and `srfi.<N>.<name>.sld`
+  for its sublibraries) and its directory of included code (`<N>/`);
+- its tests: `tests/srfi/<N>/` (vendored, read-only once `vendor-srfi` has
+  written it), ours for a SRFI with nothing to vendor (where M15-03 puts
+  them), `tests/diff/srfi-<N>-*.scm` and `tests/space/srfi-<N>-*`;
+
+and, for the group as a whole, its file of Java primitives,
+`Srfi<Group>Primitives.java` (`SrfiListPrimitives`, `SrfiHashPrimitives`,
+...), which M15-01 creates empty and registers, so no group edits
+`Builtins.java`, and its unit tests,
+`tests/scheme/test/Srfi<Group>Test.java`. A primitive's name carries its
+SRFI's number (M15-01 fixes the form), so two groups never register one
+name. The infrastructure (INF) owns the rest of `src/srfi/` (its
+`BUILD.bazel`, the name table), `vendor-srfi`, the test macros, and the
+generated block in docs/srfi.md. Files no group owns (the runtime, the
+expander and `Libraries`, the reader, the launcher, the prelude and the R7RS
+areas' files) change only in the tasks that name them ("Changes ..." below),
+and two tasks that name the same file don't run at once: the later one
+starts when the earlier has merged. A group that needs another group's
+procedure waits for that task ("Depends on"); a sample implementation that
+imports a SRFI not merged yet is such a dependency, named in the PR if the
+list below missed it.
+
+**A library task's bar.** A task that names SRFIs is done, besides its own
+"Done when" items, when:
+
+- each SRFI it names is a library under D21's names, every alias of it
+  resolving to `(srfi N)`, its sublibraries under the names the SRFI gives
+  them; a binding that means what R7RS's means is R7RS's, re-exported (D21);
+- its tests pass in the four modes (`//tests:srfi_<N>` and its `_compile_`,
+  `_torture_` and `_torture_owned_` targets, M15-03) and through the native
+  launcher (`//tests:srfi_native`): the SRFI's own, vendored by
+  `vendor-srfi` (from its repository, else chibi 0.12's `test.sld`), else
+  ours, which call every exported name, from the SRFI document's examples
+  where it has them. A vendored test that expects a result where the SRFI
+  says "it is an error" is a row of tests/srfi/README.md's Exceptions table,
+  with the SRFI's text (D21);
+- a SRFI chibi 0.12 has (docs/srfi.md's chibi column) has a differential
+  test, `tests/diff/srfi-<N>-*.scm`, that matches chibi, or a row of chibi's
+  departures with the SRFI's text (D19);
+- each Java primitive has a unit test, walks a structure with an explicit
+  stack (rule 4, with a deep case), and returns a `TailCall` for anything it
+  would call (rule 1, `//tests:rules`); it is formatted, and passes the lint
+  tests;
+- ported code keeps its upstream header and licence notice, and says what
+  changed; an import of R7RS-large is rewritten to `(srfi N)` (D21);
+- docs/srfi.md's generated block counts the SRFI's tests; no conformance
+  section changes state; `bazel test //...` passes; a task that adds Java
+  primitives also passes `//tests:conformance_native`, `//tests:srfi_native`
+  and `//tests:compile_bound_native` (a moved bound on runtime-compiled
+  methods recorded in D17 with the count and why).
+
+**Infrastructure (INF).**
+
+- [ ] **M15-01 · The `src/srfi` project, its names and lazy loading** *(early)*
+  - D21, "Library names" and "Where they live, and when they load": the
+    project `src/srfi/`, whose libraries are resources of the `scheme`
+    module named as `Libraries` names the prelude's (`(srfi 1)` is
+    `srfi.1.sld`, `(srfi 160 u8)` is `srfi.160.u8.sld`), each SRFI's
+    included code in a directory of its own. `Libraries.locate` looks there
+    after the prelude's resources and before the library path. A library is
+    expanded from source on its first import, as `(graalvm polyglot)` is,
+    never in the prelude image, and the native launcher's image carries the
+    resources. Editing a SRFI's Scheme neither rebuilds the prelude image
+    nor runs the annotation processor (AGENTS.md: `truffle_dsl` only where
+    needed).
+  - The name table, for every final SRFI (SRFI 97's names, SRFI 261's,
+    srfi-data.scm's `library-name`, less 261's erratum for 237): `(srfi N
+    name)`, `(srfi :N)` and `(srfi :N name)` for N below 261, `(srfi
+    srfi-N)`, `(srfi name-N)`, and `(srfi name)` for a name only one SRFI
+    has, each rewritten to `(srfi N)` before the lookup. A shared name
+    (docs/srfi.md's nine) is a syntax error that names the candidates.
+    Importing a SRFI that is no library says why: not applicable (with
+    docs/srfi.md's reason), in M16's threads group, or not provided yet.
+    `cond-expand`'s `(library ...)` sees every alias, and `features` gains
+    nothing (D21, "Feature identifiers").
+  - The groups' areas: a row per group in AGENTS.md's "Areas", with the
+    ownership above; their empty `Srfi<Group>Primitives.java`, registered;
+    the primitives' name form, renamed on export as D20's are; and
+    `//tests:rules` reading them. AGENTS.md's "Layout" lists `src/srfi/`;
+    docs/usage.md says how to import a SRFI, in a block `//tests:readme`
+    runs. The first libraries are two re-exports, `(srfi 16)` and `(srfi
+    244)`, which M15-02 and M15-03 use.
+  - Changes `Libraries` (src/compiler) and `Builtins.java`.
+  - **Done when** `(srfi 16)` imported by each alias form gives the same
+    cells (a `SrfiNamesTest`, interpreted, compiled and under both
+    tortures); a lint test checks the name table against docs/srfi.md's
+    names column, and that no sublibrary's name is also its SRFI's mnemonic
+    name; each shared name's error lists its candidates, and a class d
+    SRFI's, a threads SRFI's and an unknown number's errors say which they
+    are; the prelude image is unchanged (its size and
+    `PreludeImage.FORMAT`), and a context that imports no SRFI loads nothing
+    from the project (the `library` log); the native launcher imports `(srfi
+    16)` from its image's resources (a native block of docs/usage.md, or a
+    case of `//tests:launcher_vm_native`).
+- [ ] **M15-02 · `vendor-srfi`: the SRFIs' own tests, vendored** *(early)*
+  - D21, "Testing": `bazel run //:r7rs -- vendor-srfi <N>...`, beside
+    `vendor-chibi` and `vendor-larceny` (tests/harness/vendor.py), copies a
+    SRFI's tests into `tests/srfi/<N>/`: from
+    `scheme-requests-for-implementation/srfi-<N>` at a pinned commit, or
+    from chibi 0.12's `lib/srfi/<N>/test.sld` (`@chibi_src`) where the
+    repository has none, with a provenance header (source, commit, path,
+    licence). Then it runs them under chibi, where chibi has the SRFI, and
+    records chibi's counts. Of the 194 libraries, 116 have tests in their
+    repository, 11 more have only chibi's (1, 2, 16, 35, 38, 69, 95, 99,
+    139, 166, 211), and 67 have neither: those get ours (M15-03).
+  - A vendored file is never edited. A test that isn't an R7RS program (an
+    R6RS library form, another implementation's test API) runs through a
+    driver of ours that imports what it needs and `include`s the file.
+    tests/srfi/README.md says so, and has an Exceptions table in
+    tests/r7rs-larceny/README.md's format. AGENTS.md's "Never" gains
+    `tests/srfi/`, except that table.
+  - **Done when** `vendor-srfi` has vendored 244's tests (from its
+    repository) and 16's (chibi's `test.sld`), with chibi's counts;
+    re-running it at the same commits changes nothing (a Python test of
+    vendor.py, offline, on a fixture); AGENTS.md's "Commands" and "Layout"
+    list the command and `tests/srfi/`.
+- [ ] **M15-03 · A SRFI's tests, in every mode and through the native launcher**
+  - Depends on M15-01 and M15-02. D21: each SRFI's tests run in the four
+    modes the conformance sections run in, and the report gains a line per
+    SRFI. A macro beside `conformance_tests` (tests/harness/defs.bzl) makes
+    `//tests:srfi_<N>`, `srfi_compile_<N>`, `srfi_torture_<N>` and
+    `srfi_torture_owned_<N>` for each SRFI with tests, and the suite
+    `//tests:srfi`, from the directories alone: a new `tests/srfi/<N>/`
+    needs no BUILD edit, as a new `tests/diff` program needs none.
+    `//tests:srfi_native` runs them all through the native launcher
+    (`manual`, as the other native tests are). The runner counts passes and
+    failures from `(srfi 64)`'s, `(srfi 78)`'s and `(chibi test)`'s
+    summaries, and from the exit status for a test with checks of its own; a
+    SRFI passes when every test passes but its Exceptions rows, which must
+    fail.
+  - Where ours go, for a SRFI with nothing to vendor: a directory beside the
+    vendored ones, not read-only, run by the same targets.
+  - `bazel run //:r7rs -- conformance-report` gains a table of SRFIs, and
+    docs/srfi.md a generated block (a row per library: its tests, passing in
+    each mode) that `bazel test //...` fails on when stale, as the status
+    block in this file; `bazel run //:r7rs -- test --srfi <N>` (and
+    `--compile`, the tortures, `-v`) runs one, as it runs a section.
+  - **Done when** 16's and 244's tests pass in the four targets and through
+    `//tests:srfi_native`; the runner's own test shows a failing check
+    failing its target, and an Exceptions row whose test passes failing it
+    too; the generated block is in docs/srfi.md and checked; AGENTS.md's
+    "Commands" lists the targets and the command.
+- [ ] **M15-04 · A script's `#!` line** *(early)*
+  - #302's follow-up, left to M15 by #323: a script whose first line is
+    `#!/usr/bin/env scheme` fails with the reader's "unknown directive"
+    (`Reader.directive` knows only `fold-case` and `no-fold-case`), so a
+    Scheme script can't be an executable. SRFI 22 is not applicable (D21),
+    but this is its useful part. What is skipped (a first line that starts
+    `#!/` or `#! `, never a directive such as `#!fold-case`, or a reader
+    mode's, M15-73 and M15-74), whether `load` and a library file skip it
+    too, and that locations keep the file's line numbers: recorded in
+    design.md D17, checked against chibi-scheme's behaviour.
+  - Changes the launcher (src/launcher), or the reader.
+  - **Done when** D17 records it; a script with an executable bit whose `#!`
+    line names the launcher runs directly, and through `bazel-bin/scheme`
+    and `bazel-bin/scheme-native` (a `//tests:launcher` case, and a native
+    one), an error on its second line located there; a `#!fold-case` first
+    line still folds case; docs/usage.md shows a script, in a block
+    `//tests:readme` runs; a diff test if chibi skips the line too.
+- [ ] **M15-05 · The R7RS re-exports**
+  - Depends on M15-03. D21's class b, beside M15-01's 16 and 244: `(srfi
+    6)`, `(srfi 9)`, `(srfi 11)`, `(srfi 23)`, `(srfi 34)`, `(srfi 38)`
+    (R7RS's `write` and `read` as `write-with-shared-structure`, `write/ss`,
+    `read-with-shared-structure`, `read/ss`), `(srfi 39)`, `(srfi 45)`
+    (`lazy` for `delay-force`, and `eager`, which always makes a new
+    promise), `(srfi 46)`, `(srfi 87)` and `(srfi 98)`. 0, 30 and 62 are
+    syntax with no library, and 97 and 261 are meta (their names are
+    M15-01's). Tests: chibi's `test.sld` for 38; ours for 6, 9, 11, 23, 34,
+    39, 45, 46, 87 and 98.
+  - **Done when** the bar; each library imported with `(scheme base)` is one
+    binding twice, not an error (D7); SRFI 45's document's space-leak
+    examples run in constant space (`tests/space/`, rule 5).
+- [ ] **M15-06 · What a SRFI's import costs**
+  - Depends on M15-09 (SRFI 1). D21: the import of a large SRFI, SRFI 1's
+    sample implementation, on the JVM and the native launcher: its first
+    import in a fresh context, against a hello world. If it matters, the
+    image holds SRFI libraries dormant (expanded and serialized, restored on
+    first import, a new `PreludeImage.FORMAT`), decided in D21 with the
+    numbers, in a PR of its own.
+  - Changes `PreludeImage` and the image's build, only if dormant libraries
+    are taken.
+  - **Done when** D21 records the import's time and allocation (runs
+    interleaved, with the machine's load, bench/README.md's rule) for SRFI 1
+    and the largest library merged by then, JVM and native, and the
+    decision; if dormant libraries are taken, the image's size before and
+    after, and a hello world's start-up, JVM and native, no slower
+    (interleaved).
+
+**Testing (TEST).**
+
+- [ ] **M15-07 · Test libraries: SRFI 64, 78 and 269**
+  - Depends on M15-03. First, since most vendored tests use 64 (D21). 64:
+    the sample implementation (Taylan Kammer's), its runner's summary in the
+    form M15-03's runner reads; 78's `check` and `check-report` (`check-ec`
+    waits for 42, M15-08); 269's portable test definitions, run by 64.
+    Tests: their repositories' for 64 and 78; ours for 269.
+  - **Done when** the bar; a vendored-style test with one failing
+    `test-assert` fails its target, as does one with a failing `check`
+    (M15-03's runner).
+- [ ] **M15-08 · Property tests and comprehension checks: SRFI 252, and 78's `check-ec`**
+  - Depends on M15-07, M15-16 (42), M15-28 (158) and M15-35 (194). 252 over
+    64, 158 and 194; 78's `check-ec` over 42's comprehensions. Tests: its
+    repository's.
+  - **Done when** the bar, with 78's tests that use `check-ec`.
+
+**Lists (LIST).**
+
+- [ ] **M15-09 · Lists: SRFI 1 and 117**
+  - Depends on M15-03 and M15-07. 1: the sample implementation (Shivers's
+    notice kept). R7RS's `map`, `for-each`, `member`, `assoc`, `list-copy`
+    and `make-list` already take SRFI 1's arguments, so they are
+    re-exported, not redefined; `fold`, `filter`, `delete`, `lset-*` and the
+    others that take procedures are Scheme (rule 1). 117: list queues.
+    Tests: its repository's for 117; chibi's `test.sld` for 1.
+  - **Done when** the bar; SRFI 1's non-tail-recursive procedures (`filter`,
+    `delete`, `append-map`, `fold-right`) on a list of a million elements
+    under `//tests:space`'s limits.
+- [ ] **M15-10 · Immutable and random-access lists: SRFI 116 and 101**
+  - Depends on M15-09. 116: immutable pairs as a record type of their own
+    (the sample, MIT). 101: random-access lists, from its R6RS sample,
+    ported; it exports its own `pair?`, `cons`, `car`, `list` and the rest,
+    so a program imports `(scheme base)` with `except` or `rename` (D21,
+    R7RS §5.2). Tests: their repositories' for 116 and 101.
+  - **Done when** the bar; a program that imports `(srfi 101)` and `(scheme
+    base)` without `except` gets a syntax error that names a binding they
+    both export.
+- [ ] **M15-11 · Sorting and deques: SRFI 132, 95 and 134**
+  - Depends on M15-09. 132: the sample's merge and quick sorts in Scheme
+    (the comparison is a user procedure, rule 1); 95: `sort` and `merge`
+    with its own argument order, over 132's merge sort; 134: immutable
+    deques. Tests: their repositories' for 132 and 134; chibi's `test.sld`
+    for 95.
+  - **Done when** the bar; `list-sort` and `vector-stable-sort!` on a
+    million elements under `//tests:space`'s limits.
+- [ ] **M15-12 · Extended list conversions: SRFI 274**
+  - Depends on M15-09, M15-28 (158), M15-36 (133) and M15-37 (160).
+    Conversions between the sequence types 274 names. Tests: its
+    repository's.
+  - **Done when** the bar.
+
+**Syntax libraries (SYN).**
+
+- [ ] **M15-13 · Small syntax: SRFI 8, 2, 26, 31, 145, 156, 236 and 232**
+  - Depends on M15-03 and M15-07. `receive`, `and-let*`, `cut` and `cute`,
+    `rec`, `assume` (always checked, as 145 permits), `is` and `isnt`,
+    `independently`, `curried`: `syntax-rules`, each from its sample. Tests:
+    their repositories' for 26, 156, 236 and 232; chibi's `test.sld` for 2;
+    ours for 8, 31 and 145.
+  - **Done when** the bar.
+- [ ] **M15-14 · Multiple values and optional arguments: SRFI 51, 86, 227, 210 and 197**
+  - Depends on M15-03 and M15-07. 51's rest-list helpers, 86's `mu` and
+    `nu`, 227's `opt-lambda` and `let-optionals` (the R7RS sample), 210's
+    multiple-value procedures and syntax, 197's pipeline operators (the
+    `syntax-rules` version). Tests: their repositories' for 227, 210 and
+    197; ours for 51 and 86.
+  - **Done when** the bar.
+- [ ] **M15-15 · Libraries that redefine standard names: SRFI 219, 5, 61, 71, 17 and 123**
+  - Depends on M15-03 and M15-07. 219's curried `define`; 5's `let`, and
+    71's `let`, `let*` and `letrec` (both named `let`, so no bare alias);
+    61's `cond` with guarded `=>`; 17's `set!` and `setter` (its table of
+    setters keyed on procedures with `eq?`); then 123's `ref` and `~` over
+    17's `setter`. Each binding means something other than R7RS's, so a
+    program imports `(scheme base)` with `except` or `rename` (D21). Tests:
+    their repositories' for 219 and 123; ours for 5, 61, 71 and 17.
+  - **Done when** the bar; for each, a program that imports it with `(scheme
+    base)`'s binding excluded runs, compiled and under both tortures, and
+    one without `except` gets a syntax error naming the binding.
+- [ ] **M15-16 · Eager comprehensions: SRFI 42**
+  - Depends on M15-03 and M15-07. A large `syntax-rules` sample, and a test
+    of the expander's speed on deep macros. Tests: ours.
+  - **Done when** the bar; the time to expand and run the SRFI's examples,
+    JVM and native, is in the PR, and in D3 if an expansion is slow enough
+    to need a follow-up.
+- [ ] **M15-17 · Destructuring, backtracking matching and syntactic monads: SRFI 239, 257 and 247**
+  - Depends on M15-03 and M15-07. 239's `list-case` (its sample is
+    `syntax-case`: a `syntax-rules` port), 257's matcher (`syntax-rules`),
+    247's syntactic monads. Tests: their repositories' for 239, 257 and 247.
+  - **Done when** the bar.
+- [ ] **M15-18 · Pattern matching with catamorphisms: SRFI 241**
+  - Depends on M15-03 and M15-07. `match`: its sample is `syntax-case`, so a
+    `syntax-rules` port, or an expander form if that can't be done, recorded
+    in D21 with the reason, in a PR of its own first. Tests: its
+    repository's.
+  - Changes the expander only in that case.
+  - **Done when** the bar.
+- [ ] **M15-19 · Pattern-matching core forms: SRFI 201 and 202**
+  - Depends on M15-03 and M15-07. 201's pattern-matching `lambda`, `let`,
+    `let*`, `or`, `define`, and 202's `and-let*` with 201's matcher: the
+    samples (Guile's, Racket's) use `syntax-case`, so a `syntax-rules` port,
+    under 241's rule. Tests: ours for 201 and 202.
+  - **Done when** the bar; the redefined names behave as M15-15's.
+- [ ] **M15-20 · The CFG language: SRFI 265**
+  - Depends on M15-03 and M15-07. Its sample is a `syntax-case` compiler:
+    the group's largest port, under 241's rule. Tests: its repository's.
+  - **Done when** the bar.
+
+**Comparators and hash tables (HASH).**
+
+- [ ] **M15-21 · Comparators: SRFI 128 with 162, and 228**
+  - Depends on M15-03 and M15-07. 128: the sample (MIT) with 162's
+    additions, exported by `(srfi 128)` as 162 asks and by `(srfi 162)`;
+    `default-hash`, `string-hash` and `string-ci-hash` as Java primitives.
+    228: composing comparators. Tests: their repositories' for 128, 162 and
+    228.
+  - **Done when** the bar; `default-hash` agrees with `equal?` on every type
+    of value (numbers of each kind and exactness, characters, strings,
+    symbols, pairs, vectors, bytevectors, records), and ends on a circular
+    list and a deep structure (rule 4).
+- [ ] **M15-22 · Hash tables: SRFI 125 and 69**
+  - Depends on M15-21. 125: a table over `eq?`, `eqv?`, `equal?`, `string=?`
+    or `string-ci=?` is a Java value whose hashing and probing call nothing;
+    a table whose hash or equality is a user procedure is Scheme (open
+    addressing over vectors), and so are the procedures that take one
+    (`hash-table-update!`, `hash-table-fold`, ...), rule 1. 69, superseded:
+    `(srfi 69)` re-exports 125's deprecated names. Tests: its repository's
+    for 125; chibi's `test.sld` for 69.
+  - Changes the runtime's values and printer, if the table's value class
+    lives there.
+  - **Done when** the bar; 125's tests run on both kinds of table (a table
+    with a user procedure's equality as well as each built-in one).
+- [ ] **M15-23 · R6RS and insertion-ordered hash tables: SRFI 126 and 250**
+  - Depends on M15-22. 126 on 125's core, its weak tables over Java weak
+    references; 250's insertion-ordered tables. Tests: their repositories'
+    for 126 and 250.
+  - **Done when** the bar; a weak table drops an entry whose key is
+    collected (a unit test that forces a collection, as Truffle's own tests
+    do).
+- [ ] **M15-24 · Compare procedures, enums and sets: SRFI 67, 209 and 113**
+  - Depends on M15-21 and M15-22. 67's compare procedures, 209's enums and
+    enum sets, 113's sets and bags over 125 and 128. Tests: their
+    repositories' for 209 and 113; ours for 67.
+  - **Done when** the bar.
+- [ ] **M15-25 · Mappings and ordered sets: SRFI 146 and 153**
+  - Depends on M15-21. 146's red-black trees and `(srfi 146 hash)`'s HAMT
+    (the sample, MIT), 153's ordered sets, over 128. Tests: their
+    repositories' for 146 and 153.
+  - **Done when** the bar.
+- [ ] **M15-26 · Integer sets and mappings: SRFI 217 and 224**
+  - Depends on M15-21, M15-28 (158), M15-31 (151), M15-32 (143) and M15-52
+    (189). Patricia tries. Tests: their repositories' for 217 and 224.
+  - **Done when** the bar.
+- [ ] **M15-27 · Dictionaries: SRFI 225**
+  - Depends on M15-22, M15-23, M15-25 and M15-26. Dictionaries over every
+    map type above (69, 125, 126, 146, 224, alists); the group's last.
+    Tests: its repository's.
+  - **Done when** the bar.
+
+**Generators and streams (GEN).**
+
+- [ ] **M15-28 · Generators and accumulators: SRFI 158 with 221**
+  - Depends on M15-03 and M15-07. The sample (MIT), with 221's additions
+    exported by `(srfi 158)`, as 221 recommends, and by `(srfi 221)`.
+    `make-coroutine-generator` captures a continuation per value: the
+    torture modes, and a loop's allocation (D12). Tests: their repositories'
+    for 158 and 221.
+  - **Done when** the bar; a coroutine generator of a million values runs in
+    constant space (`tests/space/`, rule 5), and its allocation per value,
+    compiled, is in the PR.
+- [ ] **M15-29 · Streams, lazy sequences and transducers: SRFI 41, 127 and 171**
+  - Depends on M15-28. 41 over `delay-force`, with `(srfi 41 primitive)` and
+    `(srfi 41 derived)`; 127's lazy sequences over 158; 171's transducers.
+    Each promises iteration in constant space. Tests: their repositories'
+    for 41, 127 and 171.
+  - **Done when** the bar; a `tests/space/` case per SRFI, a million
+    elements under its limits.
+- [ ] **M15-30 · Ranges and coroutine generators: SRFI 196 and 190**
+  - Depends on M15-28 and M15-54 (139: 190's `yield` is a syntax parameter).
+    Tests: their repositories' for 196 and 190.
+  - **Done when** the bar.
+
+**Numbers and bits (NUM).**
+
+- [ ] **M15-31 · Bitwise operations: SRFI 151 and 60**
+  - Depends on M15-03 and M15-07. 151 on fixnums and `SBigInteger` (two's
+    complement on bignums), as primitives with a fixnum specialization and
+    bignums behind `@TruffleBoundary`, big results that fit demoted
+    (AGENTS.md); an operation of the root (src/runtime) only where a profile
+    asks, said in the PR. 60, superseded: `(srfi 60)` re-exports 151's under
+    60's names (`logand` is `bitwise-and`) and defines the few whose
+    arguments differ. Tests: its repository's for 151; ours for 60.
+  - **Done when** the bar; each primitive at the fixnum range's ends and on
+    negative bignums agrees with `BigInteger` (a unit test, interpreted and
+    compiled).
+- [ ] **M15-32 · Fixnums and integer division: SRFI 143 and 141**
+  - Depends on M15-03 and M15-07. 143: `fx-width` 64, our `long` fixnums;
+    `fx+` and the rest never overflow into big integers (an overflow is "an
+    error", raised, D21). 141 re-exports R7RS's `floor/` and `truncate/`
+    families and adds `ceiling/`, `round/`, `euclidean/` and `balanced/`.
+    Tests: its repository's for 143; ours for 141.
+  - **Done when** the bar; each `fx` operation at the range's ends.
+- [ ] **M15-33 · Flonums and NaNs: SRFI 144 and 208**
+  - Depends on M15-03 and M15-07. 144 over `java.lang.Math`, its gamma, erf
+    and Bessel functions from the sample's portable Scheme
+    (`144.special.scm`); 208's NaN payload and sign through
+    `Double.doubleToRawLongBits`. Tests: its repository's for 144; ours for
+    208.
+  - **Done when** the bar.
+- [ ] **M15-34 · Supplemental and type-restricted numerics: SRFI 278 and 94**
+  - Depends on M15-03 and M15-07. 278's hyperbolic functions,
+    `exact-integer-log`, nth roots and R6RS's predicates (`Math` and
+    `BigInteger` primitives); 94's `real-sqrt`, `integer-log`, `quo` and the
+    rest. Tests: its repository's for 278; ours for 94.
+  - **Done when** the bar.
+- [ ] **M15-35 · Random bits and random data: SRFI 27 and 194**
+  - Depends on M15-28 (158). 27: the MRG32k3a generator as a Java primitive,
+    its state externalizable as the SRFI requires, `default-random-source`
+    per context; 194's generators over 27 and 158. Tests: their
+    repositories' for 27 and 194.
+  - **Done when** the bar; a source's state, read and set back, gives the
+    same values again; MRG32k3a's first values from the SRFI's seed match
+    the sample implementation's.
+
+**Vectors and bytevectors (VEC).**
+
+- [ ] **M15-36 · Vectors: SRFI 133, 43 and 223**
+  - Depends on M15-03 and M15-07. 133 (the sample, MIT), re-exporting R7RS's
+    `vector-map`, `vector-fill!` and the rest; 43, superseded but
+    incompatible (its `vector-map` passes the index), from its own sample;
+    223's binary search. Tests: their repositories' for 133 and 223; ours
+    for 43.
+  - **Done when** the bar.
+- [ ] **M15-37 · Homogeneous numeric vectors: SRFI 160 and 4**
+  - Depends on M15-03 and M15-07. 160's `s8` to `f64`, `c64` and `c128`
+    vectors as Java primitive arrays (`u8` vectors are bytevectors), with
+    `(srfi 160 base)` and a sublibrary per type; their printed form
+    (`#s8(...)`) and `equal?`; 4, superseded: `(srfi 4)` re-exports 160's
+    basics. Reading `#s8(...)` is M15-72's. Tests: their repositories' for
+    160 and 4.
+  - Changes the runtime's values, printer and `equal?`.
+  - **Done when** the bar; `equal?` and `write` on each type (unit tests).
+- [ ] **M15-38 · Bytevector libraries: SRFI 66, 74 and 207**
+  - Depends on M15-37 (66's `u8vector` names are 160's where they mean the
+    same). 66: R7RS's bytevector procedures renamed, and `u8vector-compare`;
+    74's blobs, integer access by size and endianness in Scheme; 207's
+    bytestring procedures (the sample, MIT; `#u8"..."` is M15-72's). Tests:
+    its repository's for 207; ours for 66 and 74.
+  - **Done when** the bar.
+- [ ] **M15-39 · Bitvectors and flexvectors: SRFI 178 and 214**
+  - Depends on M15-31 (151) and M15-37 (160). Tests: their repositories' for
+    178 and 214.
+  - **Done when** the bar.
+
+**Strings and text (STR).**
+
+- [ ] **M15-40 · Character sets, titlecase and ASCII: SRFI 14, 129 and 175**
+  - Depends on M15-03 and M15-07. 14: char-sets over the JDK's Unicode
+    tables (D9), a Java value (an inversion list) with primitives, the set
+    algebra in Scheme; 129's titlecase over the JDK's tables, with word
+    breaks as the SRFI defines them; 175's ASCII library. Tests: their
+    repositories' for 14, 129 and 175.
+  - **Done when** the bar; 14's standard sets agree with `char-alphabetic?`,
+    `char-numeric?`, `char-whitespace?`, `char-upper-case?` and
+    `char-lower-case?` on every code point.
+- [ ] **M15-41 · String libraries: SRFI 13 with 130 and 152**
+  - Depends on M15-40 (their char-set arguments). One kernel, included by
+    the three: 13's sample (Shivers), whose `string-map`, `string-for-each`
+    and `string-copy!` differ from R7RS's and are its own; 130's cursors are
+    indexes, which it permits; 152 re-exports R7RS's string procedures.
+    Tests: their repositories' for 130 and 152; ours for 13.
+  - **Done when** the bar.
+- [ ] **M15-42 · Immutable texts and strings: SRFI 135 and 140**
+  - Depends on M15-03 and M15-07. 135: the sample (Clinger, portable R7RS).
+    140: `SString`'s immutable flag, which literals already have, as
+    `istring?`; the library's own string procedures return immutable
+    strings. Tests: their repositories' for 135 and 140.
+  - Changes the runtime's `SString` only if the flag needs a primitive
+    there.
+  - **Done when** the bar.
+- [ ] **M15-43 · Regular expressions: SRFI 115 and 264**
+  - Depends on M15-40. 115: chibi's `(chibi regexp)` (BSD-3), ported, over
+    14's char-sets; 264's string syntax over 115. Tests: their repositories'
+    for 115 and 264.
+  - **Done when** the bar; a match over a string of a million characters
+    under `//tests:space`'s limits.
+- [ ] **M15-44 · Adjustable strings: SRFI 118 with 185**
+  - Depends on M15-03 and M15-07. `string-append!` and `string-replace!`
+    change a string's length, but `SString`'s length is final, so its
+    storage becomes growable: a design.md D1 change first, in a PR of its
+    own. 185's linear-update procedures with it. Tests: ours for 118 and
+    185.
+  - Changes the runtime's `SString`.
+  - **Done when** D1 records the change; the bar; the string-heavy
+    benchmarks (`string`, `parsing`, `equal`, `bv2string`) no slower in
+    first runs and steady state, JIT and native (interleaved A/B,
+    bench/README.md's rule), or the cost recorded in D1 with why it is
+    taken; `bench-check` passes.
+
+**Formatting (FMT).**
+
+- [ ] **M15-45 · Pretty printing and format strings: SRFI 272, 48, 28 and 54**
+  - Depends on M15-03 and M15-07. 272 first (48's `~y`): the sample, with
+    shared structure written as `write` writes it; 48's `format` (Ken
+    Dickey's), `~w` our `write`; 28, superseded: `(srfi 28)` re-exports 48's
+    `format`; 54's `cat`. Tests: their repositories' for 272 and 48; ours
+    for 28 and 54.
+  - **Done when** the bar; 272 on a circular list labels it as `write` does.
+- [ ] **M15-46 · Monadic formatting: SRFI 165 and 166**
+  - Depends on M15-03, M15-07, and the SRFIs chibi's sources import (checked
+    first, rewritten to `(srfi N)` or ours). 165's environment monad (the
+    sample); 166: chibi's `(srfi 166)` (BSD-3) with `base`, `pretty`,
+    `columnar`, `unicode` and `color`. Tests: its repository's for 165;
+    chibi's `test.sld` for 166.
+  - **Done when** the bar.
+
+**Records, conditions and boxes (REC).**
+
+- [ ] **M15-47 · ERR5RS records: SRFI 99 and 131**
+  - Depends on M15-03 and M15-07. 99's procedural, inspection and syntactic
+    layers with single inheritance: the record runtime (D1's Static Object
+    Model shapes) gains parents and first-class descriptors, so a record
+    type R7RS's `define-record-type` defines is a 99 record type; a D1
+    change first, in a PR of its own, if it changes the decision. 131's
+    reduced syntax over it. Tests: chibi's `test.sld` for 99; ours for 131.
+  - Changes the runtime's records and their accessors.
+  - **Done when** the bar; an accessor of a record type without a parent is
+    as fast as before (`CallSiteTest`'s budget, and the benchmarks that use
+    records, interleaved, JIT and native); `bench-check` passes.
+- [ ] **M15-48 · Extensible, unique and hygienic records: SRFI 136, 137 and 150**
+  - Depends on M15-47. 136's extensible record types over 99's runtime;
+    137's `make-type`; 150's field names as identifiers. Tests: their
+    repositories' for 136, 137 and 150.
+  - Changes the expander, if 150 can't be `syntax-rules`.
+  - **Done when** the bar.
+- [ ] **M15-49 · R6RS and reconciled records: SRFI 237 and 240**
+  - Depends on M15-47. 237's sealed, opaque and nongenerative types, and
+    240's `define-record-type` with 237's clauses, on 99's runtime; their
+    samples use `syntax-case`, so ports. Tests: their repositories' for 237
+    and 240.
+  - **Done when** the bar.
+- [ ] **M15-50 · Labelled records and lambda objects: SRFI 57 and 100**
+  - Depends on M15-03 and M15-07. Two large `syntax-rules` samples. Tests:
+    ours for 57 and 100.
+  - **Done when** the bar.
+- [ ] **M15-51 · Conditions: SRFI 35, 36 and 255**
+  - Depends on M15-03 and M15-07. 35's condition types, over records, whose
+    `condition?`, `&error` and `&message` also take D8's error objects (how,
+    recorded in D8); 36's I/O condition types, of which D8's file and read
+    errors are instances; 255's restarts over 35 and `raise-continuable`
+    (its sample is `syntax-case`: a port). Tests: its repository's for 255;
+    chibi's `test.sld` for 35; ours for 36.
+  - **Done when** the bar; `condition?` and the `&error` and `&message`
+    accessors on an error `car` raises, and 36's predicates on an
+    `open-input-file` of a missing file.
+- [ ] **M15-52 · Boxes and containers: SRFI 111 with 195, 161, 189 and 222**
+  - Depends on M15-03 and M15-07. 111 and 195: one Java value type for
+    single- and multiple-value boxes (not D2's `Box` of `set!` variables);
+    161's unifiable boxes over a record; 189's Maybe and Either; 222's
+    compound objects. Tests: their repositories' for 161, 189 and 222; ours
+    for 111 and 195.
+  - Changes the runtime's values and printer.
+  - **Done when** the bar.
+- [ ] **M15-53 · Tagged procedures: SRFI 229 and 259**
+  - Depends on M15-03 and M15-07. 229: a closure that carries a tag
+    (`SClosure`), read by `procedure-tag`; 259's tagging protocols on that
+    runtime. Tests: its repository's for 229; ours for 259.
+  - Changes the runtime's closures.
+  - **Done when** the bar; a closure without a tag is no bigger and its
+    calls unchanged (`CallSiteTest`'s budget, the prelude image's size).
+
+**The expander (EXP).** Its tasks change `src/compiler`, so they run one at
+a time (with M15-01, M15-06, M15-18, M15-48 and M15-79 when those change
+it).
+
+- [ ] **M15-54 · Syntax parameters: SRFI 139, and `(srfi 211 syntax-rules)`**
+  - Depends on M15-03 and M15-07. 139's `define-syntax-parameter` and
+    `syntax-parameterize` as core forms of the expander (a keyword's
+    transformer rebound for an expansion's extent), recorded in D3; 211's
+    `syntax-rules` re-export, its only library (D21). Tests: chibi's
+    `test.sld` for 139 and 211.
+  - Changes the expander.
+  - **Done when** the bar.
+- [ ] **M15-55 · Splicing bindings, aliases and auxiliary keywords: SRFI 188, 212 and 206**
+  - Depends on M15-54. 188's `splicing-let-syntax` and
+    `splicing-letrec-syntax`, 212's `alias`, as core forms; 206's
+    `define-auxiliary-syntax` (auxiliary keywords are already bindings, D7).
+    Tests: their repositories' for 188, 212 and 206.
+  - Changes the expander.
+  - **Done when** the bar.
+- [ ] **M15-56 · Custom transformers and template extensions: SRFI 147, 148 and 149**
+  - Depends on M15-55. 147: a transformer spec may be a keyword, or a macro
+    use that expands into one, in `define-syntax`, `let-syntax` and
+    `letrec-syntax`; 148's eager `syntax-rules` (the sample, over 147); 149:
+    a `syntax-rules` with more ellipses in templates, which `(srfi 149)`
+    exports, the base one keeping D18's syntax errors. Tests: their
+    repositories' for 147 and 148; ours for 149.
+  - Changes the expander.
+  - **Done when** the bar.
+- [ ] **M15-57 · Groups of definitions in bodies: SRFI 251**
+  - Depends on M15-56. D21: D14 scopes a body's definitions over the whole
+    body, 251 each group over what follows. `(srfi 251)`'s own body forms,
+    or D14 changed: the decision first, in a PR of its own. Tests: ours.
+  - Changes the expander.
+  - **Done when** the decision is recorded; the bar; the suites and
+    `tests/spec` unchanged.
+
+**Control (CTL).**
+
+- [ ] **M15-58 · The control decision: SRFI 226 and 248** *(early)*
+  - D21, "Decisions a task needs first": D4's prompts become Scheme's.
+    Continuation marks on frames, and on tail calls (which 226 makes
+    observable, so rule 5's constant space with marks); `call/cc` delimited
+    by the default prompt; R7RS's `parameterize`, `dynamic-wind`, `guard`
+    and promises the same objects as 226's; how 248's handlers get the
+    continuation up to their `guard` or `with-unwind-handler` (D4's
+    capture); what 226's libraries become in M15-59 and M15-60, its thread
+    libraries left to M16. The sample (R6RS, `syntax-case`) is a reference,
+    not a port.
+  - **Done when** design.md D4 (and D21's pointer) record the decision, with
+    what marks cost a program that sets none (the bar M15-59 is held to),
+    and how the torture modes cover marks; no code changes.
+- [ ] **M15-59 · Prompts, composable continuations and marks: SRFI 226's core**
+  - Depends on M15-58, M15-03 and M15-07. Prompts and prompt tags,
+    composable and non-composable continuations, `shift` and `reset`,
+    continuation marks, as M15-58 decides; the libraries under the names 226
+    gives them. Tests: its repository's.
+  - Changes the runtime's continuations (`PromptDriver`, `Capture`,
+    `DynEnv`) and the control area's prelude.
+  - **Done when** the bar, for these libraries; every torture mode passes; a
+    tail loop that sets a mark in each iteration runs in constant space
+    (`tests/space/`); programs that set no mark no slower, first runs and
+    steady state, JIT and native (interleaved), and `bench-check` passes.
+- [ ] **M15-60 · The rest of SRFI 226, and 248**
+  - Depends on M15-59. 226's parameterizations, fluids, initial
+    continuations, promises, exceptions and conditions, R7RS's
+    `parameterize`, `guard` and promises being the same objects; 248's
+    minimal delimited continuations. Tests: 226's and 248's repositories'.
+  - Changes the runtime's continuations and the control area's prelude.
+  - **Done when** the bar, for every 226 library but M16's, and 248's; every
+    torture mode passes; the suites unchanged in every mode.
+
+**Ports, the OS and time (IO).**
+
+- [ ] **M15-61 · Command line, environment and version: SRFI 193, 112 and 176**
+  - Depends on M15-03, M15-04 and M15-07. 193's `command-line`,
+    `command-name`, `command-args`, `script-file` and `script-directory`,
+    from what the launcher passes (with M15-04's scripts); 112's environment
+    inquiry from the JVM (the machine's name at run time, also in the native
+    launcher); 176: `scheme --version` prints its S-expressions, replacing
+    the launcher framework's `--version` (D17). Tests: its repository's for
+    193; ours for 112 and 176.
+  - Changes the launcher.
+  - **Done when** the bar; `--version`'s output from `bazel-bin/scheme` and
+    `bazel-bin/scheme-native` reads as 176's, in docs/usage.md blocks
+    `//tests:readme` and `//tests:readme_native` run.
+- [ ] **M15-62 · Time: SRFI 174 and 19**
+  - Depends on M15-03 and M15-07. 174's timespecs as a record; 19's time and
+    date types in Scheme, over a primitive for the current time with
+    nanoseconds and the zone's offset (`java.time`), the leap-second table
+    the sample's. Tests: their repositories' for 174 and 19.
+  - **Done when** the bar.
+- [ ] **M15-63 · POSIX: SRFI 170**
+  - Depends on M15-62 (174). Files, directories, links, file information,
+    temporary files and the working directory through `TruffleFile`; time;
+    environment variables, read. What the Env doesn't reach (file
+    descriptors and `fdes->port`, `umask`, `nice`, the user and group
+    databases, setting environment variables, `terminal?`) raises a
+    `posix-error?` with errno `ENOSYS`, and the sandbox's refusals `EACCES`
+    (docs/srfi.md). Tests: its repository's.
+  - **Done when** the bar; docs/usage.md lists the `ENOSYS` procedures, each
+    tested; under a context without file access, each file procedure raises
+    `EACCES` (an embedding test).
+- [ ] **M15-64 · Localization, vicinities and INI files: SRFI 29, 59 and 233**
+  - Depends on M15-03 and M15-07. 29's bundles, `current-language` and
+    `current-country` from the JVM's locale when the context is created (the
+    native launcher's at run time), `load-bundle!` and `store-bundle!`
+    through `TruffleFile`; 59's vicinities from the Env; 233's INI files
+    over ports. Tests: its repository's for 233; ours for 29 and 59.
+  - **Done when** the bar.
+- [ ] **M15-65 · JSON and URIs: SRFI 180 and 275**
+  - Depends on M15-03 and M15-07. 180's JSON reader and writer (the sample,
+    in Scheme) with its large corpus; 275's URIs, IRIs and basic paths.
+    Tests: their repositories' for 180 and 275.
+  - **Done when** the bar.
+- [ ] **M15-66 · Sockets: SRFI 106**
+  - Depends on M15-03 and M15-07. D21's call: JDK `java.nio` socket channels
+    behind `@TruffleBoundary`; each procedure checks
+    `Env.isSocketIOAllowed()` first and raises a Scheme error that says so
+    when it is false; `connect`, `accept` and `recv` block through
+    `TruffleSafepoint.setBlockedThreadInterruptible`; the ports are binary,
+    over the channel's streams; a server serves one connection at a time
+    until M16. The native image's configuration for sockets. Tests: ours.
+  - **Done when** the bar; a loopback round trip in one program (listen,
+    connect, accept, send, receive), in the four modes and native; a context
+    without socket access gets the error; a `recv` with nothing to read ends
+    when the embedder cancels the context (an embedding test).
+- [ ] **M15-67 · Custom ports and port positions: SRFI 181 and 192**
+  - Depends on M15-03 and M15-07. 181's ports call Scheme procedures, so how
+    `read-char` and the rest reach them under rule 1 is a design.md decision
+    first (D5, in a PR of its own); transcoders over Java's charsets. 192:
+    file ports' positions through the Env's seekable byte channels, string
+    and bytevector ports' by index. Tests: its repository's for 192; ours
+    for 181.
+  - Changes the I/O area's files (`io.scm`, `IoPrimitives.java`).
+  - **Done when** the decision is recorded; the bar; `read-char`,
+    `peek-char`, `read-line`, `read` and `write` on a custom port, compiled
+    and under both tortures, one of its procedures capturing a continuation
+    that is resumed twice; reading and writing ordinary ports no slower
+    (`read1`, `wc`, `cat`, `tail`, interleaved, JIT and native);
+    `bench-check` passes.
+- [ ] **M15-68 · Random and cyclic ports: SRFI 271 and 277**
+  - Depends on M15-67. 271's `randomized` from `SecureRandom` and
+    `determinized` xoshiro256++, seeded; 277's cyclic ports. Tests: their
+    repositories' for 271 and 277.
+  - **Done when** the bar; a `determinized` port's bytes from a seed match
+    the sample implementation's.
+
+**Arrays (ARR).**
+
+- [ ] **M15-69 · Intervals and generalized arrays: SRFI 231 and 179**
+  - Depends on M15-37 (160). 231: the sample (Lucier, MIT), with 160's
+    storage classes; 179, superseded but incompatible in places, from its
+    own sample, after 231. Tests: their repositories' for 231 and 179.
+  - **Done when** the bar.
+- [ ] **M15-70 · Arrays: SRFI 63, 47, 164 and 25**
+  - Depends on M15-37 (160). 63's homogeneous and heterogeneous arrays, over
+    vectors and 160's, with its own `equal?`; 47, superseded: `(srfi 47)`
+    re-exports the names it shares with 63 where they agree (checked here;
+    its own where they don't); 164's arrays (Kawa's, extending 25), without
+    its reader syntax; 25, superseded: `(srfi 25)` re-exports 164's SRFI 25
+    names. Tests: its repository's for 25; ours for 63, 47 and 164.
+  - **Done when** the bar.
+
+**Reader syntax (RDR).** Its tasks change `src/reader` (explicit stacks,
+rule 4), so they run one at a time (with M15-04 if it changes the reader).
+Each SRFI here has no library to test for, so each adds its `srfi-N` feature
+identifier (D21, "Feature identifiers"), and R7RS text reads as before (both
+suites unchanged in every mode).
+
+- [ ] **M15-71 · Lexical syntax that is always on: SRFI 169, 267 and 270**
+  - Depends on M15-03 and M15-07. `1_000_000` (the reader only, not
+    `string->number`, as 169 allows), raw strings `#"X(...)X"`, and
+    hexadecimal flonums `#x1.8p3` in the reader and `string->number`: each
+    is an error in R7RS, so they are always on. Tests: their repositories'
+    for 169, 267 and 270.
+  - Changes the reader, and `string->number` (the numeric tower's files) for
+    270.
+  - **Done when** the bar; `features` lists `srfi-169`, `srfi-267` and
+    `srfi-270`.
+- [ ] **M15-72 · Literals for bytestrings, numeric vectors and arrays: `#u8"..."`, `#s8(...)`, SRFI 58 and 163**
+  - Depends on M15-37, M15-38, M15-70 and M15-71. 207's `#u8"..."`, 160's
+    `#s8(...)` and the others; 58's `#2A(...)` for 63's arrays and 163's for
+    164's, one external representation for both (decided here, in D21); what
+    the printer writes, the reader reads. Tests: ours for 58 and 163.
+  - Changes the reader and the printer.
+  - **Done when** the bar; `read` of `write`'s output is `equal?` to the
+    value, for each literal kind.
+- [ ] **M15-73 · Curly-infix and quasi-literals: SRFI 105, 108, 107 and 109**
+  - Depends on M15-71. 105's `{a + b}`, on with `#!curly-infix`; 108's
+    `&name{...}`; then 107's XML literals `#<tag>...</tag>` and 109's
+    `&{...}`, which expand into 108's constructors. Tests: ours for 105,
+    108, 107 and 109.
+  - Changes the reader.
+  - **Done when** the bar.
+- [ ] **M15-74 · Indentation-sensitive syntax: SRFI 49, 110 and 119**
+  - Depends on M15-73 (110 includes 105's curly-infix). Reader modes that a
+    `#!` directive turns on for the rest of the port (49's I-expressions,
+    110's `#!sweet`, 119's wisp), never on by default. Tests: ours for 49,
+    110 and 119.
+  - Changes the reader.
+  - **Done when** the bar; each mode on input indented a hundred thousand
+    levels deep, without Java recursion (rule 4).
+
+**The rest (MISC).**
+
+- [ ] **M15-75 · Small libraries: SRFI 37, 172, 173, 215, 234 and 235**
+  - Depends on M15-03 and M15-07. 37's `args-fold`, 172's safer subsets of
+    R7RS (re-exporting libraries), 173's hooks, 215's central log exchange,
+    234's topological sorting, 235's combinators: each from its sample.
+    Tests: their repositories' for 173, 215, 234 and 235; ours for 37 and
+    172.
+  - **Done when** the bar.
+- [ ] **M15-76 · Type checking, prototypes and collections: SRFI 253, 273, 263 and 44**
+  - Depends on M15-03 and M15-07. 253's `check-arg` and `define-checked`,
+    then 273's extensions; 263's prototype objects; 44's collections, whose
+    Tiny-CLOS sample is ported onto records with a small dispatch. Tests:
+    their repositories' for 253, 273, 263 and 44.
+  - **Done when** the bar.
+- [ ] **M15-77 · Symbols and ephemerons: SRFI 258, 260 and 254**
+  - Depends on M15-03 and M15-07. 258's uninterned symbols, `SSymbol`s
+    outside the symbol table, which the printer, `read` and the prelude
+    image's symbol records keep distinct; 260's `generate-symbol`, an
+    interned symbol with an unguessable name (`SecureRandom`, through
+    `java.util.UUID`); 254: ephemerons over Java weak references, and
+    guardians that never return an object (D21's call), which docs/srfi.md
+    and the library's header say. Tests: their repositories' for 258, 260
+    and 254.
+  - Changes the runtime's symbols and printer, and the prelude image's
+    symbol records (a new `PreludeImage.FORMAT` if their form changes).
+  - **Done when** the bar; an ephemeron whose key is collected is broken,
+    and one whose value alone reaches its key is not while the key lives
+    (unit tests that force a collection).
+- [ ] **M15-78 · Ordered key-value and tuple stores: SRFI 167 and 168**
+  - Depends on M15-21 (128), M15-25 (146), M15-28 (158) and M15-75 (173).
+    167 with the sample's in-memory engine, then 168 over it. Tests: their
+    repositories' for 167 and 168.
+  - **Done when** the bar.
+- [ ] **M15-79 · `require-extension`, codesets and inspection: SRFI 55, 238 and 279**
+  - Depends on M15-22 (125), M15-47 (99) and M15-63 (170). 55's
+    `require-extension` expands into `import` where an import may appear
+    (the REPL, `eval`, a program's import declarations), as chibi's does;
+    238's codesets, with an errno codeset per platform (Linux, macOS),
+    shared with 170; 279's inspection protocol for records, hash tables and
+    the types above. Tests: its repository's for 238; ours for 55 and 279.
+  - Changes the expander, for 55.
+  - **Done when** the bar.
+
+**Across groups.**
+
+- [ ] **M15-80 · The fuzzer over SRFI procedures**
+  - Depends on M15-09, M15-22, M15-31, M15-36, M15-40 and M15-41. D21: "the
+    fuzzer where a SRFI's procedures fit its generators": tests/fuzz's
+    generators gain, behind an option, programs that import SRFI 1, 133,
+    151, 14, 130 and 69 (which chibi 0.12 has) and call their procedures.
+  - **Done when** tests/fuzz/README.md documents the option; it has run at
+    least 10,000 programs in each mode (`interp`, `compile`, `torture`,
+    `torture-owned`, native) over at least 2 seeds, recorded there; each
+    mismatch is fixed with a test first, or is a row of chibi's departures
+    with the SRFI's text (D19).
+- [ ] **M15-81 · Larceny's Red Edition benchmarks, over the SRFIs**
+  - Depends on M15-09, M15-10, M15-11, M15-21, M15-22, M15-24, M15-28,
+    M15-29, M15-36, M15-40 and M15-42. bench/README.md's Failures table
+    lists 16 Larceny programs as out of scope, since they import
+    R7RS-large's `(scheme list)`, `(scheme sort)`, `(scheme hash-table)`,
+    `(scheme comparator)`, `(scheme ilist)`, `(scheme rlist)`, `(scheme
+    vector)`, `(scheme set)`, `(scheme charset)`, `(scheme stream)`,
+    `(scheme generator)`, `(scheme lseq)` and `(scheme text)`: SRFI 1, 132,
+    125, 128, 116, 101, 133, 113, 14, 41, 158, 127 and 135. The benchmark
+    harness maps those imports to the SRFIs when it runs them, leaving the
+    vendored files as they are and giving programs no R7RS-large name (D21),
+    so the SRFI libraries' speed is measured.
+  - **Done when** D21 records the mapping first, in a PR of its own, and
+    bench/README.md says how it runs; the 16 rows leave the Failures table
+    and the programs pass their checks, JIT and interpreter; `bench-report`
+    includes them; `bench-check` passes.
+
 **Exit:** every final SRFI (not draft or withdrawn) that design.md D21
 (the SRFI decision, with docs/srfi.md's survey) classes as one to
 implement, to re-export from R7RS or to provide though superseded, apart
