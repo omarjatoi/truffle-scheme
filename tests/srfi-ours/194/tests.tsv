@@ -1,0 +1,12 @@
+# SRFI 194: its repository's test, which begins with a cond-expand and so is no R7RS program as it
+# stands, run by ours in eight parts (srfi-194-test-part.scm says how), 2322 tests in all, the
+# whole test's; and ours, for what it leaves out (tests/srfi-ours/README.md).
+file	srfi-194-test-1.scm	r7rs-program	49
+file	srfi-194-test-2.scm	r7rs-program	51
+file	srfi-194-test-3.scm	r7rs-program	13
+file	srfi-194-test-4.scm	r7rs-program	45
+file	srfi-194-test-5.scm	r7rs-program	84
+file	srfi-194-test-6.scm	r7rs-program	162
+file	srfi-194-test-7.scm	r7rs-program	1881
+file	srfi-194-test-8.scm	r7rs-program	37
+file	generators.scm	r7rs-program	107

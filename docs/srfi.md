@@ -173,6 +173,7 @@ Don't edit it by hand.
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 188 | `srfi/188/test.sld` (chibi-test) | 11 | 11 | 0 |
+| SRFI 194 | `srfi-194-test-1.scm` (r7rs-program), `srfi-194-test-2.scm` (r7rs-program), `srfi-194-test-3.scm` (r7rs-program), `srfi-194-test-4.scm` (r7rs-program), `srfi-194-test-5.scm` (r7rs-program), `srfi-194-test-6.scm` (r7rs-program), `srfi-194-test-7.scm` (r7rs-program), `srfi-194-test-8.scm` (r7rs-program), `generators.scm` (r7rs-program) | 2429 | 2429 | 0 |
 | SRFI 197 | `pipeline-operators.scm` (r7rs-program), `examples.scm` (r7rs-program) | 67 | 67 | 0 |
 | SRFI 206 | `auxiliary-syntax.scm` (r7rs-program) | 16 | 16 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
@@ -185,7 +186,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **9745** | **9744** | **1** |
+| **Total** | | **12174** | **12173** | **1** |
 <!-- srfi-tests:end -->
 
 ## The survey
