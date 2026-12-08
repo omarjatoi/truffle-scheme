@@ -86,15 +86,17 @@ public final class MarkFrame {
         }
     }
 
+    /** What {@link #lookup} finds for a frame with no mark for a key: never a Scheme value. */
+    private static final Object NONE = new Object();
+
     /** The values of {@code frames}' marks for {@code key}, innermost frame first. */
     @TruffleBoundary
     public static Object values(MarkFrame frames, Object key) {
-        Object none = SConstant.EMPTY_LIST;
         SPair head = null;
         SPair last = null;
         for (MarkFrame f = frames; f != null; f = f.below) {
-            Object v = f.lookup(key, none);
-            if (v != none) {
+            Object v = f.lookup(key, NONE);
+            if (v != NONE) {
                 SPair cell = new SPair(v, SConstant.EMPTY_LIST);
                 if (last == null) {
                     head = cell;

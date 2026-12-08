@@ -63,6 +63,8 @@ public class ContinuationMarksTest {
     @Test
     public void eachFrameKeepsItsMarks() {
         assertEquals("((2 1))", eval("(wcm 'k 1 (list (wcm 'k 2 (marks 'k))))"));
+        // A mark's value is any object, the empty list and #f among them.
+        assertEquals("((() #f))", eval("(wcm 'k #f (list (wcm 'k '() (marks 'k))))"));
         assertEquals("(mark2)", eval("(wcm 'key 'mark1 (list (wcm 'key 'mark2 (car (marks 'key)))))"));
         // Through a procedure's tail call: the frame is the one waiting at the call site.
         assertEquals("((3 1))", eval("(define (f) (wcm 'k 2 (g))) (define (g) (wcm 'k 3 (marks 'k))) (wcm 'k 1 (list (f)))"));
