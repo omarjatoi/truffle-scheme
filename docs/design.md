@@ -2376,6 +2376,21 @@ Each entry: the decision, why, and what was rejected.
   check on a cast's branch for null, out of a trampoline's loop: operations
   test their operand's type rather than cast it (D17, "The native
   launcher's steady state").
+  Where the storage is tested in place, as `string-ref`'s `codePointAt`
+  does once per call, in a Scheme loop no Java loop can take the test out
+  of, a wide string's code points are tested for null where they are read
+  (`SString.wideCodePoints`: `codePointAt`, `set` and `compare`), and a
+  null, which never happens, is a throw rather than a deoptimization, so
+  there is no null check of `wide` to move (M15-03's follow-up). Read as
+  `wide[index]`, its null check was moved out of the Scheme loop and above
+  the test of `latin1`, where it failed for every Latin-1 string; and it
+  failed after every recompilation, not once, because the trapping null
+  check it became, of a compressed reference, drops its speculation
+  (docs/upstream.md, "A trapping null check of a compressed reference
+  drops its speculation"). Compiled at once, a procedure that scanned a
+  line with `string-ref` was invalidated by every call until its
+  compilation failed ("Deopt taken too many times");
+  `StringLoopRecompilationTest` checks that it settles.
   - *How it was found.* `-XX:+UnlockDiagnosticVMOptions -XX:+LogCompilation`
     logs each `<uncommon_trap>` with its reason, its speculation and its
     frame state (here the state after the last call before the guard,

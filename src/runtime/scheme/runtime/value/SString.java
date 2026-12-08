@@ -170,7 +170,31 @@ public final class SString implements TruffleObject {
         if (index < 0 || index >= length) {
             throw outOfRange(index);
         }
-        return latin1 != null ? latin1[index] & 0xff : wide[index];
+        byte[] l = latin1;
+        if (l != null) {
+            return l[index] & 0xff;
+        }
+        return wideCodePoints()[index];
+    }
+
+    /**
+     * {@link #wide}, where {@link #latin1} was found null: tested, rather than assumed not to be
+     * null (design.md "Representations chosen outside loops"). Read without the test, its null
+     * check is a guard that compiled code can move: in a loop that reads a string's characters
+     * ({@code string-ref} in a Scheme loop), Graal's speculative guard movement moved it out of the
+     * loop and above the test of {@code latin1}, where it failed for every Latin-1 string. The
+     * trapping null check it became then dropped the speculation that keeps a recompilation from
+     * moving it again (docs/upstream.md, "A trapping null check of a compressed reference drops its
+     * speculation"), so every call of the loop's procedure deoptimized and recompiled it, until
+     * Graal gave up. Tested, it is a branch, and the other way is a throw that never happens rather
+     * than a deoptimization, which would be a guard again.
+     */
+    private int[] wideCodePoints() {
+        int[] w = wide;
+        if (w == null) {
+            throw noStorage();
+        }
+        return w;
     }
 
     /**
@@ -181,7 +205,9 @@ public final class SString implements TruffleObject {
      * tests the storage at every character, let Graal's speculative guard movement hoist the null
      * check of {@code wide} out of the loop, where it ran for Latin-1 strings too, so compiled code
      * that inlined a comparison deoptimized at its first one. Truffle remembers that speculation
-     * per call target, and a split is one, so each split paid it again.
+     * per call target, and a split is one, so each split paid it again. A wide string's code
+     * points are tested before the loop too ({@link #wideCodePoints}), for a comparison in a
+     * Scheme loop.
      */
     public static int compare(SString a, SString b) {
         int n = Math.min(a.length, b.length);
@@ -189,9 +215,9 @@ public final class SString implements TruffleObject {
         byte[] bl = b.latin1;
         int c;
         if (al != null) {
-            c = bl != null ? compare(al, bl, n) : compare(al, b.wide, n);
+            c = bl != null ? compare(al, bl, n) : compare(al, b.wideCodePoints(), n);
         } else {
-            c = bl != null ? -compare(bl, a.wide, n) : compare(a.wide, b.wide, n);
+            c = bl != null ? -compare(bl, a.wideCodePoints(), n) : compare(a.wideCodePoints(), b.wideCodePoints(), n);
         }
         return c != 0 ? c : Integer.compare(a.length, b.length);
     }
@@ -243,7 +269,7 @@ public final class SString implements TruffleObject {
             }
             widen();
         }
-        wide[index] = codePoint;
+        wideCodePoints()[index] = codePoint;
     }
 
     /**
@@ -290,6 +316,12 @@ public final class SString implements TruffleObject {
     @TruffleBoundary
     private SchemeError outOfRange(int index) {
         return new SchemeError("string index out of range: " + index + " (length " + length + ")");
+    }
+
+    /** A string with neither storage: never (each constructor sets one, and {@link #widen} the other). */
+    @TruffleBoundary
+    private static IllegalStateException noStorage() {
+        return new IllegalStateException("a string with neither Latin-1 nor wide storage");
     }
 
     @TruffleBoundary
