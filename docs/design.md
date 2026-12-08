@@ -2509,12 +2509,21 @@ Each entry: the decision, why, and what was rejected.
     it). A library imported meanwhile is expanded by an expander of its own,
     and sees the defaults. The persistent bindings never change, so a
     syntax error halfway leaves nothing behind.
-  - *Opt-in (D21).* `(r7rs %primitives)` exports the two forms, as it does
-    every core form (D15), and `(srfi 139)` and `(srfi 211
-    syntax-parameter)` re-export them; no standard library does. In the
-    interaction environment, where an unbound core form's name is that core
-    form, these two aren't found by name: a REPL sees them through an
-    import, as a program does.
+  - *Opt-in (D21), under a SRFI primitive's name.* `(r7rs %primitives)`
+    exports every core form (D15), and the interaction environment imports
+    it, so a core form named `syntax-parameterize` would be there without an
+    import. These two are named as D21 names a SRFI's Java primitives,
+    `%srfi-139-define-syntax-parameter` and `%srfi-139-syntax-parameterize`
+    (`CoreForm`'s name for them, which `(r7rs %primitives)` exports and the
+    interaction environment finds by name, as it does `%prompt`), and
+    `(srfi 139)`'s `export` renames them; `(srfi 211 syntax-parameter)`
+    re-exports 139's. A REPL gets `syntax-parameterize` by importing one of
+    them, as a program does. Their errors name them as SRFI 139 does
+    (`syntax-parameterize needs bindings and a body`).
+    - *Corrected by M15-54's implementation:* this first said that the two
+      were exported under their own names and that the interaction
+      environment didn't find them by name; it imports `(r7rs %primitives)`,
+      so it would have had them all the same.
   - *The prelude image* holds no syntax parameter: none of its libraries
     defines one, and SRFI libraries are never in it (D21); writing one is
     the error writing any binding the image doesn't know is.
