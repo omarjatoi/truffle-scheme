@@ -2481,8 +2481,9 @@ Each entry: the decision, why, and what was rejected.
   auxiliary syntax `else`, `=>`, `...` and `_` (D7), plus the internal form
   `%prompt` (`scheme.compiler.CoreForm`), and SRFI 139's
   `define-syntax-parameter` and `syntax-parameterize`, SRFI 188's
-  `splicing-let-syntax` and `splicing-letrec-syntax`, SRFI 212's `alias` and
-  SRFI 206's `define-auxiliary-syntax` (below).
+  `splicing-let-syntax` and `splicing-letrec-syntax`, SRFI 212's `alias`,
+  SRFI 206's `define-auxiliary-syntax`, and SRFI 147's `define-syntax`,
+  `let-syntax` and `letrec-syntax` (below).
 - All other derived syntax comes from the `syntax-rules` definitions in R7RS
   §7.3, placed in the prelude. Exceptions: `guard`, which is a prelude macro
   over the prompt-based `%guard` procedure (D4) rather than §7.3's
@@ -2658,6 +2659,127 @@ Each entry: the decision, why, and what was rejected.
     auxiliary syntax, where the SRFI makes every name one. *Rejected:* one
     `AuxiliarySyntax` per name for the whole process: bindings belong to a
     context (D7), and the persistent environment is per context.
+- **Custom macro transformers (SRFI 147, plan.md M15-56).** `(srfi 147)`'s
+  `define-syntax`, `let-syntax` and `letrec-syntax` are core forms of their
+  own, named as SRFI 139's are (`%srfi-147-define-syntax`,
+  `%srfi-147-let-syntax`, `%srfi-147-letrec-syntax`) and renamed by its
+  `export`; its `syntax-rules` is R7RS's, re-exported. Before a transformer
+  spec binds its keyword it is *reduced*: a macro use (a keyword bound to a
+  macro, or a syntax parameter's or auxiliary syntax's current transformer)
+  is expanded, one step at a time in a loop as a body's head forms are
+  (rule 4), until the spec is
+  - a `syntax-rules`, which binds a macro, as R7RS's does;
+  - a keyword, which binds the keyword to the same binding, of whatever
+    kind: a macro, a syntax parameter, a core form (`(define-syntax λ
+    lambda)`), auxiliary syntax, as SRFI 212's `alias` binds (SRFI 147:
+    *"the keyword bound to the transformer spec essentially becomes an
+    alias to the syntactic keyword keyword"*), so `λ` is `lambda` as a
+    `syntax-rules` literal too;
+  - `(begin definition ... spec)`, whose definitions go where the binding
+    construct puts them (below) and whose last spec is reduced in turn
+    (*"it is allowed that a transformer spec expands into a sequence
+    introduced by the keyword begin of multiple definitions eventually
+    followed by a transformer spec"*);
+  - `(syntax-error ...)`, that error; anything else is a syntax error
+    (*"It is an error if the macro use does not expand into a transformer
+    spec"*).
+  - *Where the definitions go* is where the sample implementation's
+    expansion puts them. `define-syntax`'s go before it, in its body or top
+    level, as a `begin` there splices its forms, and the spec's macro uses
+    get a use-site scope in a body as the body's own do, which those
+    definitions drop. `let-syntax` reduces its specs in a body of their own
+    around the form, which its keywords and body are inside (*"the
+    expansion of the transformer spec takes place in a scope between the
+    outer scope of the binding construct and its inner scope"*): the
+    sample's `(let () ...)`. `letrec-syntax` is a body in the scope of its
+    bindings (*"in the scope of the bindings of the binding construct"*)
+    that defines each keyword in turn, as 147's `define-syntax`, and then
+    has its own body as a body: the sample's `(let () (define-syntax keyword
+    spec) ... (let () body ...))`, with every keyword first bound to the
+    placeholder R7RS's `letrec-syntax` binds, so a spec that uses a later
+    keyword is the error "used before its transformer is defined", not that
+    keyword's outer binding. A definition may define a variable (SRFI 147's
+    test: `(begin (define foo 2) (syntax-rules () ((_) foo)))`): one of the
+    body's, or at the top level the unit's (D16: a fresh cell when a macro
+    introduced it). Splicing goes back on the queue of the body's or unit's
+    first pass, as `begin`'s does (rule 4); the bodies are frames of the
+    work loop.
+  - *Opt-in (D21).* (scheme base)'s `define-syntax`, `let-syntax` and
+    `letrec-syntax` keep R7RS §7.1.5's transformer spec, a `syntax-rules`
+    (and, as since M3-02, a keyword bound to a macro), so a program that
+    doesn't import `(srfi 147)` is unchanged, its syntax errors too. So the
+    two libraries' bindings are not the same, as the SRFI asks of a Scheme
+    that *"properly"* supports it, and `features` has no
+    `custom-macro-transformers`: code written for 147, as 148's sample and
+    tests are, imports `(srfi 147)` in place of (scheme base)'s four, which
+    is what the sample's `custom-macro-transformers.scm` does where the
+    feature is missing.
+  - *Not extended:* SRFI 139's `define-syntax-parameter` and
+    `syntax-parameterize`, and 188's splicing forms, which 147 says a
+    Scheme *should* extend "mutatis mutandis": they are core forms that
+    their own SRFIs' importers get, and extending them would change them for
+    programs that never import 147. A task whose SRFI needs it changes that,
+    here first.
+  - *Rejected:* the sample implementation, `syntax-rules` macros that pass a
+    continuation (`(:c k ...)`) through every spec's macro use: a keyword
+    spec becomes a macro that rewrites its uses (`(syntax-rules () ((_ .
+    args) (lambda . args)))`), not an alias, so `λ` would be no
+    `syntax-rules` literal's `lambda` and no keyword outside a form's head,
+    and every `syntax-rules` spec, every 148 `em-syntax-rules` among them,
+    would cost a chain of expansions before it binds anything.
+- **Eager macros (SRFI 148, plan.md M15-56)** are the sample implementation,
+  ported (D21): `syntax-rules` macros over 147's forms, in
+  `src/srfi/scheme/srfi/148/`, their headers and licence kept. Its library
+  imports `(srfi 147)` where the sample includes
+  `custom-macro-transformers.scm`, takes the portable `148.identifier.scm`
+  (`free-identifier=?` and `bound-identifier=?` as `syntax-rules` tricks)
+  where the sample takes chibi's `er-macro-transformer` for chibi, and
+  drops the `(srfi 26)` import, which nothing uses; it defines `<>`, which
+  the sample exports without defining (D7 makes that an error), as SRFI
+  206's auxiliary syntax of its name. Its macros expand in
+  continuation-passing style (`ck`), each `em-syntax-rules` a chain of
+  `begin` definitions, so its tests stress the expander's speed and depth:
+  M15-56 records their expansion time here. Its test imports `(srfi 2)`
+  (`and-let*`), so its tests run once M15-13 has merged.
+- **Use-site scopes** (Flatt 2016) go only on a body's uses of the macros
+  that body binds (its `define-syntax`, `define-syntax-parameter`, aliases
+  and splicing keywords): a use of any other keyword, imported, global or
+  an enclosing body's, gets none, as in Racket's expander, which adds one
+  only when the macro's binding is in the same definition context (a macro
+  defined elsewhere has no identifier that a definition the use makes could
+  capture). Measured first on 148: `(em (em-quote (em-fact '(1 1 1))))` took
+  5.6 s with a use-site scope on every body macro use, 0.3 s with this,
+  hello world 0.2 s (one run each, this machine, load 4-5): `em` expands in
+  a `(let () ...)` body, where each step of the CK machine added a scope to
+  everything it passes on, so its scope sets, and the time to open each
+  piece of syntax, grew with the number of steps. (Corrected by M15-56's
+  design: until then every body macro use got one, which D3 didn't say.)
+- **Template extensions (SRFI 149, plan.md M15-56).** R7RS's `syntax-rules`
+  here has had them since M3-03: a pattern variable followed in a template
+  by more ellipses than in its pattern, and an ellipsis after a template
+  element that already ends in one (`(a ... ...)`), which R7RS §4.3.2 and
+  §7.1.5 make errors and D18's table records as accepted. Their meaning is 149's:
+  a variable is iterated by its pattern's number of ellipses, the outermost
+  around it, and repeated for the innermost excess ones (*"the input
+  elements by which it is replaced in the output are repeated for the
+  innermost excess instances of <ellipsis>"*; the SRFI's post-finalization
+  note: R6RS implementations repeat for the outermost, chibi-scheme, the
+  sample's source, for the innermost); consecutive ellipses mean nested
+  subtemplates (`(a ... ...)` flattens). So `(srfi 149)` exports (scheme
+  base)'s `syntax-rules`, one binding, as the SRFI's specification asks
+  (*"The only export of (srfi 149) shall be syntax-rules with the same
+  binding as syntax-rules from (scheme base)"*).
+  - *No `srfi-149-compatible` feature*, which the post-finalization note
+    recommends where (scheme base)'s `syntax-rules` has 149's semantics:
+    D21 adds no feature for a library, and with one binding `(library (srfi
+    149))` tells the same.
+  - *Corrected by M15-56's design:* plan.md's M15-56 and docs/srfi.md's
+    survey first said `(srfi 149)` would export a variant, (scheme base)'s
+    keeping D18's syntax errors for these templates. It never raised them,
+    and D18 had no row for them; making them errors now would reject
+    templates that chibi-scheme (D19's reference) and Kawa accept, for no
+    gain in conformance (R7RS leaves an error's behaviour open, as D18's
+    own "accepted" rows do).
 
 ### D4. Delimited capture internally; `guard` uses a prompt
 
@@ -7682,6 +7804,8 @@ errata (r7rs.org):
 | §5.5 | the same identifier as two field names, or as two accessor/modifier names | syntax error, at the top level too (the type's definition holds a never-called `lambda` of each) |
 | §5.5 | a constructor field that isn't a field name | error when the definition runs |
 | §4.3.2 | the same pattern variable twice in a pattern | syntax error |
+| §4.3.2, §7.1.5 | a pattern variable followed in a template by more ellipses than in its pattern; an ellipsis after a template element that already ends in one (`(a ... ...)`) | accepted, with SRFI 149's meaning (D3, "Template extensions"): `(srfi 149)` re-exports this `syntax-rules` |
+| §4.3.2 | a subtemplate followed by an ellipsis with no pattern variable that its pattern follows by as many | syntax error, when a use's template is instantiated |
 | §5.2 | `set!` of an imported binding | syntax error (D7) |
 | §5.4 | a definition that changes the meaning of the forms that determined it (`(define define 3)`, `(begin (define begin list))` in a body) | accepted: the definition binds the identifier for the whole body, the forms already classified keep their meaning |
 | §4.2.2, §5.3.2 | referring to a `letrec`/`letrec*`/internal-definition variable before its init | not checked: the value is the unspecified "undefined" object |

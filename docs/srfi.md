@@ -289,8 +289,8 @@ Don't edit it by hand.
 | 145 | Assumptions | a | SYN | S | `assume` | yes |  | `assume`: checks its expression always (the SRFI permits it). |
 | 146 | Mappings | a | HASH | S | `mappings` | yes | yes | Mappings: red-black trees and `(srfi 146 hash)`'s HAMT, sample implementation (MIT) over 128. Upstream tests. |
 | 147 | Custom macro transformers | a | EXP | X | — | yes | yes | Custom macro transformers: a transformer spec may be a keyword or a macro use that expands into one; `define-syntax`, `let-syntax`, `letrec-syntax` exported with that rule. |
-| 148 | Eager syntax-rules | a | EXP | S | — |  | yes | Eager `syntax-rules`: the sample implementation, over 147. |
-| 149 | Basic Syntax-rules Template Extensions | a | EXP | X | — |  |  | `syntax-rules` with more ellipses in templates: a variant `(srfi 149)` exports, since D18 keeps the base `syntax-rules`'s syntax errors for them. |
+| 148 | Eager syntax-rules | a | EXP | S | — |  | yes | Eager `syntax-rules`: the sample implementation, over 147. Its test imports `(srfi 2)`. |
+| 149 | Basic Syntax-rules Template Extensions | a | EXP | X | — |  |  | `syntax-rules` with more ellipses in templates, which (scheme base)'s already has (D3, "Template extensions"; D18): `(srfi 149)` re-exports it. |
 | 150 | Hygienic ERR5RS Record Syntax (reduced) | a | REC | X | — |  | yes | Hygienic record field names: `define-record-type` whose field names are identifiers, over 99's runtime. |
 | 151 | Bitwise Operations | a | NUM | J | `bitwise-operations` | yes | yes | Bitwise operations on `long` and `SBigInteger` as Bytecode DSL operations. Upstream tests. |
 | 152 | String Library (reduced) | a | STR | S | `strings`² |  | yes | Reduced string library on 13's kernel; R7RS's string procedures re-exported. |
