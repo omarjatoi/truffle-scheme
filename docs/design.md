@@ -2734,11 +2734,26 @@ Each entry: the decision, why, and what was rejected.
   `custom-macro-transformers.scm`, takes the portable `148.identifier.scm`
   (`free-identifier=?` and `bound-identifier=?` as `syntax-rules` tricks)
   where the sample takes chibi's `er-macro-transformer` for chibi, and
-  drops the `(srfi 26)` import, which nothing uses. Its macros expand in
+  drops the `(srfi 26)` import, which nothing uses; it defines `<>`, which
+  the sample exports without defining (D7 makes that an error), as SRFI
+  206's auxiliary syntax of its name. Its macros expand in
   continuation-passing style (`ck`), each `em-syntax-rules` a chain of
   `begin` definitions, so its tests stress the expander's speed and depth:
   M15-56 records their expansion time here. Its test imports `(srfi 2)`
   (`and-let*`), so its tests run once M15-13 has merged.
+- **Use-site scopes** (Flatt 2016) go only on a body's uses of the macros
+  that body binds (its `define-syntax`, `define-syntax-parameter`, aliases
+  and splicing keywords): a use of any other keyword, imported, global or
+  an enclosing body's, gets none, as in Racket's expander, which adds one
+  only when the macro's binding is in the same definition context (a macro
+  defined elsewhere has no identifier that a definition the use makes could
+  capture). Measured first on 148: `(em (em-quote (em-fact '(1 1 1))))` took
+  5.6 s with a use-site scope on every body macro use, 0.3 s with this,
+  hello world 0.2 s (one run each, this machine, load 4-5): `em` expands in
+  a `(let () ...)` body, where each step of the CK machine added a scope to
+  everything it passes on, so its scope sets, and the time to open each
+  piece of syntax, grew with the number of steps. (Corrected by M15-56's
+  design: until then every body macro use got one, which D3 didn't say.)
 - **Template extensions (SRFI 149, plan.md M15-56).** R7RS's `syntax-rules`
   here has had them since M3-03: a pattern variable followed in a template
   by more ellipses than in its pattern, and an ellipsis after a template
