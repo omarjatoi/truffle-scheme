@@ -2734,13 +2734,16 @@ Each entry: the decision, why, and what was rejected.
   `custom-macro-transformers.scm`, takes the portable `148.identifier.scm`
   (`free-identifier=?` and `bound-identifier=?` as `syntax-rules` tricks)
   where the sample takes chibi's `er-macro-transformer` for chibi, and
-  drops the `(srfi 26)` import, which nothing uses; it defines `<>`, which
-  the sample exports without defining (D7 makes that an error), as SRFI
-  206's auxiliary syntax of its name. Its macros expand in
-  continuation-passing style (`ck`), each `em-syntax-rules` a chain of
-  `begin` definitions, so its tests stress the expander's speed and depth:
-  M15-56 records their expansion time here. Its test imports `(srfi 2)`
-  (`and-let*`), so its tests run once M15-13 has merged.
+  drops the `(srfi 26)` import, which nothing uses, and the export of
+  `<>`, which the sample exports without defining (D7 makes that an error)
+  and the SRFI makes (srfi 26)'s: M15-13's `(srfi 26)` leaves `<>` unbound,
+  its macros' literal, so a program's `<>` is unbound too, which 148's
+  literals match, `em-cut` with 26's `cut` in one program. Its macros
+  expand in continuation-passing style (`ck`), each `em-syntax-rules` a
+  chain of `begin` definitions, so its tests stress the expander's speed
+  and depth: its 142 tests, which import `(srfi 2)` (`and-let*`), expand
+  and run in 0.67 s through `bazel-bin/scheme` (one run, this machine, load
+  4-5; hello world 0.2 s).
 - **Use-site scopes** (Flatt 2016) go only on a body's uses of the macros
   that body binds (its `define-syntax`, `define-syntax-parameter`, aliases
   and splicing keywords): a use of any other keyword, imported, global or

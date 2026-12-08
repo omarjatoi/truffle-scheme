@@ -1,0 +1,3 @@
+# SRFI 148's vendored test (tests/srfi-ours/README.md): chibi-scheme 0.12 has no (srfi 148), so its
+# count is ours.
+tests	srfi/148/test.sld	142

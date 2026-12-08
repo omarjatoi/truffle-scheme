@@ -3231,7 +3231,7 @@ it).
     `syntax-case`, so ported, D21).
   - Changes the expander, and `Libraries` for `(srfi 206 all)` (D3).
   - **Done when** the bar.
-- [ ] **M15-56 · Custom transformers and template extensions: SRFI 147, 148 and 149**
+- [x] **M15-56 · Custom transformers and template extensions: SRFI 147, 148 and 149**
   - Depends on M15-55. 147: a transformer spec may be a keyword, or a macro
     use that expands into one, in `define-syntax`, `let-syntax` and
     `letrec-syntax` (D3, "Custom macro transformers"); 148's eager

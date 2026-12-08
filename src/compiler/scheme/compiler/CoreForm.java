@@ -15,8 +15,9 @@ package scheme.compiler;
  * "Syntax parameters") are core forms too, named as a SRFI's primitives are (D21,
  * {@code %srfi-139-syntax-parameterize}) and renamed by {@code (srfi 139)}'s export, so the
  * interaction environment, which imports (r7rs %primitives), has them only through an import. So
- * are SRFI 188's splicing forms, 212's {@code alias} and 206's {@code define-auxiliary-syntax}
- * (design.md D3).
+ * are SRFI 188's splicing forms, 212's {@code alias}, 206's {@code define-auxiliary-syntax}, and
+ * 147's {@code define-syntax}, {@code let-syntax} and {@code letrec-syntax}, whose transformer spec
+ * may be a keyword or a macro use (design.md D3).
  *
  * <p>R7RS's auxiliary syntax, and {@code unquote} and {@code unquote-splicing}, is SRFI 206's
  * auxiliary syntax of its name ({@link #isAuxiliary}): a syntax parameter whose default is the
@@ -53,7 +54,10 @@ enum CoreForm {
     SPLICING_LET_SYNTAX("%srfi-188-splicing-let-syntax", "splicing-let-syntax"),
     SPLICING_LETREC_SYNTAX("%srfi-188-splicing-letrec-syntax", "splicing-letrec-syntax"),
     ALIAS("%srfi-212-alias", "alias"),
-    DEFINE_AUXILIARY_SYNTAX("%srfi-206-define-auxiliary-syntax", "define-auxiliary-syntax");
+    DEFINE_AUXILIARY_SYNTAX("%srfi-206-define-auxiliary-syntax", "define-auxiliary-syntax"),
+    CUSTOM_DEFINE_SYNTAX("%srfi-147-define-syntax", "define-syntax"),
+    CUSTOM_LET_SYNTAX("%srfi-147-let-syntax", "let-syntax"),
+    CUSTOM_LETREC_SYNTAX("%srfi-147-letrec-syntax", "letrec-syntax");
 
     /** The name (r7rs %primitives) exports it under, which the interaction environment finds it by. */
     final String keyword;
