@@ -342,14 +342,30 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
      * with the error object returns, so a capture in a handler (call/cc, guard) suspends this frame
      * like any other call. An uncaught error, or one before the prelude has installed raise, goes on.
      * A rare path, cut from the host's inlining of the interpreter (see {@link Call}).
+     *
+     * <p>The error left the frames this site's call made, but not their continuation frame, which
+     * waits at this site ({@code frame}'s): {@code raise} runs in it, with its marks, and they go
+     * once it has a value (design.md D4, "SRFI 226 and 248"), or if raise fails too.
      */
     @InliningCutoff
-    static Object raiseHere(SchemeError e, SchemeContext context, Trampoline trampoline) {
+    static Object raiseHere(SchemeError e, SchemeContext context, Trampoline trampoline, VirtualFrame frame) {
         Object raise = context.raise;
         if (!e.isRaisable() || !(raise instanceof SClosure closure)) {
             throw e;
         }
-        return trampoline.run(trampoline.executeCall(closure, new Object[]{closure, e.getRaised()}));
+        Object result;
+        try {
+            result = trampoline.runOther(frame, trampoline.executeCall(frame, closure, new Object[]{closure, e.getRaised()}));
+        } catch (SchemeError failed) {
+            if (!SchemeLanguage.get(trampoline).noMarks.isValid()) {
+                MarkFrame.pop(context, frame.getArguments());
+            }
+            throw failed;
+        }
+        if (!SchemeLanguage.get(trampoline).noMarks.isValid() && !(result instanceof Capture)) {
+            MarkFrame.pop(context, frame.getArguments());
+        }
+        return result;
     }
 
     /**
@@ -397,13 +413,14 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
                         @Shared @Cached Trampoline trampoline,
                         @Cached("procedure.callTarget") RootCallTarget cachedTarget,
                         @Cached("inPlace(cachedTarget)") PrimitiveSpec spec,
-                        @Cached("createNode(spec)") PrimitiveNode primitive) {
+                        @Cached("createNode(spec)") PrimitiveNode primitive,
+                        @Bind VirtualFrame frame) {
             arguments[0] = procedure;
             try {
                 spec.checkArity(arguments.length - 1);
                 return inPlaceResult(primitive.invoke(arguments));
             } catch (SchemeError e) {
-                return raiseHere(e, SchemeContext.get(node), trampoline);
+                return raiseHere(e, SchemeContext.get(node), trampoline, frame);
             }
         }
 
@@ -436,7 +453,7 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
                 result = trampoline.run(frame, callNode.call(arguments));
                 return tortured(result, cachedTarget, context);
             } catch (SchemeError e) {
-                return raiseHere(e, context, trampoline);
+                return raiseHere(e, context, trampoline, frame);
             } finally {
                 context.stackUse = use;
                 if (descent) {
@@ -474,7 +491,7 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
                 result = trampoline.run(frame, callNode.call(procedure.callTarget, arguments));
                 return tortured(result, procedure.callTarget, context);
             } catch (SchemeError e) {
-                return raiseHere(e, context, trampoline);
+                return raiseHere(e, context, trampoline, frame);
             } finally {
                 context.stackUse = use;
                 if (descent) {

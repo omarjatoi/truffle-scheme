@@ -187,6 +187,13 @@ public final class SchemeLanguage extends TruffleLanguage<SchemeContext> {
      * ({@code PromptDriver.endForTools}, design.md D13).
      */
     final Assumption noTags = Assumption.create("no tags materialized");
+    /**
+     * Valid until a continuation mark is set in a context of this language ({@code Trampoline.mark}):
+     * until then no frame has a node of marks to pop, and the prompts' drivers and call sites don't
+     * look for one, at no cost (design.md D4, "SRFI 226 and 248": a program that sets no mark pays
+     * nothing).
+     */
+    final Assumption noMarks = Assumption.create("no continuation marks set");
 
     @Override
     protected SchemeContext createContext(Env env) {

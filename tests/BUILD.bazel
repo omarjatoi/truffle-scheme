@@ -251,6 +251,17 @@ space_test(
     all_modes = True,
 )
 
+# M15-59: tail loops that mark their frame in every iteration keep one node of continuation marks
+# (design.md D4, "SRFI 226 and 248"; AGENTS.md rule 5), in every mode.
+space_test(
+    name = "space_marks_tail",
+    src = "space/marks-tail.scm",
+    expect = "1000000",
+    limits = "-Xss256k -Xmx32m",
+    module = "//:launcher_module",
+    all_modes = True,
+)
+
 # 1M-deep non-tail recursions through `apply`, and through `apply`, `map`, `call-with-values`,
 # `dynamic-wind`, `guard` and `with-exception-handler`, under a 256k Java stack.
 space_test(

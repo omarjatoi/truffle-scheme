@@ -15,6 +15,7 @@ import com.oracle.truffle.api.staticobject.StaticProperty;
 import scheme.runtime.Capture;
 import scheme.runtime.Continuation;
 import scheme.runtime.DynEnv;
+import scheme.runtime.MarkFrame;
 import scheme.runtime.Foreign;
 import scheme.runtime.Intrinsics;
 import scheme.runtime.PrimitiveNode;
@@ -117,7 +118,11 @@ final class ControlPrimitives {
         RECORD_CONSTRUCTOR("%record-constructor", 3, 3),
         RECORD_PREDICATE("%record-predicate", 2, 2),
         RECORD_ACCESSOR("%record-accessor", 3, 3),
-        RECORD_MODIFIER("%record-modifier", 3, 3);
+        RECORD_MODIFIER("%record-modifier", 3, 3),
+        MARK_FRAME("%mark-frame", 3, 3, Result.TRANSFERS_CONTROL),
+        IMMEDIATE_MARK("%immediate-mark", 3, 3, Result.TRANSFERS_CONTROL),
+        MARK_LIST("%continuation-mark-list", 1, 1),
+        MARKS_DEPTH("%marks-depth", 0, 0);
 
         final PrimitiveSpec spec;
 
@@ -236,6 +241,14 @@ final class ControlPrimitives {
                     return new PromiseOp(PromiseOp.UPDATE);
                 case MAKE_RECORD_TYPE:
                     return new MakeRecordType();
+                case MARK_FRAME:
+                    return new MarkRequest(MarkFrame.Request.MARK);
+                case IMMEDIATE_MARK:
+                    return new MarkRequest(MarkFrame.Request.IMMEDIATE);
+                case MARK_LIST:
+                    return new MarkList();
+                case MARKS_DEPTH:
+                    return new MarksDepth();
                 case RECORD_CONSTRUCTOR:
                     return new RecordProcedure(RecordProcedure.CONSTRUCTOR);
                 case RECORD_PREDICATE:
@@ -567,6 +580,45 @@ final class ControlPrimitives {
         }
     }
 
+    /**
+     * {@code (%mark-frame key value thunk)} and {@code (%immediate-mark key default proc)} (design.md
+     * D4, "SRFI 226 and 248"): each requests itself as a tail call, element 0 its
+     * {@link scheme.runtime.MarkFrame.Request}, so that the trampoline or driver making the current continuation
+     * frame's tail calls performs it ({@code Trampoline.mark}). In tail position, that is the frame
+     * of the procedure that tail-called it: {@code with-continuation-mark} and
+     * {@code call-with-immediate-continuation-mark} are tail calls of these.
+     */
+    static final class MarkRequest extends PrimitiveNode {
+        private final MarkFrame.Request request;
+
+        MarkRequest(MarkFrame.Request request) {
+            this.request = request;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            Object[] request = args.clone();
+            request[0] = this.request;
+            return request;
+        }
+    }
+
+    /** {@code (%continuation-mark-list key)}: the current frames' marks for key, innermost frame first. */
+    static final class MarkList extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return MarkFrame.values(SchemeContext.get(this).getDynamicEnv().marks, args[1]);
+        }
+    }
+
+    /** {@code (%marks-depth)}: how many of the current frames have marks (tests: one node per frame). */
+    static final class MarksDepth extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return MarkFrame.depth(SchemeContext.get(this).getDynamicEnv().marks);
+        }
+    }
+
     /** The dynamic environment record and the context's current one (design.md "Dynamic environment"). */
     static final class DynamicEnv extends PrimitiveNode {
         static final int CURRENT = 0;
@@ -592,7 +644,8 @@ final class ControlPrimitives {
                     SchemeContext.get(this).setDynamicEnv(dynEnv(args[1]));
                     return SConstant.UNSPECIFIED;
                 case MAKE:
-                    return new DynEnv(args[1], args[2], args[3]);
+                    // The current frames' marks go on (design.md D4, "SRFI 226 and 248").
+                    return new DynEnv(args[1], args[2], args[3], SchemeContext.get(this).getDynamicEnv().marks);
                 case TEST:
                     return args[1] instanceof DynEnv;
                 case WINDERS:

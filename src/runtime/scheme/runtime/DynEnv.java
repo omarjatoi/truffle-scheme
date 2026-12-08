@@ -23,11 +23,26 @@ public final class DynEnv implements TruffleObject {
     public final Object parameterization;
     /** A Scheme list: exception handlers (with-exception-handler), innermost first. */
     public final Object handlers;
+    /**
+     * The continuation marks of the current continuation, innermost frame first, or null: a
+     * {@link MarkFrame} per continuation frame that has marks (design.md D4, "SRFI 226 and 248").
+     */
+    public final MarkFrame marks;
 
     public DynEnv(Object winders, Object parameterization, Object handlers) {
+        this(winders, parameterization, handlers, null);
+    }
+
+    public DynEnv(Object winders, Object parameterization, Object handlers, MarkFrame marks) {
         this.winders = winders;
         this.parameterization = parameterization;
         this.handlers = handlers;
+        this.marks = marks;
+    }
+
+    /** This environment with {@code newMarks} as its marks. */
+    public DynEnv withMarks(MarkFrame newMarks) {
+        return new DynEnv(winders, parameterization, handlers, newMarks);
     }
 
     // Interop (design.md D10).

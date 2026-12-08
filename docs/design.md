@@ -2952,10 +2952,14 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   from a copy, under torture or a re-entered continuation, is still the
   frame that set its marks. A driver's own calls are owned by its pending
   head's frame, or by its own frame when nothing is pending.
-  - *Representation.* `DynEnv` becomes a persistent chain: a frame that
-    has marks has a node of its own, `{owner, marks, winders,
-    parameterization, handlers, below}`, its marks a short association
-    list. The current parameterization and handler stack stay fields, read
+  - *Representation.* `DynEnv` gains a field, `marks`, the top of a
+    persistent chain: a frame that has marks has a node of its own
+    (`MarkFrame`, M15-59), `{owner, marks, below, under}`, its marks a
+    short association list, `under` the environment it was pushed onto.
+    Popping a node restores `under` itself when the winders,
+    parameterization and handlers are still its, so what compares
+    environments by identity (`%call/ec`'s escape) sees no change. The
+    current parameterization and handler stack stay fields, read
     in O(1); `call-with-immediate-continuation-mark` reads the top node if
     its owner is the current frame; `current-continuation-marks` walks the
     nodes down to the nearest default-tag prompt's (O(frames with marks),
