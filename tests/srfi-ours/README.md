@@ -57,8 +57,9 @@ a test uses (`(chibi)`, `(tests rnrs)`) gets it in portable R7RS.
 ## Counting
 
 A file's tests are counted from its output: the `(chibi test)` shim's
-`@@r7rs-test` lines; SRFI 64's simple runner's summary (`# of expected
-passes  N`, ...) and its `FAIL name` and `XPASS name` lines; SRFI 78's
+`@@r7rs-test` lines; SRFI 64's simple runner's summaries (`# of expected
+passes  N`, ...), summed, as the runner each outermost group installs reports
+its own, and its `FAIL name` and `XPASS name` lines; SRFI 78's last
 `check-report` line (`*** checks *** : C correct, F failed`); else its end:
 one test, named after the file, which passes when the program ends normally
 or exits with 0. A failing test is named as the runner reports it: the

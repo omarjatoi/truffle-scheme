@@ -1,0 +1,3 @@
+# SRFI 78's tests of ours (tests/srfi-ours/README.md). Its repository's examples.scm, vendored in tests/srfi/78,
+# uses check-ec, which comes with SRFI 42 (plan.md M15-08), and fails four checks on purpose: M15-08 runs it.
+file	checks.scm	r7rs-program	18

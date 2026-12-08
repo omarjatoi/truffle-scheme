@@ -201,8 +201,9 @@ public final class Srfi {
 
     /**
      * A file's tests, from its output: the (chibi test) shim's lines (tests/lib/chibi/test.sld),
-     * SRFI 64's simple runner's summary and failures, SRFI 78's check-report, else its end: one
-     * test, named after the file, which passes when the program ends normally or exits with 0.
+     * SRFI 64's simple runner's summaries, summed (each runner an outermost group installs reports
+     * its own), and failures, SRFI 78's check-report, else its end: one test, named after the file,
+     * which passes when the program ends normally or exits with 0.
      */
     static Count count(String name, String output, String message) {
         String[] lines = LINE_BREAK.split(output);
@@ -232,7 +233,7 @@ public final class Srfi {
         for (String line : lines) {
             Matcher m = SRFI_64_SUMMARY.matcher(line);
             if (m.matches()) {
-                srfi64.put(m.group(1), Integer.valueOf(m.group(2)));
+                srfi64.merge(m.group(1), Integer.valueOf(m.group(2)), Integer::sum);
             }
         }
         if (!srfi64.isEmpty()) {

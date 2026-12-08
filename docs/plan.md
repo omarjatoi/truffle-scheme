@@ -2797,7 +2797,7 @@ list below missed it.
 
 **Testing (TEST).**
 
-- [ ] **M15-07 · Test libraries: SRFI 64, 78 and 269**
+- [x] **M15-07 · Test libraries: SRFI 64, 78 and 269**
   - Depends on M15-03. First, since most vendored tests use 64 (D21). 64:
     the sample implementation (Taylan Kammer's), its runner's summary in the
     form M15-03's runner reads; 78's `check` and `check-report` (`check-ec`

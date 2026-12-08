@@ -1,0 +1,3 @@
+# SRFI 64's tests of ours (tests/srfi-ours/README.md): its own meta-test, run as a program, and ours.
+file	meta-test.scm	r7rs-program	53
+file	api.scm	r7rs-program	38

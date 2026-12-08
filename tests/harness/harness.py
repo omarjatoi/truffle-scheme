@@ -953,7 +953,7 @@ def srfi_count(name, output, message):
     for line in lines:
         m = _SRFI_64_SUMMARY.match(line)
         if m:
-            srfi64[m.group(1)] = int(m.group(2))
+            srfi64[m.group(1)] = srfi64.get(m.group(1), 0) + int(m.group(2))
     if srfi64:
         failed = srfi64.get('unexpected failures', 0) + srfi64.get('unexpected successes', 0)
         failing = [m.group(1) or name for m in map(_SRFI_64_FAILURE.match, lines) if m]

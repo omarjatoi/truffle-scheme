@@ -19,6 +19,8 @@ _FIXTURES = {
     9005: "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing SRFI 64 test",
     9006: "short.scm: ran 2 tests, counted by (chibi test), where chibi-scheme's count (vendored.tsv) says 3",
     9007: 'aborts.scm: aborted (error: ',
+    9008: "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing test-assert",
+    9009: "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    fails-78.scm",
 }
 
 
