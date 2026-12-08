@@ -20,13 +20,23 @@
 
 (define-library (chibi test)
   (export test test-equal test-assert test-not test-values test-error
-          test-begin test-end test-group test-exit test-equal? current-test-epsilon)
-  (import (scheme base) (scheme write) (scheme complex) (scheme process-context))
+          test-begin test-end test-group test-exit test-equal? current-test-epsilon
+          current-test-verbosity)
+  (import (scheme base) (scheme case-lambda) (scheme write) (scheme complex) (scheme process-context))
   (begin
 
     (define report-port (current-output-port))
 
     (define current-test-epsilon (make-parameter 1e-5))
+
+    ;; chibi's is a parameter that a test sets, (current-test-verbosity #f), as chibi's parameters
+    ;; are set by a call with a value. Here it is read and set, and nothing else: the shim reports
+    ;; every test as a line, whatever it is.
+    (define verbosity #f)
+    (define current-test-verbosity
+      (case-lambda
+        (() verbosity)
+        ((v) (set! verbosity v))))
 
     ;; chibi's approx-equal? and test-equal?, unchanged.
     (define (approx-equal? a b epsilon)
