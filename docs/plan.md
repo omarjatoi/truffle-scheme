@@ -3074,7 +3074,7 @@ list below missed it.
     223's binary search. Tests: their repositories' for 133 and 223; ours
     for 43.
   - **Done when** the bar.
-- [ ] **M15-37 · Homogeneous numeric vectors: SRFI 160 and 4**
+- [x] **M15-37 · Homogeneous numeric vectors: SRFI 160 and 4**
   - Depends on M15-03 and M15-07. 160's `s8` to `f64`, `c64` and `c128`
     vectors as Java primitive arrays (`u8` vectors are bytevectors), with
     `(srfi 160 base)` and a sublibrary per type; their printed form
