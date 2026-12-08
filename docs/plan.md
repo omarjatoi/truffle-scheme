@@ -2578,13 +2578,15 @@ native launcher.
 
 Every final SRFI design.md D21 brings in, except its threads group (M16),
 drawn from docs/srfi.md's survey and its "Groups and order". That is 194
-libraries: the 172 to implement, the 14 re-exports of R7RS-small (13, and
-`(srfi 211 syntax-rules)`), and the 8 superseded SRFIs provided anyway. Also
+libraries: the 172 to implement, the 13 re-exports of R7RS-small and `(srfi
+211 syntax-parameter)` (SRFI 139's forms), and the 8 superseded SRFIs
+provided anyway. Also
 #302's follow-up, the launcher skipping a script's `#!` line, which #323
 left to M15. The maintainer's calls (D21): SRFI 106 uses JDK socket
 channels, gated by `Env.isSocketIOAllowed()` (D10's one exception); SRFI 254
 has inert guardians; 138, 203 and 211's low-level sublibraries are skipped,
-and 211 provides only `(srfi 211 syntax-rules)`. R7RS-large stays out: no
+and 211 provides only `(srfi 211 syntax-parameter)` (D21: 211 has no
+`syntax-rules` library, which this list first named). R7RS-large stays out: no
 `(scheme list)`-style names, no `syntax-case`. The samples written with it
 (201, 202, 226, 237, 239, 240, 241, 255, 265) are ported, not vendored. The
 14 not applicable (docs/srfi.md's class d) are no libraries. Not here: the
@@ -3170,12 +3172,13 @@ list below missed it.
 a time (with M15-01, M15-06, M15-18, M15-48 and M15-79 when those change
 it).
 
-- [ ] **M15-54 · Syntax parameters: SRFI 139, and `(srfi 211 syntax-rules)`**
+- [ ] **M15-54 · Syntax parameters: SRFI 139, and `(srfi 211 syntax-parameter)`**
   - Depends on M15-03 and M15-07. 139's `define-syntax-parameter` and
     `syntax-parameterize` as core forms of the expander (a keyword's
     transformer rebound for an expansion's extent), recorded in D3; 211's
-    `syntax-rules` re-export, its only library (D21). Tests: chibi's
-    `test.sld` for 139 and 211.
+    `syntax-parameter` library, their re-export, its only library (D21).
+    Tests: chibi's `test.sld` for 139; ours for 211 (chibi's tests only
+    the sublibraries D21 leaves out).
   - Changes the expander.
   - **Done when** the bar.
 - [ ] **M15-55 · Splicing bindings, aliases and auxiliary keywords: SRFI 188, 212 and 206**

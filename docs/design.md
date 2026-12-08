@@ -2469,7 +2469,8 @@ Each entry: the decision, why, and what was rejected.
   `include`, `include-ci`, `cond-expand`, `define-library`, `import`,
   `syntax-error`, `quasiquote` (with `unquote` and `unquote-splicing`), the
   auxiliary syntax `else`, `=>`, `...` and `_` (D7), plus the internal form
-  `%prompt` (`scheme.compiler.CoreForm`).
+  `%prompt` (`scheme.compiler.CoreForm`), and SRFI 139's
+  `define-syntax-parameter` and `syntax-parameterize` (below).
 - All other derived syntax comes from the `syntax-rules` definitions in R7RS
   §7.3, placed in the prelude. Exceptions: `guard`, which is a prelude macro
   over the prompt-based `%guard` procedure (D4) rather than §7.3's
@@ -2480,6 +2481,51 @@ Each entry: the decision, why, and what was rejected.
 - *Rejected:* a self-hosted expander in Scheme (needs bootstrapping, slow
   warm-up); explicit renaming or syntactic closures (harder to get right with
   nested definitions and `define-library`).
+- **Syntax parameters (SRFI 139, plan.md M15-54).** `(define-syntax-parameter
+  keyword spec)`, wherever `define-syntax` may appear, binds the keyword to
+  a *syntax parameter*: a binding of its own kind (`SyntaxParameter`,
+  beside `Macro` in `SyntacticEnvironment`) that holds its default
+  transformer. A use of a keyword that resolves to one expands as a macro
+  use, with the parameter's current transformer, through the same path, so
+  its source positions are D13's ("Macros", M14-05). `(syntax-parameterize
+  ((keyword spec) ...) body ...)` resolves each keyword, a syntax error
+  unless it is bound to a syntax parameter (SRFI 139: *"Each keyword must
+  be bound to a syntax parameter"*), evaluates the specs where the form is,
+  as `let-syntax` does, and expands its body, a body as `let-syntax`'s is
+  (R7RS §4.3.1, D14), with those parameters' current transformers the new
+  ones. SRFI 139: *"the binding is not shadowed, but adjusted, and so uses
+  of the keyword in the expansion of ⟨body⟩ use the new transformers"*:
+  every identifier that resolves to the parameter, those a macro's template
+  introduces included (the `abort` its user writes in a `forever` loop's
+  body, SRFI 190's `yield`), and no identifier that has the name but
+  another binding.
+  - *The extent is the body's expansion.* The current transformers are the
+    expander's own state for the unit it expands (a map from parameter to
+    transformer), not a binding: `syntax-parameterize` pushes a frame on the
+    work loop's stack (rule 4) that installs them when its body starts and
+    puts the old ones back when the body is done, and every form of the
+    body, every macro use in it, is expanded while that frame is on the
+    stack (a body's definitions' right-hand sides too: they are frames above
+    it). A library imported meanwhile is expanded by an expander of its own,
+    and sees the defaults. The persistent bindings never change, so a
+    syntax error halfway leaves nothing behind.
+  - *Opt-in (D21).* `(r7rs %primitives)` exports the two forms, as it does
+    every core form (D15), and `(srfi 139)` and `(srfi 211
+    syntax-parameter)` re-export them; no standard library does. In the
+    interaction environment, where an unbound core form's name is that core
+    form, these two aren't found by name: a REPL sees them through an
+    import, as a program does.
+  - *The prelude image* holds no syntax parameter: none of its libraries
+    defines one, and SRFI libraries are never in it (D21); writing one is
+    the error writing any binding the image doesn't know is.
+  - *Rejected:* `syntax-parameterize` as a `let-syntax` of the keyword: a
+    new binding, which only identifiers with the body's scope see, so the
+    `abort` a macro's template introduces would keep the default, the very
+    thing SRFI 139 exists to avoid. *Rejected:* chibi's way
+    (`lib/srfi/139.scm`), setting the keyword's binding to the new macro for
+    the body and back after: here the binding is in the persistent
+    environment, which other units and the prelude image read, and a syntax
+    error in the body would leave it changed.
 
 ### D4. Delimited capture internally; `guard` uses a prompt
 
@@ -8018,7 +8064,7 @@ this decision is what they follow.
 |---|---:|---|
 | Implement | 172 | docs/srfi.md (106 and 254 by the maintainer's calls below) |
 | Implement, after the threads decision | 5 | 18, 21, 120, 216, 230, and 226's thread libraries |
-| In R7RS-small: a re-exporting library (14), or syntax with no library (3) | 17 | 0, 6, 9, 11, 16, 23, 30, 34, 38, 39, 45, 46, 62, 87, 98, 211 (only `(srfi 211 syntax-rules)`), 244 |
+| In R7RS-small: a re-exporting library (13), or syntax with no library (3); and 211, whose one library re-exports SRFI 139's syntax | 17 | 0, 6, 9, 11, 16, 23, 30, 34, 38, 39, 45, 46, 62, 87, 98, 211 (only `(srfi 211 syntax-parameter)`), 244 |
 | Superseded by one we implement, provided anyway | 8 | 4, 25, 28, 47, 60, 69 re-export the later SRFI; 43 and 179 are incompatible with theirs (133, 231), so their own |
 | Not applicable | 14 | 7, 10, 22, 70, 72, 88, 89, 90, 96, 97, 138, 203, 213, 261 |
 
@@ -8125,7 +8171,7 @@ test checks.
   a datum per final SRFI, `(N class name ... ["reason"])`, with docs/srfi.md's
   class (`a`, `b`, `c`, `d`, or `threads` for "a, after threads") and its
   mnemonic names; the reason, for a SRFI that has no `(srfi N)` library
-  (class d, R7RS's syntax 0, 30 and 62, 211 but its `syntax-rules`), is what
+  (class d, R7RS's syntax 0, 30 and 62, 211 but its `syntax-parameter`), is what
   importing it says. `Libraries` reads it the first time a library name
   starts with `srfi`, so a context that names no SRFI reads nothing of the
   project. A lint test checks it against docs/srfi.md's survey (numbers,
@@ -8271,8 +8317,29 @@ left open):
 - *203, the SICP picture language: not provided* (the maintainer: "skip").
 - *211's low-level sublibraries: not provided* (`er-macro-transformer`,
   `ir-`, `sc-`, `rsc-`, `identifier-syntax`, `variable-transformer`): a
-  second macro system. `(srfi 211 syntax-rules)`, a re-export of R7RS's, is
-  the only 211 library, as class b.
+  second macro system. `(srfi 211 syntax-parameter)`, a re-export of SRFI
+  139's `define-syntax-parameter` and `syntax-parameterize`, is the only 211
+  library, as class b (its bindings are there already, re-exported).
+  - *Corrected by M15-54:* this call first named `(srfi 211 syntax-rules)`,
+    "a re-export of R7RS's", which SRFI 211 doesn't define (#303 misread
+    it). Its libraries are `(srfi 211)` ("all identifiers defined in this
+    SRFI"), `low-level`, `explicit-renaming`, `implicit-renaming`,
+    `syntax-case`, `identifier-syntax`, `variable-transformer`,
+    `with-ellipsis`, `syntax-parameter`, `define-macro`,
+    `syntactic-closures` and `presyntax`. Its `syntax-parameter` library
+    exports the two forms of which it says *"This syntax is defined in SRFI
+    139"*, and is no second macro system, so it is the one provided, by the
+    task that adds 139 (D3, "Syntax parameters"). `with-ellipsis`, a
+    `syntax-rules` extension, would be a core form, so an expander task of
+    its own (a follow-up, not in M15's list); `define-macro` (a
+    non-hygienic transformer procedure), `low-level` and `presyntax` belong
+    with the low-level libraries the call leaves out, `syntax-case` is
+    excluded with it, and `(srfi 211)`, which exports them all, is no
+    library. chibi 0.12's `lib/srfi/211/test.sld` tests `identifier-syntax`,
+    `variable-transformer` and `er-macro-transformer` alone, so nothing of
+    it is vendored: 211's tests are ours (`tests/srfi-ours/211/`), and
+    chibi, which has no `(srfi 211 syntax-parameter)`, compares on 139's
+    differential tests, which use the same forms.
 - *254, ephemerons and guardians: implemented, with inert guardians.*
   Ephemerons are Java weak references (sound: never broken while the value
   reaches the key). A JVM can't resurrect a collected object, so a guardian
