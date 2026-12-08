@@ -1,0 +1,8 @@
+# SRFI 146: ours, beside its repository's test of (srfi 146), tests/srfi/146/srfi/146/test.sld
+# (tests/srfi-ours/README.md): a program that runs the repository's test of (srfi 146 hash), a
+# library no driver runs (hash-test.scm); and, for each library, a large structure, keys whose
+# hashes collide, a comparator of the program's, proper inclusion, and continuations resumed in a
+# fold and an update. Three files, not one: each takes under a minute compiled at once.
+file	hash-test.scm	r7rs-program	77
+file	mappings.scm	r7rs-program	32
+file	hashmaps.scm	r7rs-program	32

@@ -179,6 +179,7 @@ Don't edit it by hand.
 | SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program) | 119 | 119 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
 | SRFI 145 | `assume.scm` (r7rs-program) | 13 | 13 | 0 |
+| SRFI 146 | `srfi/146/test.sld` (chibi-test), `hash-test.scm` (r7rs-program), `mappings.scm` (r7rs-program), `hashmaps.scm` (r7rs-program) | 238 | 238 | 0 |
 | SRFI 147 | `srfi/147/test.sld` (chibi-test) | 11 | 11 | 0 |
 | SRFI 148 | `srfi/148/test.sld` (chibi-test) | 142 | 142 | 0 |
 | SRFI 149 | `templates.scm` (r7rs-program) | 15 | 15 | 0 |
@@ -207,7 +208,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **16433** | **16430** | **3** |
+| **Total** | | **16671** | **16668** | **3** |
 <!-- srfi-tests:end -->
 
 ## The survey
