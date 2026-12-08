@@ -3108,7 +3108,7 @@ list below missed it.
   - **Done when** the bar; each primitive at the fixnum range's ends and on
     negative bignums agrees with `BigInteger` (a unit test, interpreted and
     compiled).
-- [ ] **M15-32 · Fixnums and integer division: SRFI 143 and 141**
+- [x] **M15-32 · Fixnums and integer division: SRFI 143 and 141**
   - Depends on M15-03 and M15-07. 143: `fx-width` 64, our `long` fixnums;
     `fx+` and the rest never overflow into big integers (an overflow is "an
     error", raised, D21). 141 re-exports R7RS's `floor/` and `truncate/`

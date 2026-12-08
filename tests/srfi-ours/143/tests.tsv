@@ -1,0 +1,6 @@
+# SRFI 143: its repository's srfi-143/chibi-test.scm, which imports the sample's (srfi-143):
+# srfi-143.sld here is (srfi 143) by that name. chibi-scheme has (srfi 143) but not (srfi-143), so
+# vendored.tsv's chibi row counts the file's error, and its number of tests is here. And ours:
+# every name at the fixnum range's ends, and the fixnum rule's errors.
+tests	srfi-143/chibi-test.scm	141
+file	edges.scm	r7rs-program	154

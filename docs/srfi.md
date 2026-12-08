@@ -179,6 +179,8 @@ Don't edit it by hand.
 | SRFI 133 | `vectors.scm` (r7rs-program), `departures.scm` (r7rs-program) | 147 | 147 | 0 |
 | SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program), `ideque-tests-4.scm` (r7rs-program), `ideque-tests-5.scm` (r7rs-program) | 119 | 119 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
+| SRFI 141 | `division.scm` (r7rs-program) | 100 | 100 | 0 |
+| SRFI 143 | `srfi-143/chibi-test.scm` (r7rs-program), `edges.scm` (r7rs-program) | 295 | 293 | 2 |
 | SRFI 145 | `assume.scm` (r7rs-program) | 13 | 13 | 0 |
 | SRFI 146 | `srfi/146/test.sld` (chibi-test), `hash-test.scm` (r7rs-program), `mappings.scm` (r7rs-program), `hashmaps.scm` (r7rs-program) | 238 | 238 | 0 |
 | SRFI 147 | `srfi/147/test.sld` (chibi-test) | 11 | 11 | 0 |
@@ -211,7 +213,7 @@ Don't edit it by hand.
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 251 | `bodies.scm` (r7rs-program) | 15 | 15 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `definitions-2.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **17148** | **17145** | **3** |
+| **Total** | | **17543** | **17538** | **5** |
 <!-- srfi-tests:end -->
 
 ## The survey
@@ -324,8 +326,8 @@ Don't edit it by hand.
 | 138 | Compiling Scheme programs to executables | d | — | L | `compiling` |  |  | A `compile-r7rs` command that builds executables: not provided (the maintainer, 2026-11-21): standalone-executable tooling is deferred until it is designed with the maintainer. |
 | 139 | Syntax parameters | a | EXP | X | `syntax-parameters` | yes |  | Syntax parameters: `define-syntax-parameter` and `syntax-parameterize` as expander core forms (rebinding a keyword's transformer for the extent of an expansion). |
 | 140 | Immutable Strings | a | STR | J | `strings`² |  | yes | Immutable strings: `SString`'s immutable flag (literals already have it) as `istring?`; the library's own string procedures return immutable strings. |
-| 141 | Integer division | a | NUM | S | `integer-division` | yes |  | Integer division: R7RS's `floor/` and `truncate/` families re-exported, `ceiling/`, `round/`, `euclidean/`, `balanced/` added. |
-| 143 | Fixnums | a | NUM | J | `fixnums` | yes | yes | Fixnums: the range of our `long` fixnums (`fx-width` 64); `fx+` and friends as Bytecode DSL operations that never overflow into big integers. |
+| 141 | Integer division | a | NUM | J | `integer-division` | yes |  | Integer division: R7RS's `floor/` and `truncate/` families re-exported, `ceiling/`, `round/`, `euclidean/`, `balanced/` added as Java primitives with fixnum specializations, bignums and inexact integers behind them. Tests of ours. |
+| 143 | Fixnums | a | NUM | J | `fixnums` | yes | yes | Fixnums: the range of our `long` fixnums (`fx-width` 64); `fx+` and friends as Java primitives with `long` specializations (overflow checked by `Math`'s exact operations) that never overflow into big integers: the fixnum rule's errors are raised. Upstream tests. |
 | 144 | Flonums | a | NUM | J | — | yes | yes | Flonums: `java.lang.Math` primitives; gamma, erf and Bessel functions from the sample implementation's portable Scheme (`144.special.scm`). Upstream tests. |
 | 145 | Assumptions | a | SYN | S | `assume` | yes |  | `assume`: checks its expression always (the SRFI permits it). |
 | 146 | Mappings | a | HASH | S | `mappings` | yes | yes | Mappings: red-black trees and `(srfi 146 hash)`'s HAMT, sample implementation (MIT) over 128. Upstream tests. |
