@@ -2,10 +2,11 @@
 ;; SRFI 132 repository's sorting/ (commit 3e94af40ac38): Olin Shivers's sort package, under his
 ;; notices, and the repository's select.scm, which has none, under the SRFI's licence (the
 ;; Copyright section of srfi-132.html). The files in 132/ are upstream's but for lmsort.scm, whose
-;; list merges loop, and sort.scm, whose list-sort is the merge sort; each says what changed. The
+;; list merges loop, vmsort.scm, whose merge sort no longer takes quadratic time on a vector with
+;; no runs, and sort.scm, whose list-sort is the merge sort; each says what changed. The
 ;; exports and imports are the repository's 132.sld's (srfi 132 sorting), without its cond-expand
-;; for R6RS's (rnrs sorting), and with assert and random-integer defined here: the sample imports
-;; random-integer from (srfi 27) only to choose select.scm's pivots.
+;; for R6RS's (rnrs sorting), and with assert and random-integer defined here (the sample imports
+;; random-integer from (srfi 27) only to choose select.scm's pivots), and call-with-values, below.
 ;;
 ;; Everything that calls the comparison is Scheme (rule 1), so the JIT inlines it into the sorts.
 (define-library (srfi 132)
@@ -21,20 +22,29 @@
           vector-find-median         vector-find-median!
           vector-select!             vector-separate!)
   (import (except (scheme base) vector-copy vector-copy! call-with-values)
-          (rename (only (scheme base) call-with-values) (call-with-values %call-with-values))
-          (rename (only (scheme base) vector-copy vector-copy! vector-fill!)
+          (rename (only (scheme base) call-with-values vector-copy vector-copy! vector-fill!)
+                  (call-with-values r7rs-call-with-values)
                   (vector-copy  r7rs-vector-copy)
                   (vector-copy! r7rs-vector-copy!)
                   (vector-fill! r7rs-vector-fill!))
           (scheme cxr))
   (begin
+    ;; Each vector procedure parses its optional start and end as
+    ;;   (call-with-values (lambda () (vector-start+end v rest)) (lambda (start end) body ...)),
+    ;; with the whole procedure in the consumer. Here that is a let of the two: every such
+    ;; consumer passed through the prelude's one call-with-values, which code compiled at once
+    ;; recompiled with each in turn inlined, and the test's checks of the sorts compiled for
+    ;; longer than its runner allows a file on the executors (tests/srfi-ours/132). Any other
+    ;; call-with-values is R7RS's.
     (define-syntax call-with-values
-      (syntax-rules (lambda vector-start+end vectors-start+end-2)
-        ((_ (lambda () (vector-start+end v r)) (lambda (s e) body ...))
-         (let ((s (%vector-start v r)) (e (%vector-end v r))) body ...))
-        ((_ p c) (%call-with-values p c))))
-    (define (%vector-start v r) (if (pair? r) (car r) 0))
-    (define (%vector-end v r) (if (and (pair? r) (pair? (cdr r))) (cadr r) (vector-length v)))
+      (syntax-rules (lambda vector-start+end)
+        ((_ (lambda () (vector-start+end v rest)) (lambda (start end) body ...))
+         (let ((start (vector-start v rest)) (end (vector-end v rest))) body ...))
+        ((_ producer consumer) (r7rs-call-with-values producer consumer))))
+    ;; vector-start+end's two values (132/vector-util.scm).
+    (define (vector-start v rest) (if (pair? rest) (car rest) 0))
+    (define (vector-end v rest) (if (and (pair? rest) (pair? (cdr rest))) (cadr rest) (vector-length v)))
+
     (define (assert x)
       (if (not x)
           (error "assertion failure")))
