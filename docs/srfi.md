@@ -40,7 +40,9 @@ the per-SRFI detail.
   threads group, which waits for a threads decision of a later milestone
   (D21, "Threads").
 - **b**: R7RS-small provides it; the library name re-exports the standard
-  bindings (13 libraries), or there is no library (0, 30, 62: syntax).
+  bindings (13 libraries), or there is no library (0, 30, 62: syntax). And
+  211, whose one library, `(srfi 211 syntax-parameter)`, re-exports SRFI
+  139's forms (D21, "The maintainer's calls").
 - **c**: superseded by a later final SRFI we implement; provided anyway,
   as a re-exporting library where the later one covers it (4, 25, 28, 47,
   60, 69) or as its own where they are incompatible (43, 179).
@@ -50,7 +52,7 @@ the per-SRFI detail.
 |---|---:|---|
 | a | 172 | below |
 | a, after threads | 5 | 18, 21, 120, 216, 230 (and 226's thread libraries) |
-| b | 17 | 0, 6, 9, 11, 16, 23, 30, 34, 38, 39, 45, 46, 62, 87, 98, 211 (`syntax-rules` only), 244 |
+| b | 17 | 0, 6, 9, 11, 16, 23, 30, 34, 38, 39, 45, 46, 62, 87, 98, 211 (`syntax-parameter` only), 244 |
 | c | 8 | 4, 25, 28, 43, 47, 60, 69, 179 |
 | d | 14 | 7, 10, 22, 70, 72, 88, 89, 90, 96, 97, 138, 203, 213, 261 |
 | Total | 216 | |
@@ -103,7 +105,7 @@ library of a superseded SRFI.
 | STR: strings and text | 14, 129, 175, 13 with 130 and 152, 135, 115, 264, 140, 118 with 185 | INF, TEST |
 | FMT: formatting | 48, 28 (c), 54, 272, 165, 166 | INF, TEST; 48's `~y` after 272 |
 | REC: records, conditions, boxes | 99 (runtime), 131, 136, 137, 150, 237, 240, 57, 100, 35, 36, 255, 222, 111 with 195, 161, 189, 229, 259 | INF, TEST |
-| EXP: expander | 139, 188, 212, 206, 147, 148, 149, 251, 211's `syntax-rules` re-export | INF, TEST; 251 after its D14 decision |
+| EXP: expander | 139 with 211's `syntax-parameter` re-export, 188, 212, 206, 147, 148, 149, 251 | INF, TEST; 251 after its D14 decision |
 | CTL: control | 226 (but its thread libraries), 248 | A design decision for 226 first (D21, "Control") |
 | IO: ports, OS, time | 193, 112, 176, 174, 19, 170, 238 (MISC), 29, 59, 180, 233, 275, 106, then 181 with 192, 271, 277 | INF, TEST; 181 after its rule-1 decision |
 | ARR: arrays | 231, 179 (c), 63, 47 (c), 164, 25 (c) | VEC's 160 |
@@ -307,7 +309,7 @@ Don't edit it by hand.
 | 208 | NaN procedures | a | NUM | J | `nan` |  |  | NaN payload and sign through `Double.doubleToRawLongBits`. |
 | 209 | Enums and Enum Sets | a | HASH | S | `enums` |  | yes | Enums and enum sets; sample implementation and tests (MIT). |
 | 210 | Procedures and Syntax for Multiple Values | a | SYN | S | `multiple-values` |  | yes | Multiple-value procedures and syntax; sample implementation and tests. |
-| 211 | Scheme Macro Libraries | b | EXP | X | `macros` | yes |  | `(srfi 211 syntax-rules)` re-exports R7RS's; `(srfi 211 syntax-case)` is excluded with `syntax-case`; the low-level sublibraries (`er-macro-transformer`, `ir-`, `sc-`/`rsc-`, `identifier-syntax`, `variable-transformer`) a macro system beyond `syntax-rules`, are not provided (the maintainer, 2026-11-21). |
+| 211 | Scheme Macro Libraries | b | EXP | X | `macros` | yes |  | `(srfi 211 syntax-parameter)` re-exports SRFI 139's forms (D21: 211 has no `syntax-rules` library); `(srfi 211 syntax-case)` is excluded with `syntax-case`; the low-level sublibraries (`er-macro-transformer`, `ir-`, `sc-`/`rsc-`, `identifier-syntax`, `variable-transformer`, and `low-level`, `define-macro`, `presyntax`), a macro system beyond `syntax-rules`, are not provided (the maintainer, 2026-11-21); `with-ellipsis` waits for an expander task of its own; `(srfi 211)`, which exports all of them, is no library. |
 | 212 | Aliases | a | EXP | X | `aliases` |  | yes | `alias`: a core form binding an identifier to another's binding. |
 | 213 | Identifier Properties | d | — | — | — |  | yes | Identifier properties are read by `syntax-case` transformers (`lookup`), which the maintainer excluded. |
 | 214 | Flexvectors | a | VEC | S | `flexvectors` |  | yes | Flexvectors; sample implementation and tests. |

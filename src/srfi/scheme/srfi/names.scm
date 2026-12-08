@@ -163,7 +163,7 @@
 (208 a nan)
 (209 a enums)
 (210 a multiple-values)
-(211 b macros "only (srfi 211 syntax-rules) is provided; its syntax-case and low-level macro libraries are not")
+(211 b macros "only (srfi 211 syntax-parameter) is provided; its syntax-case, with-ellipsis and low-level macro libraries are not")
 (212 a aliases)
 (213 d "identifier properties are read by syntax-case transformers, and syntax-case is not supported")
 (214 a flexvectors)
