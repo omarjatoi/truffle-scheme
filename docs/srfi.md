@@ -177,7 +177,7 @@ Don't edit it by hand.
 | SRFI 130 | `srfi-130-test.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 887 | 887 | 0 |
 | SRFI 132 | `srfi-132-test-1.scm` (r7rs-program), `srfi-132-test-2.scm` (r7rs-program), `srfi-132-test-3.scm` (r7rs-program), `srfi-132-test-4.scm` (r7rs-program), `srfi-132-test-5.scm` (r7rs-program), `departures.scm` (r7rs-program) | 65 | 65 | 0 |
 | SRFI 133 | `vectors.scm` (r7rs-program), `departures.scm` (r7rs-program) | 147 | 147 | 0 |
-| SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program), `ideque-tests-4.scm` (r7rs-program) | 119 | 119 | 0 |
+| SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program), `ideque-tests-4.scm` (r7rs-program), `ideque-tests-5.scm` (r7rs-program) | 119 | 119 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
 | SRFI 145 | `assume.scm` (r7rs-program) | 13 | 13 | 0 |
 | SRFI 146 | `srfi/146/test.sld` (chibi-test), `hash-test.scm` (r7rs-program), `mappings.scm` (r7rs-program), `hashmaps.scm` (r7rs-program) | 238 | 238 | 0 |
