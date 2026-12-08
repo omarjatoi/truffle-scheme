@@ -3,7 +3,8 @@
 ;; (rnrs ...) imports to this library.
 ;;
 ;; It is every R7RS-small standard library's bindings, which R6RS's mostly share, and the R6RS
-;; forms the tests use that R7RS lacks: so far `assert`. A test that needs more of R6RS gets it
+;; forms the tests use that R7RS lacks: so far `assert`; and, for SRFI 128's test, `&condition`,
+;; `condition-predicate` and `record-type-descriptor`, as far as a test of a raised condition goes. A test that needs more of R6RS gets it
 ;; added here, in portable R7RS, by the task that vendors it.
 
 (define-library (tests rnrs)
@@ -11,7 +12,7 @@
           (scheme eval) (scheme file) (scheme inexact) (scheme lazy) (scheme load)
           (scheme process-context) (scheme read) (scheme repl) (scheme time) (scheme write))
   (export
-          assert
+          assert &condition condition-predicate record-type-descriptor
           * + - ... / < <= = => > >= _ abs and append apply assoc assq assv begin
           binary-port? boolean=? boolean? bytevector bytevector-append bytevector-copy
           bytevector-copy! bytevector-length bytevector-u8-ref bytevector-u8-set!
@@ -66,4 +67,19 @@
       (syntax-rules ()
         ((_ expression)
          (let ((value expression))
-           (if value value (error "assertion failed" 'expression))))))))
+           (if value value (error "assertion failed" 'expression))))))
+
+    ;; R6RS libraries §7.2: the condition type all conditions are of, which is what R7RS's error
+    ;; objects are taken for.
+    (define &condition (list '&condition))
+
+    ;; R6RS libraries §6.2: a record type's descriptor, here only &condition's, which is itself.
+    (define-syntax record-type-descriptor
+      (syntax-rules ()
+        ((_ name) name)))
+
+    ;; R6RS libraries §7.2: the predicate of a condition type's conditions.
+    (define (condition-predicate type)
+      (if (eq? type &condition)
+          error-object?
+          (error "condition-predicate: not a condition type the shim has" type)))))

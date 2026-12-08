@@ -1,0 +1,4 @@
+# SRFI 162: chibi-tests.scm's count, which vendor-srfi didn't take, as chibi-scheme has no (srfi
+# 162). chibi-scheme 0.12's (srfi 128), which has 162's additions, runs all 155 of its tests, though
+# its summary counts only the 153 in the group comparators, not the 2 of vector/cdr.
+tests	chibi-tests.scm	155
