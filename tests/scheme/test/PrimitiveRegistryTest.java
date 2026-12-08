@@ -416,6 +416,26 @@ public class PrimitiveRegistryTest {
                     %srfi-128-number-hash (number-hash 1 100)
                     %srfi-128-default-hash (default-hash (any '(1 "a")) 100 '())
                     %srfi-128-default-hash-leaves -- (srfi 128)'s default-hash's, of any object
+                    %srfi-14-adjoin -- (srfi 14)'s, whose messages name the procedure its first argument gives (SrfiStrTest)
+                    %srfi-14-delete -- (srfi 14)'s, whose messages name the procedure its first argument gives (SrfiStrTest)
+                    %srfi-14-string -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-range -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-contains? -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-size -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-union -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-intersection -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-difference -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-xor -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-complement -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-subset? -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-hash -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-list -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-string-of -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-next -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
+                    %srfi-14-standard -- (srfi 14)'s, of the index of a standard set, which (srfi 14) gives (SrfiStrTest)
+                    %srfi-129-char-title-case? -- (srfi 129)'s char-title-case?, whose name its messages give (SrfiStrTest)
+                    %srfi-129-char-titlecase -- (srfi 129)'s char-titlecase, whose name its messages give (SrfiStrTest)
+                    %srfi-129-string-titlecase -- (srfi 129)'s string-titlecase, whose name its messages give (SrfiStrTest)
                     """;
 
     /**

@@ -148,6 +148,7 @@ Don't edit it by hand.
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
 | SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
+| SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
