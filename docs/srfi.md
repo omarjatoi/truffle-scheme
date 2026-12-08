@@ -169,6 +169,7 @@ Don't edit it by hand.
 | SRFI 98 | `test.scm` (r7rs-program) | 7 | 7 | 0 |
 | SRFI 101 | `srfi-101-tests.sls` (r6rs-program), `api.scm` (r7rs-program), `shapes.scm` (r7rs-program), `quote.scm` (r7rs-program) | 86 | 86 | 0 |
 | SRFI 111 | `boxes.scm` (r7rs-program) | 22 | 22 | 0 |
+| SRFI 115 | `test-1.scm` (r7rs-program), `test-2.scm` (r7rs-program), `test-3.scm` (r7rs-program), `test-4.scm` (r7rs-program), `test-5.scm` (r7rs-program), `test-6.scm` (r7rs-program), `test-7.scm` (r7rs-program), `examples-1.scm` (r7rs-program), `examples-2.scm` (r7rs-program), `examples-3.scm` (r7rs-program), `examples-4.scm` (r7rs-program), `examples-5.scm` (r7rs-program), `examples-6.scm` (r7rs-program), `api-1.scm` (r7rs-program), `api-2.scm` (r7rs-program), `api-3.scm` (r7rs-program), `api-4.scm` (r7rs-program), `api-5.scm` (r7rs-program), `api-6.scm` (r7rs-program), `api-7.scm` (r7rs-program), `api-8.scm` (r7rs-program), `api-9.scm` (r7rs-program), `departures.scm` (r7rs-program) | 366 | 366 | 0 |
 | SRFI 116 | `srfi-116-test-1.scm` (r7rs-program), `srfi-116-test-2.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `user-2.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
@@ -213,7 +214,7 @@ Don't edit it by hand.
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 251 | `bodies.scm` (r7rs-program) | 15 | 15 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `definitions-2.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **17543** | **17538** | **5** |
+| **Total** | | **17909** | **17904** | **5** |
 <!-- srfi-tests:end -->
 
 ## The survey
