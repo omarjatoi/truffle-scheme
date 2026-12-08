@@ -309,6 +309,41 @@ prelude and declarations files are in `src/prelude/scheme/prelude/`.
 - Shared helpers (`TypePredicate.java`, `Lists.java`) are for using, not for
   adding area-specific code to.
 
+The SRFIs (design.md D21) are areas too, a group each (docs/srfi.md, "Groups
+and order"). A group owns, for each SRFI docs/srfi.md's survey puts in it,
+its libraries in `src/srfi/scheme/srfi/` (`srfi.<N>.sld`,
+`srfi.<N>.<name>.sld`) and its directory of included code (`<N>/`), its
+tests (`tests/srfi/<N>/`, `tests/diff/srfi-<N>-*.scm`,
+`tests/space/srfi-<N>-*`), and for the group its builtins file in
+`src/builtins/scheme/builtins/` and its unit tests,
+`tests/scheme/test/Srfi<Group>Test.java`. A SRFI primitive is named
+`%srfi-<N>-<name>` and renamed by its library's `export`; `Builtins`
+refuses to start on any other form. The infrastructure (INF) owns the rest
+of `src/srfi/` (its `BUILD.bazel`, the name table `names.scm`), the SRFI
+test macros and docs/srfi.md's generated parts; files no group owns change
+only in the tasks that name them (plan.md, M15's "Areas").
+
+| Group | SRFIs | Builtins |
+|---|---|---|
+| INF: infrastructure | the names, the R7RS re-exports | — |
+| TEST: testing | 64, 78, 269, 252 | `SrfiTestPrimitives.java` |
+| LIST: lists | 1, 117, 116, 101, 132, 95, 134, 274 | `SrfiListPrimitives.java` |
+| SYN: syntax libraries | 8, 2, 26, 31, 145, ... | `SrfiSynPrimitives.java` |
+| HASH: comparators and tables | 128, 162, 125, 69, 126, ... | `SrfiHashPrimitives.java` |
+| GEN: generators and streams | 158, 221, 41, 127, 171, 196, 190 | `SrfiGenPrimitives.java` |
+| NUM: numbers and bits | 151, 60, 141, 143, 144, ... | `SrfiNumPrimitives.java` |
+| VEC: vectors and bytevectors | 133, 43, 160, 4, 66, ... | `SrfiVecPrimitives.java` |
+| STR: strings and text | 14, 129, 175, 13, 130, 152, ... | `SrfiStrPrimitives.java` |
+| FMT: formatting | 48, 28, 54, 272, 165, 166 | `SrfiFmtPrimitives.java` |
+| REC: records, conditions, boxes | 99, 131, 136, 137, 150, ... | `SrfiRecPrimitives.java` |
+| EXP: expander | 139, 188, 212, 206, 147, ... | `SrfiExpPrimitives.java` |
+| CTL: control | 226, 248 | `SrfiCtlPrimitives.java` |
+| IO: ports, OS, time | 193, 112, 176, 174, 19, ... | `SrfiIoPrimitives.java` |
+| ARR: arrays | 231, 179, 63, 47, 164, 25 | `SrfiArrPrimitives.java` |
+| RDR: reader syntax | 169, 267, 270, 58, 163, ... | `SrfiRdrPrimitives.java` |
+| MISC | 37, 172, 173, 215, 234, ... | `SrfiMiscPrimitives.java` |
+| THR: threads | 18, 21, 230, 120, 216, 226's threads | `SrfiThrPrimitives.java` |
+
 ## Layout
 
 ```
@@ -325,6 +360,7 @@ src/runtime/               Bytecode DSL root + operations, continuations
                            (Capture, Segment), trampoline, DynEnv
 src/builtins/              leaf primitives only (see rule 1)
 src/prelude/               standard libraries (.sld) and prelude Scheme code
+src/srfi/                  the SRFIs' libraries (.sld), loaded on first import, and their name table (design.md D21)
 src/launcher/              host-side embedding: the `scheme` launcher, the conformance runner
 src/isolate/               the polyglot isolate library as an engine resource (//:scheme_isolate, ISOLATED and UNTRUSTED)
 tests/r7rs/                chibi suite, vendored, read-only (see its README)

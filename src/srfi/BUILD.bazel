@@ -1,0 +1,29 @@
+load("//bazel:java.bzl", "scheme_java_library")
+
+# The SRFI project (design.md D21): the SRFIs' libraries (.sld), each SRFI's included code in a
+# directory of its own (<N>/), and the name table (names.scm), as resources of the package
+# scheme.srfi (its package-info.java makes it a package of the scheme module). Not the prelude's
+# project, so editing a SRFI rebuilds no prelude image; no Truffle DSL processor.
+scheme_java_library(
+    name = "srfi",
+    srcs = glob(["scheme/srfi/*.java"]),
+    resource_strip_prefix = "src/srfi",
+    resources = glob(
+        ["scheme/srfi/**"],
+        exclude = ["scheme/srfi/*.java"],
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# For //tests:srfi_names, which checks the name table and the libraries' names against docs/srfi.md.
+filegroup(
+    name = "libraries",
+    srcs = glob(["scheme/srfi/*.sld"]) + ["scheme/srfi/names.scm"],
+    visibility = ["//tests:__pkg__"],
+)
+
+# For //tests:nix, which compares nix/packages.json with it (design.md D11, "Nix packages").
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//tests:__pkg__"],
+)

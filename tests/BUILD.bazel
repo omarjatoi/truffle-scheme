@@ -562,6 +562,20 @@ harness_test(
     tags = ["lint"],
 )
 
+# design.md D21 "Library names": the SRFI name table is docs/srfi.md's survey, and the SRFI
+# project's libraries are named as D21 says.
+harness_test(
+    name = "srfi_names",
+    check = "srfi_names",
+    args = ["--survey=$(rlocationpath //:docs/srfi.md)"] + ["$(rlocationpaths //src/srfi:libraries)"],
+    data = [
+        "//:docs/srfi.md",
+        "//src/srfi:libraries",
+    ],
+    size = "small",
+    tags = ["lint"],
+)
+
 # design.md D11 "Modules": the language's modules export nothing to embedders (GraalVM's
 # ModuleMigration, step 9): every export is qualified, to the unit tests' modules (scheme.test) or
 # the launcher framework, but the records' superclass's package, SRecord alone in it, which the
@@ -615,6 +629,7 @@ _LIBRARY_BUILDS = ["//src/%s:BUILD.bazel" % lib for lib in [
     "prelude",
     "reader",
     "runtime",
+    "srfi",
 ]]
 
 harness_test(

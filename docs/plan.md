@@ -2660,7 +2660,7 @@ list below missed it.
 
 **Infrastructure (INF).**
 
-- [ ] **M15-01 · The `src/srfi` project, its names and lazy loading** *(early)*
+- [x] **M15-01 · The `src/srfi` project, its names and lazy loading** *(early)*
   - D21, "Library names" and "Where they live, and when they load": the
     project `src/srfi/`, whose libraries are resources of the `scheme`
     module named as `Libraries` names the prelude's (`(srfi 1)` is

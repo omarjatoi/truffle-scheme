@@ -21,6 +21,7 @@ let
       ../src/prelude
       ../src/reader
       ../src/runtime
+      ../src/srfi
       ../bazel/ModuleJar.java
       ../bazel/aot-training.scm
     ];
