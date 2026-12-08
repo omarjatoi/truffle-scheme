@@ -1,0 +1,7 @@
+# SRFI 115's tests of ours, beside its repository's test.sld (tests/srfi-ours/README.md): every
+# example of the SRFI's document, and every exported name in Unicode and ASCII contexts, case
+# folding, the patterns chibi-scheme's reading departs from the SRFI on, and errors; and
+# departures.scm, what tests/diff/srfi-115-regexp.scm can't compare with chibi-scheme.
+file	examples.scm	r7rs-program	90
+file	api.scm	r7rs-program	169
+file	departures.scm	r7rs-program	22

@@ -30,6 +30,10 @@
 ;;;   in an ASCII context, where `bog` and `eog` "always succeed".
 ;;; - A case-insensitive char-set is computed from its cased characters only (see char-set-ci),
 ;;;   so that (w/nocase (~ ...)) of a large set is cheap.
+;;; - regexp-match->list has an element per submatch, #f for one that didn't match (chibi's has
+;;;   two #f for each), and regexp-match-count counts the submatches by their rules, as
+;;;   regexp-match-submatch numbers them. bog and eog test the characters on either side of
+;;;   their position (grapheme-boundary?).
 ;;; - The grapheme pattern's control characters are boundary.scm's (Grapheme_Cluster_Break
 ;;;   Control), not the `control` char-set, and its second Hangul syllable sequence starts with
 ;;;   an LV syllable, as TR29's "L* (V+ | LV V* | LVT) T*" does, not with a V.
@@ -209,7 +213,7 @@
 (define (make-regexp-match-for-rx rx str)
   (make-regexp-match (rx-num-save-indexes rx) rx str))
 (define (regexp-match-count md)
-  (- (quotient (vector-length (regexp-match-matches md)) 2) 1))
+  (- (vector-length (regexp-match-rules md)) 1))
 
 (define (regexp-match-name-offset md name)
   (let lp ((ls (regexp-match-names md)) (first #f))
@@ -327,7 +331,10 @@
 ;;> with the full match, using \scheme{#f} for unmatched submatches.
 
 (define (regexp-match->list md)
-  (regexp-match-convert #f md #f))
+  (let lp ((n (regexp-match-count md)) (res '()))
+    (if (< n 0)
+        res
+        (lp (- n 1) (cons (regexp-match-submatch md n) res)))))
 
 ;;> Convert an regexp-match result to a forest of submatches, beginning
 ;;> with the full match, using \scheme{#f} for unmatched submatches.
@@ -722,16 +729,42 @@
   (and (not (match/bow str i ch start end matches))
        (not (match/eow str i ch start end matches))))
 (define (match/bog str i ch start end matches)
-  (and (string-cursor<? i end)
-       (or (string-cursor=? i start)
-           (match/eog str (string-cursor-prev str i) ch start end matches))))
+  (and (string-cursor<? i end) (grapheme-boundary? str i start end)))
 (define (match/eog str i ch start end matches)
-  (and (string-cursor>? i start)
-       (or (string-cursor>=? i end)
-           (let* ((sci (string-cursor->index str i))
-                  (sce (string-cursor->index str end))
-                  (m (regexp-search re:grapheme str sci sce)))
-             (and m (<= (regexp-match-submatch-end m 0) sci))))))
+  (and (string-cursor>? i start) (grapheme-boundary? str i start end)))
+
+;; Whether i is between two grapheme clusters: at start or end (the SRFI: "The string is assumed
+;; to contain non-combining codepoints immediately before the start and after the end"), or
+;; between two characters the grapheme pattern doesn't join (TR29's rules it has: CR LF, an
+;; Extend or SpacingMark after anything but a control, Hangul syllable sequences, regional
+;; indicators in pairs). Here, not chibi's search for a grapheme from i, which found no boundary
+;; before a cluster of more than one character.
+(define (grapheme-boundary? str i start end)
+  (or (string-cursor=? i start)
+      (string-cursor>=? i end)
+      (let ((p (string-cursor-ref str (string-cursor-prev str i)))
+            (c (string-cursor-ref str i)))
+        (define (in? cs ch) (char-set-contains? cs ch))
+        (not (cond
+              ((eqv? p #\return) (eqv? c #\newline))
+              ((or (eqv? p #\newline) (in? char-set:grapheme-control p)) #f)
+              ((in? char-set:extend-or-spacing-mark c) #t)
+              ((in? char-set:hangul-l p)
+               (or (in? char-set:hangul-l c) (in? char-set:hangul-v c)
+                   (in? char-set:hangul-lv c) (in? char-set:hangul-lvt c)))
+              ((or (in? char-set:hangul-lv p) (in? char-set:hangul-v p))
+               (or (in? char-set:hangul-v c) (in? char-set:hangul-t c)))
+              ((or (in? char-set:hangul-lvt p) (in? char-set:hangul-t p))
+               (in? char-set:hangul-t c))
+              ((and (in? char-set:regional-indicator p) (in? char-set:regional-indicator c))
+               ;; Joined if an odd number of regional indicators ends at p.
+               (let lp ((j (string-cursor-prev str i)) (odd #t))
+                 (if (and (string-cursor>? j start)
+                          (in? char-set:regional-indicator
+                               (string-cursor-ref str (string-cursor-prev str j))))
+                     (lp (string-cursor-prev str j) (not odd))
+                     odd)))
+              (else #f))))))
 
 (define (match/look-ahead sres)
   (let ((rx (regexp `(seq bos ,@sres))))
@@ -1386,4 +1419,3 @@
      (else
       (lp (cdr ls) (cons (car ls) res))))))
 
-(define re:grapheme (regexp 'grapheme))

@@ -3,8 +3,9 @@
 
 ;;; SRFI 264 (srfi.264.sld): the SRFI's sample implementation, the body of srfi/264.sld in the
 ;;; SRFI 264 repository (at fe80726f60f982a8025be89181a85c6b7189f64f), under its notice above
-;;; (MIT: the repository's LICENSES/MIT.txt, which tests/srfi/264 vendors). Unchanged; only its
-;;; library form moved to srfi.264.sld, which imports R7RS's make-parameter rather than SRFI 39's.
+;;; (MIT: the repository's LICENSES/MIT.txt, which tests/srfi/264 vendors). Its library form moved
+;;; to srfi.264.sld, which imports R7RS's make-parameter rather than SRFI 39's; ssre-unbind returns
+;;; its bindings argument when the name has no binding there, as the SRFI says (marked below).
 
 ;========================================================================================
 ;
@@ -1015,7 +1016,11 @@
     (cond ((null? nes) nes)
           ((and (pair? nes) (pair? (car nes)) (eq? (caar nes) n)) (unbind n (cdr nes)))
           (else (cons (car nes) (unbind n (cdr nes))))))
-  (make-ds (unbind n (ds-nes ds))))
+  ;; Here, the original bindings when n has none (the SRFI: "otherwise, the original bindings
+  ;; object is returned"), where the sample made a new one.
+  (if (assq n (ds-nes ds))
+      (make-ds (unbind n (ds-nes ds)))
+      ds))
 
 (define (ssre-fancy-error str src msg args)
   (define p (- (string-length str) (length src)))

@@ -38,7 +38,7 @@
        (= (regexp-fold 'word (lambda (i m str acc) (+ acc 1)) 0 words) 200000))
 (let ((pattern (make-string 100000 #\a)))
   (check "a pattern of 100,000 characters"
-         (equal? (regexp-match-submatch-start (regexp-search pattern as) 0) 0)))
+         (regexp-matches? pattern (substring as 0 100000))))
 
 (display (string-length as))
 (newline)
