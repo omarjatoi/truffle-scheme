@@ -140,6 +140,7 @@ Don't edit it by hand.
 |---|---|---:|---:|---:|
 | SRFI 1 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 178 | 178 | 0 |
 | SRFI 2 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
+| SRFI 4 | `shared.scm` (r7rs-program) | 194 | 192 | 2 |
 | SRFI 6 | `test.scm` (r7rs-program) | 11 | 11 | 0 |
 | SRFI 8 | `receive.scm` (r7rs-program) | 15 | 15 | 0 |
 | SRFI 9 | `test.scm` (r7rs-program) | 9 | 9 | 0 |
@@ -184,6 +185,7 @@ Don't edit it by hand.
 | SRFI 152 | `chibi-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 821 | 820 | 1 |
 | SRFI 156 | `predicate-combiners.scm` (r7rs-program), `placeholders.scm` (r7rs-program) | 72 | 72 | 0 |
 | SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
+| SRFI 160 | `chibi-base-tests.scm` (r7rs-program), `chibi-tests.scm` (r7rs-program), `base-checks.scm` (r7rs-program), `u8.scm` (r7rs-program), `s8.scm` (r7rs-program), `u16.scm` (r7rs-program), `s16.scm` (r7rs-program), `u32.scm` (r7rs-program), `s32.scm` (r7rs-program), `u64.scm` (r7rs-program), `s64.scm` (r7rs-program), `f32.scm` (r7rs-program), `f64.scm` (r7rs-program), `c64.scm` (r7rs-program), `c128.scm` (r7rs-program) | 2569 | 2569 | 0 |
 | SRFI 161 | `srfi/161/test.sld` (chibi-test) | 14 | 14 | 0 |
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
@@ -204,7 +206,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **13548** | **13547** | **1** |
+| **Total** | | **16311** | **16308** | **3** |
 <!-- srfi-tests:end -->
 
 ## The survey

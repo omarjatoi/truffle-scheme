@@ -26,6 +26,7 @@ import scheme.runtime.value.SConstant;
 import scheme.runtime.value.SEnvironment;
 import scheme.runtime.value.SErrorObject;
 import scheme.runtime.value.SHashTable;
+import scheme.runtime.value.SNumericVector;
 import scheme.runtime.value.SPair;
 import scheme.runtime.value.SRational;
 import scheme.runtime.value.SPort;
@@ -304,6 +305,17 @@ public final class Printer {
                     out.append(' ');
                 }
                 out.append(bv.bytes[i] & 0xff);
+            }
+            out.append(')');
+        } else if (v instanceof SNumericVector nv) {
+            // SRFI 160's external representation, #s16(1 2 3) (design.md D21).
+            out.append('#').append(SNumericVector.tag(nv.type)).append('(');
+            for (int i = 0; i < nv.length; i++) {
+                if (i > 0) {
+                    out.append(' ');
+                }
+                Object x = nv.get(i);
+                out.append(x instanceof SComplex c ? formatComplex(c) : formatReal(x));
             }
             out.append(')');
         } else if (v instanceof SConstant) {

@@ -104,3 +104,5 @@ is a bug.
 | SRFI | Test | Upstream's result | The SRFI |
 |---|---|---|---|
 | 152 | `base cases for extended string comparisons` | `(#t ...)`: each of the ten comparisons, called with no string and with one, gives `#t`, as its sample's extension of R7RS's do | "string=? string1 string2 string3 ... → boolean (R5RS)", and the other nine alike, two strings or more; "It is an error to pass values that violate the specification above." (Its R7RS procedures are R7RS's, re-exported: "this SRFI is inherently compatible with R7RS-small", design.md D21) |
+| 4 | `test f32: error` | f32vectors made from exact integers, `(make-f32vector 3 3)`, `(f32vector 1 2 3)` and `(list->f32vector '(3 2 1))`, of 3.0, 1.0, 2.0, ... (tests/srfi-ours/4/shared.scm runs the test a check at a time) | "It is an error if TAGvalue is not the same type as the elements of the TAGvector datatype (for example if an exact integer is passed to f64vector)." The elements of f32vectors are "inexact real" |
+| 4 | `test f64: error` | f64vectors made from exact integers, as for f32 | The same: "for example if an exact integer is passed to f64vector" |

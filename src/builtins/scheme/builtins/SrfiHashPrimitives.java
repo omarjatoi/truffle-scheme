@@ -19,6 +19,7 @@ import scheme.runtime.value.SChar;
 import scheme.runtime.value.SComplex;
 import scheme.runtime.value.SConstant;
 import scheme.runtime.value.SHashTable;
+import scheme.runtime.value.SNumericVector;
 import scheme.runtime.value.SPair;
 import scheme.runtime.value.SRational;
 import scheme.runtime.value.SString;
@@ -246,6 +247,8 @@ final class SrfiHashPrimitives {
     private static final long VECTOR = seed(14);
     private static final long BYTEVECTOR = seed(15);
     private static final long OTHER = seed(16);
+    /** SRFI 160's homogeneous vectors (M15-37), numbered apart from the kinds above. */
+    private static final long NUMERIC_VECTOR = seed(32);
     /** What a node past the budget adds to its parent's hash. */
     private static final long CUTOFF = seed(17);
     private static final long IDENTITY = seed(18);
@@ -405,6 +408,18 @@ final class SrfiHashPrimitives {
     }
 
     /**
+     * An SRFI 160 vector's hash: its type's, then its elements' as numbers, as {@code equal?}
+     * compares it (design.md D21, "Homogeneous numeric vectors").
+     */
+    static long numericVectorHash(SNumericVector v) {
+        long h = combine(NUMERIC_VECTOR, v.type);
+        for (int i = 0; i < v.length; i++) {
+            h = combine(h, numberHash(v.get(i)));
+        }
+        return finish(h);
+    }
+
+    /**
      * The hash of a value that is no pair or vector, as {@code default-hash} gives it, or -1 for a
      * value of no type SRFI 128 names.
      */
@@ -430,6 +445,9 @@ final class SrfiHashPrimitives {
         }
         if (x instanceof SBytevector v) {
             return bytevectorHash(v);
+        }
+        if (x instanceof SNumericVector v) {
+            return numericVectorHash(v);
         }
         return -1;
     }

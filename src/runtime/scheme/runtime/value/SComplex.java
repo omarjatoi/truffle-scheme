@@ -39,6 +39,15 @@ public final class SComplex implements TruffleObject {
         return new SComplex(real, imag);
     }
 
+    /**
+     * The non-real number {@code real + imag*i} with flonum parts, an imaginary zero included (a
+     * complex homogeneous vector's element, design.md D21). Not behind a boundary: compiled code
+     * that reads one and takes it apart allocates nothing.
+     */
+    public static SComplex inexact(double real, double imag) {
+        return new SComplex(real, imag);
+    }
+
     // Interop (design.md D10).
 
     @ExportMessage

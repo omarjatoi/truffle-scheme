@@ -46,6 +46,15 @@ public final class SchemeType implements TruffleObject {
     /** Zero or several values (D1). */
     public static final SchemeType VALUES = new SchemeType("values");
 
+    /** The homogeneous numeric vectors' types ({@link SNumericVector}): {@code s8vector}, ... */
+    private static final SchemeType[] NUMERIC_VECTORS = new SchemeType[SNumericVector.TYPES];
+
+    static {
+        for (int t = 0; t < SNumericVector.TYPES; t++) {
+            NUMERIC_VECTORS[t] = new SchemeType(SNumericVector.tag(t) + "vector");
+        }
+    }
+
     private final String name;
 
     private SchemeType(String name) {
@@ -75,6 +84,8 @@ public final class SchemeType implements TruffleObject {
             return VECTOR;
         } else if (value instanceof SBytevector) {
             return BYTEVECTOR;
+        } else if (value instanceof SNumericVector v) {
+            return NUMERIC_VECTORS[v.type];
         } else if (value instanceof SClosure) {
             return PROCEDURE;
         } else if (value instanceof SRecord r) {
@@ -97,6 +108,11 @@ public final class SchemeType implements TruffleObject {
             return VALUES;
         }
         return null;
+    }
+
+    /** The meta object of an {@link SNumericVector} of {@code type}: {@code s8vector}, ... */
+    public static SchemeType numericVector(int type) {
+        return NUMERIC_VECTORS[type];
     }
 
     @ExportMessage
