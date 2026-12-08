@@ -56,7 +56,7 @@ final class InteropCallRootNode extends RootNode {
         }
         StackBudget.enterRoot(context);
         try {
-            Object first = driver.callWithProcedure(arguments[0], arguments);
+            Object first = driver.callWithProcedure(frame.getArguments(), arguments[0], arguments);
             return driver.run(frame, Capture.ROOT_TAG, first, null, context);
         } catch (SchemeError e) {
             return driver.leave(frame, e, caller, context);
