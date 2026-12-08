@@ -1,10 +1,11 @@
 ;; SRFI 132, Sort Libraries (design.md D21; docs/srfi.md): the sample implementation, from the
-;; SRFI 132 repository's sorting/ (commit 3e94af40ac38), Olin Shivers's sort package with William
-;; D Clinger's select.scm, under their notices, which each file in 132/ keeps with what changed;
-;; select.scm, which has none, is under the SRFI's licence (the Copyright section of
-;; srfi-132.html). Its exports and imports are the repository's 132.sld's (srfi 132 sorting),
-;; without the cond-expand for R6RS's (rnrs sorting), and with assert and random-integer defined
-;; here: the sample imports random-integer from (srfi 27), only to choose select.scm's pivots.
+;; SRFI 132 repository's sorting/ (commit 3e94af40ac38): Olin Shivers's sort package, under his
+;; notices, and the repository's select.scm, which has none, under the SRFI's licence (the
+;; Copyright section of srfi-132.html). The files in 132/ are upstream's but for lmsort.scm, whose
+;; list merges loop, and sort.scm, whose list-sort is the merge sort; each says what changed. The
+;; exports and imports are the repository's 132.sld's (srfi 132 sorting), without its cond-expand
+;; for R6RS's (rnrs sorting), and with assert and random-integer defined here: the sample imports
+;; random-integer from (srfi 27) only to choose select.scm's pivots.
 ;;
 ;; Everything that calls the comparison is Scheme (rule 1), so the JIT inlines it into the sorts.
 (define-library (srfi 132)

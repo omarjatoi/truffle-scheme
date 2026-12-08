@@ -1,8 +1,9 @@
 ;; SRFI 132, what tests/diff/srfi-132-sorting.scm can't compare with chibi-scheme: the cases where
 ;; chibi departs from the SRFI (that file's header gives its text); the sample's sorts on inputs
-;; quicksort and merge sort find hard (sorted, reversed, all equal, long); and continuations
-;; re-entered inside the merges, which collect their result in a loop here (132/lmsort.scm says
-;; what changed).
+;; quicksort and merge sort find hard (sorted, reversed, all equal, long), and the vector merge
+;; sort's comparisons on a reversed vector, which the sample made quadratic (132/vmsort.scm says
+;; what changed); and continuations re-entered inside the merges, which collect their result in a
+;; loop here (132/lmsort.scm).
 (import (scheme base) (scheme cxr) (chibi test) (srfi 132))
 
 (test-begin "srfi-132-departures")
@@ -67,6 +68,13 @@
   (test #t (stable? sorted))
   (test sorted (vector->list (vector-stable-sort key< (list->vector input))))
   (test sorted (list-stable-sort! key< (list-copy input))))
+
+;; The vector merge sort takes O(n log n) comparisons on a vector with no runs, where the sample's
+;; took n(n+1)/2 (132/vmsort.scm says what changed): at most 16,000 * 14 for 16,000 elements.
+(let ((calls 0) (v (list->vector (reverse (iota 16000)))))
+  (vector-stable-sort! (lambda (x y) (set! calls (+ calls 1)) (< x y)) v)
+  (test #t (<= calls (* 16000 14)))
+  (test (iota 16000) (vector->list v)))
 
 ;; vector-select! and the medians against a sort.
 (let* ((input (pseudo-random-list 5001 13))

@@ -277,6 +277,16 @@ space_test(
     all_modes = True,
 )
 
+# M15-11: SRFI 132's sorts and merges on a million elements, in three orders, under the 1M-deep
+# tests' limits.
+space_test(
+    name = "space_srfi_132_sort",
+    src = "space/srfi-132-sort.scm",
+    expect = "1000000",
+    limits = "-Xss256k -Xmx512m",
+    module = "//:launcher_module",
+)
+
 test_suite(
     name = "space",
     tests = [
@@ -286,6 +296,7 @@ test_suite(
         ":space_loop_10m",
         ":space_srfi_158_coroutine_1m",
         ":space_srfi_1_deep",
+        ":space_srfi_132_sort",
         ":space_tail_lazy_loop",
         ":space_tail_lazy_mutual",
         ":space_tail_lazy_paths",

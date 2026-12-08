@@ -4,6 +4,16 @@
 ;;; more copyright information.
 ;;; Olin Shivers
 
+;;; truffle-scheme (design.md D21): from the SRFI 132 repository's
+;;; sorting/lmsort.scm (commit 3e94af40ac389bb9dfd020e3f47728a470d61ec3),
+;;; included by srfi.132.sld. What changed: list-merge, and the merge inside
+;;; list-merge-sort, loop, collecting the merged prefix in reverse, where they
+;;; recursed once per element merged. A deep recursion would move to the heap
+;;; here (design.md, "Continuations: a segmented stack"), but a million-element
+;;; list-stable-sort took four times as long that way, compiled. The prefix is
+;;; reversed into fresh pairs, so a continuation captured in the comparison and
+;;; resumed after the merge returned leaves its first result as it was.
+
 ;;; Exports:
 ;;; (list-merge  < lis lis) -> list
 ;;; (list-merge! < lis lis) -> list

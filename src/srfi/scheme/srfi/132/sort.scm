@@ -5,6 +5,11 @@
 ;;; notice or hold me responsible for any outcome related to its use.
 ;;; Olin Shivers 10/98.
 
+;;; truffle-scheme (design.md D21): from the SRFI 132 repository's
+;;; sorting/sort.scm (commit 3e94af40ac389bb9dfd020e3f47728a470d61ec3),
+;;; included by srfi.132.sld. What changed: list-sort is the list merge sort
+;;; (below).
+
 ;;; This file just defines the general sort API in terms of some
 ;;; algorithm-specific calls.
 

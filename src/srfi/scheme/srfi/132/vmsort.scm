@@ -4,6 +4,14 @@
 ;;; more copyright information.
 ;;; Olin Shivers 10/98.
 
+;;; truffle-scheme (design.md D21): from the SRFI 132 repository's
+;;; sorting/vmsort.scm (commit 3e94af40ac389bb9dfd020e3f47728a470d61ec3),
+;;; included by srfi.132.sld. What changed: %vector-merge-sort!'s PFXLEN2 is
+;;; the largest power of two <= PFXLEN, as its comment says. Upstream's loop
+;;; tested J where it meant J*2, so it gave the smallest power of two > PFXLEN,
+;;; and a vector with no runs (a reversed one) recursed once per element and
+;;; took n(n+1)/2 comparisons: 128 million for 16,000 elements.
+
 ;;; Exports:
 ;;; (vector-merge  < v1 v2 [start1 end1 start2 end2])          -> vector
 ;;; (vector-merge! < v v1 v2 [start0 start1 end1 start2 end2]) -> unspecific
@@ -197,7 +205,7 @@
 		   (values pfxlen v v=v0?)
 		   (let ((pfxlen2 (let lp ((j pfxlen2))
 				    (let ((j*2 (+ j j)))
-				      (if (<= j pfxlen) (lp j*2) j))))
+				      (if (<= j*2 pfxlen) (lp j*2) j))))
 			 (tail-len (- len pfxlen)))
 		     ;; PFXLEN2 is now the largest power of 2 <= PFXLEN.
 		     ;; (Just think of it as being roughly PFXLEN.)
