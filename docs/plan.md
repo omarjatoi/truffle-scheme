@@ -2521,7 +2521,7 @@ measurements don't run on this machine while a benchmark measures.
     programs run through it in a test of its own beside
     `//tests/fuzz:fuzz_smoke`, `manual` as the other native tests are
     (tests/BUILD.bazel: only when named); README.md documents the mode.
-- [ ] **M14-12 · Long fuzzing campaigns**
+- [x] **M14-12 · Long fuzzing campaigns**
   - Depends on M14-10 and M14-11. The fuzzer's one campaign so far was
     #230's, as it landed: about 26,000 programs interpreted and 3,000 to
     4,000 in each other mode, with no difference of ours; `fuzz_smoke`
