@@ -72,17 +72,17 @@ public class SrfiVecTest {
     @Test
     public void srfi4ByEveryNameIs160sBase() {
         for (String name : SRFI_4) {
-            assertEquals(name, "#t", run("(import (scheme base) (scheme write) (prefix (srfi 160 base) b:) (prefix " + name + " a:)) "
-                            + "(write (and (eq? a:s16vector-ref b:s16vector-ref) (eq? a:list->f64vector b:list->f64vector) (eq? a:u8vector-ref bytevector-u8-ref)))"));
+            assertEquals(name, "#t", run("(import (scheme base) (scheme write) (prefix (srfi 160 base) b:) (prefix " + name + " a:)) " +
+                            "(write (and (eq? a:s16vector-ref b:s16vector-ref) (eq? a:list->f64vector b:list->f64vector) (eq? a:u8vector-ref bytevector-u8-ref)))"));
         }
     }
 
     /** A type's library and (srfi 160 base) export one binding of each name both have; u8's are R7RS's. */
     @Test
     public void sublibrariesShareBasesBindings() {
-        assertEquals("#t", run("(import (scheme base) (scheme write) (prefix (srfi 160 base) b:) (srfi 160 s16) (srfi 160 u8)) "
-                        + "(write (and (eq? s16vector-ref b:s16vector-ref) (eq? s16? b:s16?) (eq? u8vector-ref bytevector-u8-ref) "
-                        + "(eq? u8vector-copy! bytevector-copy!) (eq? make-u8vector make-bytevector) (eq? u8? b:u8?)))"));
+        assertEquals("#t", run("(import (scheme base) (scheme write) (prefix (srfi 160 base) b:) (srfi 160 s16) (srfi 160 u8)) " +
+                        "(write (and (eq? s16vector-ref b:s16vector-ref) (eq? s16? b:s16?) (eq? u8vector-ref bytevector-u8-ref) " +
+                        "(eq? u8vector-copy! bytevector-copy!) (eq? make-u8vector make-bytevector) (eq? u8? b:u8?)))"));
     }
 
     // The printed form and equal? on each type (plan.md M15-37, "Done when")
@@ -115,26 +115,26 @@ public class SrfiVecTest {
     public void equalComparesTypeAndElements() {
         for (String[] t : TYPES) {
             String v = "(" + t[0] + "vector " + t[1] + " " + t[1] + ")";
-            assertEquals(t[0], "(#t #f #f #f #t #f)", write("(let ((v " + v + ")) (list (equal? v " + v + ") (equal? v (" + t[0] + "vector " + t[1] + ")) (eqv? v "
-                            + v + ") (eq? v " + v + ") (eqv? v v) (equal? v (vector " + t[1] + " " + t[1] + "))))"));
+            assertEquals(t[0], "(#t #f #f #f #t #f)", write("(let ((v " + v + ")) (list (equal? v " + v + ") (equal? v (" + t[0] + "vector " + t[1] + ")) (eqv? v " + v + ") (eq? v " + v +
+                            ") (eqv? v v) (equal? v (vector " + t[1] + " " + t[1] + "))))"));
         }
         // Distinct types, the same numbers.
-        assertEquals("(#f #f #f #t)", write("(list (equal? (s16vector 1) (u16vector 1)) (equal? (s32vector 1) (u32vector 1)) (equal? (s8vector 1) (u8vector 1)) "
-                        + "(equal? (u8vector 1) (bytevector 1)))"));
+        assertEquals("(#f #f #f #t)", write("(list (equal? (s16vector 1) (u16vector 1)) (equal? (s32vector 1) (u32vector 1)) (equal? (s8vector 1) (u8vector 1)) " +
+                        "(equal? (u8vector 1) (bytevector 1)))"));
         // Elements as eqv? compares them: flonums by their bits.
-        assertEquals("(#t #f #t #f)", write("(list (equal? (f64vector +nan.0) (f64vector +nan.0)) (equal? (f64vector 0.0) (f64vector -0.0)) "
-                        + "(equal? (f32vector +nan.0) (f32vector +nan.0)) (equal? (c64vector 0.0) (c64vector -0.0))))"));
+        assertEquals("(#t #f #t #f)", write("(list (equal? (f64vector +nan.0) (f64vector +nan.0)) (equal? (f64vector 0.0) (f64vector -0.0)) " +
+                        "(equal? (f32vector +nan.0) (f32vector +nan.0)) (equal? (c64vector 0.0) (c64vector -0.0))))"));
         // Inside other structure, and a long one.
         assertEquals("#t", write("(equal? (list (vector (s16vector 1 2)) (f32vector 1.5)) (list (vector (s16vector 1 2)) (f32vector 1.5)))"));
-        assertEquals("(#t #f)", write("(let ((a (make-u64vector 100000 18446744073709551615)) (b (make-u64vector 100000 18446744073709551615))) "
-                        + "(let ((r (equal? a b))) (u64vector-set! b 99999 0) (list r (equal? a b))))"));
+        assertEquals("(#t #f)", write("(let ((a (make-u64vector 100000 18446744073709551615)) (b (make-u64vector 100000 18446744073709551615))) " +
+                        "(let ((r (equal? a b))) (u64vector-set! b 99999 0) (list r (equal? a b))))"));
     }
 
     /** equal?'s hash (SRFI 128's default-hash) follows equal?: by type and elements, not identity. */
     @Test
     public void defaultHashFollowsEqual() {
-        assertEquals("(#t #t)", run(imports().replace(")\n", " (srfi 128))\n") + "(write (list (= (default-hash (s16vector 1 2)) (default-hash (s16vector 1 2))) "
-                        + "(= (default-hash (list (c64vector 1.5+0.5i))) (default-hash (list (c64vector 1.5+0.5i))))))"));
+        assertEquals("(#t #t)", run(imports().replace(")\n", " (srfi 128))\n") + "(write (list (= (default-hash (s16vector 1 2)) (default-hash (s16vector 1 2))) " +
+                        "(= (default-hash (list (c64vector 1.5+0.5i))) (default-hash (list (c64vector 1.5+0.5i))))))"));
     }
 
     // Each primitive, on each type
@@ -143,8 +143,8 @@ public class SrfiVecTest {
     public void makeFillsWithZerosOrTheFill() {
         for (String[] t : TYPES) {
             String zero = t[1].contains("i") ? "0.0+0.0i" : t[1].contains(".") ? "0.0" : "0";
-            assertEquals(t[0], "(" + zero + " " + zero + " " + t[1] + " " + t[1] + " 0)", write("(append (" + t[0] + "vector->list (make-" + t[0] + "vector 2)) ("
-                            + t[0] + "vector->list (make-" + t[0] + "vector 2 " + t[1] + ")) (list (" + t[0] + "vector-length (make-" + t[0] + "vector 0))))"));
+            assertEquals(t[0], "(" + zero + " " + zero + " " + t[1] + " " + t[1] + " 0)", write("(append (" + t[0] + "vector->list (make-" + t[0] + "vector 2)) (" + t[0] + "vector->list (make-" +
+                            t[0] + "vector 2 " + t[1] + ")) (list (" + t[0] + "vector-length (make-" + t[0] + "vector 0))))"));
         }
     }
 
@@ -152,9 +152,9 @@ public class SrfiVecTest {
     public void constructorPredicateLengthRefSet() {
         for (String[] t : TYPES) {
             String p = t[0];
-            assertEquals(p, "(#t #f #f #f 3 " + t[1] + " " + t[1] + " #t)", write("(let ((v (" + p + "vector " + t[1] + " " + t[1] + " " + t[1] + "))) "
-                            + "(" + p + "vector-set! v 1 " + t[1] + ") (list (" + p + "vector? v) (" + p + "vector? (vector)) (" + p + "vector? (bytevector)) (vector? v) ("
-                            + p + "vector-length v) (" + p + "vector-ref v 0) (" + p + "vector-ref v 1) (" + p + "? " + t[1] + ")))"));
+            assertEquals(p, "(#t #f #f #f 3 " + t[1] + " " + t[1] + " #t)", write("(let ((v (" + p + "vector " + t[1] + " " + t[1] + " " + t[1] + "))) " + "(" + p + "vector-set! v 1 " + t[1] +
+                            ") (list (" + p + "vector? v) (" + p + "vector? (vector)) (" + p + "vector? (bytevector)) (vector? v) (" + p + "vector-length v) (" + p + "vector-ref v 0) (" + p +
+                            "vector-ref v 1) (" + p + "? " + t[1] + ")))"));
         }
     }
 
@@ -164,9 +164,9 @@ public class SrfiVecTest {
             String p = t[0];
             String x = t[1];
             assertEquals(p, "((" + x + " " + x + ") (" + x + ") #(" + x + ") (" + x + " " + x + ") (" + x + ") (" + x + "))",
-                            write("(let ((v (list->" + p + "vector (list " + x + " " + x + " " + x + ")))) (list (" + p + "vector->list v 1) (" + p + "vector->list v 1 2) ("
-                                            + p + "vector->vector v 2) (" + p + "vector->list (vector->" + p + "vector (vector " + x + " " + x + " " + x + ") 1)) (" + p
-                                            + "vector->list (" + p + "vector-copy v 2)) (" + p + "vector->list (" + p + "vector-copy v 0 1))))"));
+                            write("(let ((v (list->" + p + "vector (list " + x + " " + x + " " + x + ")))) (list (" + p + "vector->list v 1) (" + p + "vector->list v 1 2) (" + p +
+                                            "vector->vector v 2) (" + p + "vector->list (vector->" + p + "vector (vector " + x + " " + x + " " + x + ") 1)) (" + p + "vector->list (" + p +
+                                            "vector-copy v 2)) (" + p + "vector->list (" + p + "vector-copy v 0 1))))"));
         }
     }
 
@@ -177,37 +177,35 @@ public class SrfiVecTest {
             String x = t[1];
             String z = x.contains("i") ? "0.0+0.0i" : x.contains(".") ? "0.0" : "0";
             assertEquals(p, "((" + z + " " + x + " " + x + " " + z + ") (" + z + " " + x + " " + z + " " + z + ") (" + x + " " + z + " " + x + "))",
-                            write("(let ((v (make-" + p + "vector 4)) (w (make-" + p + "vector 4))) (" + p + "vector-fill! v " + x + " 1 3) (" + p + "vector-copy! w 1 v 2 3) "
-                                            + "(list (" + p + "vector->list v) (" + p + "vector->list w) (" + p + "vector->list (" + p + "vector-append (" + p + "vector " + x
-                                            + ") (" + p + "vector " + z + ") (" + p + "vector " + x + ")))))"));
+                            write("(let ((v (make-" + p + "vector 4)) (w (make-" + p + "vector 4))) (" + p + "vector-fill! v " + x + " 1 3) (" + p + "vector-copy! w 1 v 2 3) " + "(list (" + p +
+                                            "vector->list v) (" + p + "vector->list w) (" + p + "vector->list (" + p + "vector-append (" + p + "vector " + x + ") (" + p + "vector " + z + ") (" + p +
+                                            "vector " + x + ")))))"));
         }
     }
 
     /** copy! from a vector to itself is as if through a temporary, either way the ranges overlap. */
     @Test
     public void copyIntoItselfOverlapping() {
-        assertEquals("((1 1 2 3 5) (2 3 4 4 5) (1 1 2 3 5))", write("(list (let ((v (s16vector 1 2 3 4 5))) (s16vector-copy! v 1 v 0 3) (s16vector->list v)) "
-                        + "(let ((v (s16vector 1 2 3 4 5))) (s16vector-copy! v 0 v 1 4) (s16vector->list v)) "
-                        + "(let ((v (u8vector 1 2 3 4 5))) (u8vector-copy! v 1 v 0 3) (u8vector->list v)))"));
+        assertEquals("((1 1 2 3 5) (2 3 4 4 5) (1 1 2 3 5))", write("(list (let ((v (s16vector 1 2 3 4 5))) (s16vector-copy! v 1 v 0 3) (s16vector->list v)) " +
+                        "(let ((v (s16vector 1 2 3 4 5))) (s16vector-copy! v 0 v 1 4) (s16vector->list v)) " + "(let ((v (u8vector 1 2 3 4 5))) (u8vector-copy! v 1 v 0 3) (u8vector->list v)))"));
         assertEquals("(1.0+2.0i 1.0+2.0i 3.0+0.0i)", write("(let ((v (c128vector 1.0+2.0i 3.0 5.0))) (c128vector-copy! v 1 v 0 2) (c128vector->list v))"));
     }
 
     @Test
     public void u8vectorsAreBytevectors() {
-        assertEquals("(#t #u8(1 2) (1 2) #u8(7 7) #(1 2) #u8(3 4) #t #f)", write("(let ((v (list->u8vector '(1 2)))) (list (bytevector? v) v (u8vector->list v) "
-                        + "(let ((w (bytevector 0 0))) (u8vector-fill! w 7) w) (u8vector->vector v) (vector->u8vector #(3 4)) (u8? 255) (u8? 256)))"));
+        assertEquals("(#t #u8(1 2) (1 2) #u8(7 7) #(1 2) #u8(3 4) #t #f)", write("(let ((v (list->u8vector '(1 2)))) (list (bytevector? v) v (u8vector->list v) " +
+                        "(let ((w (bytevector 0 0))) (u8vector-fill! w 7) w) (u8vector->vector v) (vector->u8vector #(3 4)) (u8? 255) (u8? 256)))"));
     }
 
     // Elements: the valid ones only, never converted (design.md D21)
 
     @Test
     public void elementsAtTheRangesEnds() {
-        assertEquals("(18446744073709551615 9223372036854775808 9223372036854775807 0)", write("(u64vector->list (u64vector 18446744073709551615 "
-                        + "9223372036854775808 9223372036854775807 0))"));
-        assertEquals("(4294967295 65535 255 -128 -32768 -2147483648)", write("(list (u32vector-ref (u32vector 4294967295) 0) (u16vector-ref (u16vector 65535) 0) "
-                        + "(u8vector-ref (u8vector 255) 0) (s8vector-ref (s8vector -128) 0) (s16vector-ref (s16vector -32768) 0) (s32vector-ref (s32vector -2147483648) 0))"));
-        assertEquals("(#t #f #f #f #t #f #t #f #t #t #f #f)", write("(list (u64? 18446744073709551615) (u64? 18446744073709551616) (u64? -1) (s64? 9223372036854775808) "
-                        + "(f32? 1.5) (f32? 1) (c64? 1.0) (c64? 1+2i) (c128? 1.0+2.0i) (f64? +nan.0) (s8? 'x) (c64? \"1.0\"))"));
+        assertEquals("(18446744073709551615 9223372036854775808 9223372036854775807 0)", write("(u64vector->list (u64vector 18446744073709551615 " + "9223372036854775808 9223372036854775807 0))"));
+        assertEquals("(4294967295 65535 255 -128 -32768 -2147483648)", write("(list (u32vector-ref (u32vector 4294967295) 0) (u16vector-ref (u16vector 65535) 0) " +
+                        "(u8vector-ref (u8vector 255) 0) (s8vector-ref (s8vector -128) 0) (s16vector-ref (s16vector -32768) 0) (s32vector-ref (s32vector -2147483648) 0))"));
+        assertEquals("(#t #f #f #f #t #f #t #f #t #t #f #f)", write("(list (u64? 18446744073709551615) (u64? 18446744073709551616) (u64? -1) (s64? 9223372036854775808) " +
+                        "(f32? 1.5) (f32? 1) (c64? 1.0) (c64? 1+2i) (c128? 1.0+2.0i) (f64? +nan.0) (s8? 'x) (c64? \"1.0\"))"));
     }
 
     @Test
@@ -233,8 +231,8 @@ public class SrfiVecTest {
 
     @Test
     public void longListsAndVectors() {
-        assertEquals("(1000000 1000000 1000000 #t)", write("(let* ((l (make-list 1000000 3)) (v (list->s32vector l))) (list (s32vector-length v) "
-                        + "(length (s32vector->list v)) (vector-length (s32vector->vector v)) (equal? v (vector->s32vector (s32vector->vector v)))))"));
+        assertEquals("(1000000 1000000 1000000 #t)", write("(let* ((l (make-list 1000000 3)) (v (list->s32vector l))) (list (s32vector-length v) " +
+                        "(length (s32vector->list v)) (vector-length (s32vector->vector v)) (equal? v (vector->s32vector (s32vector->vector v)))))"));
         assertEquals("#t", write("(let loop ((i 0) (a (c64vector 1.0)) (b (c64vector 1.0))) (if (= i 100000) (equal? a b) (loop (+ i 1) (list a) (list b))))"));
     }
 
