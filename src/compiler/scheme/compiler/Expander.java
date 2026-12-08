@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +19,7 @@ import scheme.compiler.Ast.Lambda;
 import scheme.compiler.Ast.Var;
 import scheme.compiler.SyntacticEnvironment.Entry;
 import scheme.compiler.SyntacticEnvironment.Macro;
+import scheme.compiler.SyntacticEnvironment.SyntaxParameter;
 import scheme.reader.Reader;
 import scheme.reader.Scope;
 import scheme.reader.ScopeSet;
@@ -52,6 +54,10 @@ import scheme.runtime.value.SymbolTable;
  * the interaction environment a core form if its name is one (design.md D15). A top-level
  * definition of an identifier that a macro introduced binds a fresh cell, visible only with the
  * identifier's scopes (D16).
+ *
+ * <p>Syntax parameters (SRFI 139, design.md D3): a keyword bound to a {@link SyntaxParameter}
+ * expands with its current transformer, which a {@code syntax-parameterize} sets for the extent of
+ * its body's expansion, in {@link #parameterized}, and puts back when the body is done.
  *
  * <p>No Java recursion proportional to nesting depth (AGENTS.md rule 4): a work loop drives frames,
  * one per form being expanded, and macro uses expand in a loop.
@@ -96,6 +102,11 @@ public final class Expander {
     private final ScopeSet unitScopes;
     /** The cells this unit's top-level definitions bind. */
     private final Set<GlobalCell> defined = new HashSet<>();
+    /**
+     * Each syntax parameter's current transformer, where a {@code syntax-parameterize} whose body
+     * is being expanded set one (design.md D3, "Syntax parameters"); else its default.
+     */
+    private final Map<SyntaxParameter, Macro> parameterized = new IdentityHashMap<>();
 
     Expander(SymbolTable symbols, GlobalEnvironment namespace, SyntacticEnvironment top, Scope topScope, Libraries libraries, SourceDir dir) {
         this.symbols = symbols;
@@ -225,7 +236,22 @@ public final class Expander {
      */
     boolean isLexicallyBound(Object id) {
         Object binding = resolve(id);
-        return binding instanceof Var || binding instanceof Macro;
+        return binding instanceof Var || binding instanceof Macro || binding instanceof SyntaxParameter;
+    }
+
+    /**
+     * The macro a keyword bound to {@code binding} expands with: the macro, or a syntax parameter's
+     * current transformer (design.md D3); null for any other binding.
+     */
+    private Macro macroOf(Object binding) {
+        if (binding instanceof Macro m) {
+            return m;
+        }
+        if (binding instanceof SyntaxParameter p) {
+            Macro adjusted = parameterized.get(p);
+            return adjusted != null ? adjusted : p.defaultMacro;
+        }
+        return null;
     }
 
     /** The binding of the form's head identifier, or null if it isn't a list headed by one. */
@@ -249,7 +275,7 @@ public final class Expander {
 
     /** A {@code define-syntax}, {@code let-syntax} or {@code letrec-syntax} right-hand side, as a macro. */
     private Macro transformer(Object spec) {
-        if (isIdentifier(spec) && resolve(spec) instanceof Macro m) {
+        if (isIdentifier(spec) && macroOf(resolve(spec)) instanceof Macro m) {
             if (m.transformer() == null) {
                 throw syntax("letrec-syntax keyword used before its transformer is defined", spec);
             }
@@ -411,11 +437,11 @@ public final class Expander {
         throw syntax("invalid define", form);
     }
 
-    /** (define-syntax keyword spec): {keyword, spec}. */
-    private Object[] parseDefineSyntax(Object form) {
+    /** (define-syntax keyword spec), or define-syntax-parameter: {keyword, spec}. */
+    private Object[] parseDefineSyntax(Object form, CoreForm c) {
         List<Object> f = list(form);
         if (f.size() != 3 || !isIdentifier(f.get(1))) {
-            throw syntax("define-syntax takes a keyword and a transformer", form);
+            throw syntax(c.shown + " takes a keyword and a transformer", form);
         }
         return new Object[]{f.get(1), f.get(2)};
     }
@@ -877,7 +903,8 @@ public final class Expander {
                 return expanded(new Ast.Const(Syntax.toLiteral(form)), form, step);
             }
             Object binding = isIdentifier(p.car) ? resolve(p.car) : null;
-            if (binding instanceof Macro m) {
+            Macro m = macroOf(binding);
+            if (m != null) {
                 form = expandMacro(m, form, null);
             } else if (binding instanceof CoreForm c) {
                 return expanded(coreForm(c, form, step), form, step);
@@ -975,9 +1002,12 @@ public final class Expander {
                 return letSyntax(f, form, lambda, c == CoreForm.LETREC_SYNTAX);
             case PROMPT:
                 return prompt(f, form, lambda);
+            case SYNTAX_PARAMETERIZE:
+                return parameterize(f, form, lambda);
             case DEFINE:
             case DEFINE_SYNTAX:
-                throw syntax(c.keyword + " is only allowed at the top level or in a body", form);
+            case DEFINE_SYNTAX_PARAMETER:
+                throw syntax(c.shown + " is only allowed at the top level or in a body", form);
             case INCLUDE:
             case INCLUDE_CI:
             case COND_EXPAND: {
@@ -1186,7 +1216,7 @@ public final class Expander {
                 Object form = queue.pollFirst();
                 enter(form);
                 Object binding = headBinding(form);
-                while (binding instanceof Macro m) {
+                for (Macro m = macroOf(binding); m != null; m = macroOf(binding)) {
                     Scope useSite = new Scope();
                     useSites = useSites.add(useSite);
                     form = expandMacro(m, form, useSite);
@@ -1207,8 +1237,11 @@ public final class Expander {
                     inits.add(def.value());
                     names.add(frameName(v));
                 } else if (binding == CoreForm.DEFINE_SYNTAX) {
-                    Object[] def = parseDefineSyntax(form);
+                    Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX);
                     binder.bind(withoutUseSites(def[0], useSites), transformer(def[1]), form, "definition of");
+                } else if (binding == CoreForm.DEFINE_SYNTAX_PARAMETER) {
+                    Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX_PARAMETER);
+                    binder.bind(withoutUseSites(def[0], useSites), new SyntaxParameter(transformer(def[1])), form, "definition of");
                 } else {
                     exprs.add(form);
                 }
@@ -1348,6 +1381,70 @@ public final class Expander {
             }
         }
         return new BodyFrame(addScope(f.subList(2, f.size()), scope), lambda, form);
+    }
+
+    /**
+     * (syntax-parameterize ((keyword spec) ...) body ...) (SRFI 139, design.md D3): each keyword
+     * must be bound to a syntax parameter, whose binding stays; its current transformer is the
+     * spec's, evaluated here as let-syntax's are, while the body, a body as let-syntax's is, is
+     * expanded. The frame sets them when the body starts and puts the old ones back when it is
+     * done: every form of the body is expanded by frames above it on the work loop's stack.
+     */
+    private Frame parameterize(List<Object> f, Object form, Lambda lambda) {
+        if (f.size() < 3) {
+            throw syntax("syntax-parameterize needs bindings and a body", form);
+        }
+        List<SyntaxParameter> params = new ArrayList<>();
+        List<Macro> macros = new ArrayList<>();
+        for (Object binding : list(f.get(1))) {
+            List<Object> b = list(binding);
+            if (b.size() != 2 || !isIdentifier(b.get(0))) {
+                throw syntax("invalid syntax-parameterize binding", binding);
+            }
+            if (!(resolve(b.get(0)) instanceof SyntaxParameter p)) {
+                throw syntax(symbol(b.get(0)) + " is not a syntax parameter", b.get(0));
+            }
+            if (params.contains(p)) {
+                throw syntax("syntax-parameterize of " + symbol(b.get(0)) + " twice", binding);
+            }
+            params.add(p);
+            macros.add(transformer(b.get(1)));
+        }
+        List<Object> body = f.subList(2, f.size());
+        return new Frame() {
+            /** Each parameter's transformer before, null for its default; null until the body starts. */
+            Macro[] saved;
+            Expr result;
+
+            @Override
+            Object next() {
+                if (saved != null) {
+                    return DONE;
+                }
+                saved = new Macro[params.size()];
+                for (int i = 0; i < saved.length; i++) {
+                    saved[i] = parameterized.put(params.get(i), macros.get(i));
+                }
+                return new BodyFrame(body, lambda, form);
+            }
+
+            @Override
+            void accept(Expr e) {
+                result = e;
+            }
+
+            @Override
+            Expr finish() {
+                for (int i = 0; i < saved.length; i++) {
+                    if (saved[i] == null) {
+                        parameterized.remove(params.get(i));
+                    } else {
+                        parameterized.put(params.get(i), saved[i]);
+                    }
+                }
+                return result;
+            }
+        };
     }
 
     // ------------------------------------------------------------------------------------------
@@ -1552,7 +1649,7 @@ public final class Expander {
                 lastItem.put(origin, -1);
                 enter(form);
                 Object binding = headBinding(form);
-                while (binding instanceof Macro m) {
+                for (Macro m = macroOf(binding); m != null; m = macroOf(binding)) {
                     form = expandMacro(m, form, null);
                     binding = headBinding(form);
                 }
@@ -1561,7 +1658,8 @@ public final class Expander {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
                         queue.addFirst(new Object[]{spliced.get(i), origin});
                     }
-                } else if (immutableTop && (binding == CoreForm.DEFINE || binding == CoreForm.DEFINE_SYNTAX || binding == CoreForm.IMPORT || binding == CoreForm.DEFINE_LIBRARY)) {
+                } else if (immutableTop && (binding == CoreForm.DEFINE || binding == CoreForm.DEFINE_SYNTAX || binding == CoreForm.DEFINE_SYNTAX_PARAMETER || binding == CoreForm.IMPORT ||
+                                binding == CoreForm.DEFINE_LIBRARY)) {
                     throw syntax("definition or import in an immutable environment", form);
                 } else if (binding == CoreForm.IMPORT) {
                     importAll(form);
@@ -1588,8 +1686,11 @@ public final class Expander {
                     defined.add(cell);
                     items.add(new Object[]{cell, def.value(), name.toString(), sourceOf(form), sourceOf(def.id())});
                 } else if (binding == CoreForm.DEFINE_SYNTAX) {
-                    Object[] def = parseDefineSyntax(form);
+                    Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX);
                     top.bind(symbol(def[0]), scopes(def[0]), transformer(def[1]));
+                } else if (binding == CoreForm.DEFINE_SYNTAX_PARAMETER) {
+                    Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX_PARAMETER);
+                    top.bind(symbol(def[0]), scopes(def[0]), new SyntaxParameter(transformer(def[1])));
                 } else {
                     items.add(form);
                     lastItem.put(origin, items.size() - 1);

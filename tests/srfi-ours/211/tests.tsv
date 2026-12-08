@@ -1,0 +1,3 @@
+# SRFI 211's tests of ours (tests/srfi-ours/README.md): its one library we provide, (srfi 211
+# syntax-parameter) (design.md D21); chibi's test.sld tests only the sublibraries D21 leaves out.
+file	syntax-parameter.scm	r7rs-program	9
