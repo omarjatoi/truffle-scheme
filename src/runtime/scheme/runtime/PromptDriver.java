@@ -3,6 +3,9 @@ package scheme.runtime;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.oracle.truffle.api.Assumption;
+import com.oracle.truffle.api.CompilerDirectives;
+import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.RootCallTarget;
 import com.oracle.truffle.api.Truffle;
@@ -145,7 +148,7 @@ final class PromptDriver extends Node {
                             // Handled here, so a jump or escape out of raise leaves nothing behind. An
                             // error that leaves the driver instead unwinds through that frame too.
                             if (pending != null && e.isRaisable() && context.raise instanceof SClosure) {
-                                if (!language().noMarks.isValid()) {
+                                if (!noMarks().isValid()) {
                                     MarkFrame.pop(context, ownerOf(pending.head));
                                 }
                                 leavePending(frame, pending, pending.tail);
@@ -333,7 +336,7 @@ final class PromptDriver extends Node {
                         frame.setObject(PENDING_SLOT, pending);
                         value = callWithProcedure(frame, tailArguments[0], tailArguments);
                     } else if (pending == null) {
-                        if (!language().noMarks.isValid()) {
+                        if (!noMarks().isValid()) {
                             // The prompt's own frame has its value.
                             MarkFrame.pop(context, frame.getArguments());
                         }
@@ -342,7 +345,7 @@ final class PromptDriver extends Node {
                         Object head = pending.head;
                         leavePending(frame, pending, pending.tail);
                         pending = pending.tail;
-                        if (!language().noMarks.isValid()) {
+                        if (!noMarks().isValid()) {
                             // The frame pending first gets the value: its call is over, and the
                             // node of the frame that made it goes (design.md D4, "SRFI 226 and 248").
                             MarkFrame.pop(context, ownerOf(head));
@@ -493,7 +496,7 @@ final class PromptDriver extends Node {
      * nothing).
      */
     private Object markerOwner(VirtualFrame frame) {
-        return language().noMarks.isValid() ? null : frame.getArguments();
+        return noMarks().isValid() ? null : frame.getArguments();
     }
 
     /** What the prelude's {@code %unwind-root} returns once it has run every after-thunk ({@link #leave}). */
@@ -605,6 +608,24 @@ final class PromptDriver extends Node {
             }
         }
         return count;
+    }
+
+    /** {@link SchemeLanguage#noMarks}, kept here: the root prompt's loop isn't partially evaluated. */
+    @CompilationFinal private Assumption noMarks;
+
+    /**
+     * Whether no continuation mark has been set (design.md D4, "SRFI 226 and 248"): a field read
+     * where the driver runs as host code, as the root prompt's does on every resume, and a constant
+     * where it is compiled.
+     */
+    private Assumption noMarks() {
+        Assumption assumption = noMarks;
+        if (assumption == null) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
+            assumption = language().noMarks;
+            noMarks = assumption;
+        }
+        return assumption;
     }
 
     private SchemeLanguage language() {

@@ -583,7 +583,7 @@ final class ControlPrimitives {
     /**
      * {@code (%mark-frame key value thunk)} and {@code (%immediate-mark key default proc)} (design.md
      * D4, "SRFI 226 and 248"): each requests itself as a tail call, element 0 its
-     * {@link MarkFrame.Request}, so that the trampoline or driver making the current continuation
+     * {@link scheme.runtime.MarkFrame.Request}, so that the trampoline or driver making the current continuation
      * frame's tail calls performs it ({@code Trampoline.mark}). In tail position, that is the frame
      * of the procedure that tail-called it: {@code with-continuation-mark} and
      * {@code call-with-immediate-continuation-mark} are tail calls of these.
