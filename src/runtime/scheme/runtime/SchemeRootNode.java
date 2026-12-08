@@ -349,7 +349,9 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
         if (!e.isRaisable() || !(raise instanceof SClosure closure)) {
             throw e;
         }
-        return trampoline.run(trampoline.executeCall(closure, new Object[]{closure, e.getRaised()}));
+        // PROTOTYPE (M15-58): the raise runs as a continuation frame of its own.
+        Object owner = new Object();
+        return trampoline.run(owner, trampoline.executeCall(owner, closure, new Object[]{closure, e.getRaised()}));
     }
 
     /**
