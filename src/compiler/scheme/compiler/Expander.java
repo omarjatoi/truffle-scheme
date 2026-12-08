@@ -412,33 +412,62 @@ public final class Expander {
         return result;
     }
 
-    /** The form with the scope added: syntax, or one of SRFI 147's records, whose syntax gets it. */
     private static Object scoped(Object form, Scope scope) {
+        return scoped(form, ScopeSet.EMPTY.add(scope));
+    }
+
+    private static List<Object> scoped(List<Object> forms, ScopeSet adds) {
+        List<Object> result = new ArrayList<>(forms.size());
+        for (Object form : forms) {
+            result.add(scoped(form, adds));
+        }
+        return result;
+    }
+
+    /** The form with the scopes added: syntax, or one of SRFI 147's records, whose syntax gets them. */
+    private static Object scoped(Object form, ScopeSet adds) {
         if (form instanceof SyntaxDefinition d) {
-            return new SyntaxDefinition(d.id() == null ? null : Syntax.addScope(d.id(), scope), Syntax.addScope(d.spec(), scope), d.form(), d.slots(), d.index());
+            return new SyntaxDefinition(d.id() == null ? null : Syntax.adjust(d.id(), adds, ScopeSet.EMPTY), Syntax.adjust(d.spec(), adds, ScopeSet.EMPTY), d.form(), d.slots(),
+                            d.index());
         }
         if (form instanceof SyntaxBody b) {
-            return new SyntaxBody(addScope(b.keywords(), scope), b.bindings(), addScope(b.body(), scope), b.form());
+            return new SyntaxBody(scoped(b.keywords(), adds), b.bindings(), scoped(b.body(), adds), b.form());
         }
         if (form instanceof Placeholders p) {
-            return new Placeholders(addScope(p.keywords(), scope));
+            return new Placeholders(scoped(p.keywords(), adds));
         }
-        return Syntax.addScope(form, scope);
+        return Syntax.adjust(form, adds, ScopeSet.EMPTY);
     }
 
     /** Binding identifiers already bound in one binding form, to reject duplicates. */
     private final class Binder {
         final List<Object> bound = new ArrayList<>();
+        /** The group of definitions of a body each of {@link #bound} is in (D14, "Groups of definitions"). */
+        final List<Integer> groups = new ArrayList<>();
+        /** The group of definitions now bound, in a body: 0 elsewhere. */
+        int group;
+        /**
+         * In a body, each binding this made in {@link #local}: {name, scopes, the binding it replaced
+         * or null}, so a group's can be taken back. Null elsewhere.
+         */
+        List<Object[]> journal;
         /** What the identifiers are bound to, by identity: a body's macros get use-site scopes. */
         final Set<Object> bindings = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        /** Checks that the identifier is one, and isn't bound here already. */
+        /**
+         * Checks that the identifier is one, and isn't bound here already: in a body, if an earlier
+         * group bound it, {@link Redefinition}.
+         */
         SSymbol check(Object id, Object form, String what) {
             if (!isIdentifier(id)) {
                 throw syntax("invalid " + what + " " + Printer.print(Syntax.toDatum(id), Printer.Mode.WRITE), form);
             }
-            for (Object other : bound) {
+            for (int i = 0; i < bound.size(); i++) {
+                Object other = bound.get(i);
                 if (symbol(other) == symbol(id) && scopes(other).equals(scopes(id))) {
+                    if (groups.get(i) < group) {
+                        throw new Redefinition();
+                    }
                     throw syntax("duplicate " + what + " " + symbol(id), form);
                 }
             }
@@ -449,6 +478,30 @@ public final class Expander {
         void add(Object id, Object form, String what) {
             check(id, form, what);
             bound.add(id);
+            groups.add(group);
+        }
+
+        /** Binds the symbol with exactly these scopes in {@link #local}, noting it in the journal. */
+        void bindLocal(SSymbol name, ScopeSet scopes, Object binding) {
+            if (journal != null) {
+                journal.add(new Object[]{name, scopes, local.bindingWith(name, scopes)});
+            }
+            local.bind(name, scopes, binding);
+        }
+
+        /** Takes back what was bound since {@link #bound} had {@code boundSize} and the journal {@code journalSize}. */
+        void takeBack(int boundSize, int journalSize) {
+            bound.subList(boundSize, bound.size()).clear();
+            groups.subList(boundSize, groups.size()).clear();
+            for (int i = journal.size() - 1; i >= journalSize; i--) {
+                Object[] entry = journal.get(i);
+                if (entry[2] == null) {
+                    local.unbind((SSymbol) entry[0], (ScopeSet) entry[1]);
+                } else {
+                    local.bind((SSymbol) entry[0], (ScopeSet) entry[1], entry[2]);
+                }
+            }
+            journal.subList(journalSize, journal.size()).clear();
         }
 
         /** Binds the identifier lexically, with exactly its scopes. */
@@ -463,7 +516,7 @@ public final class Expander {
         /** Binds the identifier lexically to a binding that may be another's, a variable's included (SRFI 212). */
         void alias(Object id, Object binding, Object form, String what) {
             add(id, form, what);
-            local.bind(symbol(id), scopes(id), binding);
+            bindLocal(symbol(id), scopes(id), binding);
             bindings.add(binding);
         }
 
@@ -474,6 +527,18 @@ public final class Expander {
          */
         Scope useSite(Object binding) {
             return bindings.contains(binding) ? new Scope() : null;
+        }
+    }
+
+    /**
+     * A body's definition of an identifier an earlier group of definitions of the body defined: its
+     * group starts a nested body (D14, "Groups of definitions"). Control flow, no stack trace.
+     */
+    private static final class Redefinition extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Redefinition() {
+            super(null, null, false, false);
         }
     }
 
@@ -601,6 +666,23 @@ public final class Expander {
      * {@code bindings} with a fresh scope first.
      */
     private record SyntaxBody(List<Object> keywords, Object[] bindings, List<Object> body, Object form) {
+    }
+
+    /**
+     * A body's forms not yet taken, {@code forms} from {@code start}, each to get {@code adds} when
+     * taken: so a nested group's body adds its scope to the rest of the body without copying it.
+     */
+    private record Rest(List<Object> forms, int start, ScopeSet adds) {
+    }
+
+    /**
+     * The rest of a body from a group of definitions that defines again what an earlier group
+     * defined, the body's last expression: a body of its own, nested in the earlier groups' scope
+     * (SRFI 251's T, design.md D14 "Groups of definitions"). {@code taken}: its forms the outer body
+     * took, with the outer body's scope, then {@code rest}; {@code useSites}: the outer body's
+     * use-site and splicing scopes, which its definitions drop too.
+     */
+    private record GroupBody(List<Object> taken, Rest rest, ScopeSet useSites, Object where) {
     }
 
     /** SRFI 147's {@code letrec-syntax}'s keywords, bound to placeholders before any spec is reduced. */
@@ -1134,6 +1216,9 @@ public final class Expander {
         if (step.form() instanceof LambdaSpec spec) {
             return new LambdaFrame(spec.formals(), spec.body(), lambda, step.name(), spec.form());
         }
+        if (step.form() instanceof GroupBody g) {
+            return new BodyFrame(g, lambda, new Scope());
+        }
         if (step.form() instanceof SyntaxBody b) {
             // let-syntax's keywords get the scope of the body, whose forms all get it.
             Scope inner = new Scope();
@@ -1468,6 +1553,11 @@ public final class Expander {
      * find the definitions, {@code begin}s splice, and {@code define-syntax} binds a macro for the
      * rest of the body. Then the right-hand sides and expressions are expanded in order. The forms
      * run in order: an expression before a definition is an anonymous binding.
+     *
+     * <p>A group of definitions (adjacent ones, SRFI 251) that defines again what an earlier group
+     * defined, which an expression must separate, starts a body of its own, nested in this one's
+     * scope (D14, "Groups of definitions"): what this group bound is taken back, and the group and
+     * the rest of the body become a {@link GroupBody}, this body's last expression.
      */
     private final class BodyFrame extends Frame {
         final Lambda lambda;
@@ -1486,15 +1576,48 @@ public final class Expander {
 
         /** A body whose forms get {@code scope}, a fresh scope. */
         BodyFrame(List<Object> body, Lambda lambda, Object where, Scope scope) {
+            this(List.of(), new Rest(body, 0, ScopeSet.EMPTY.add(scope)), ScopeSet.EMPTY, lambda, where);
+        }
+
+        /** A group's nested body: its forms, those the outer body took and the rest, get {@code scope}, a fresh scope. */
+        BodyFrame(GroupBody group, Lambda lambda, Scope scope) {
+            this(addScope(group.taken(), scope), new Rest(group.rest().forms(), group.rest().start(), group.rest().adds().add(scope)), group.useSites(), lambda,
+                            group.where());
+        }
+
+        /**
+         * A body of the forms {@code taken}, with their scopes, then the {@code rest}; {@code outerUseSites}
+         * the use-site and splicing scopes of an outer body this one is a group of.
+         */
+        private BodyFrame(List<Object> taken, Rest rest, ScopeSet outerUseSites, Lambda lambda, Object where) {
             this.lambda = lambda;
-            Deque<Object> queue = new ArrayDeque<>(addScope(body, scope));
+            Deque<Object> queue = new ArrayDeque<>(taken);
+            List<Object> forms = rest.forms();
+            int next = rest.start();
             // The use-site scopes of the macro uses here and the scopes of the splicing forms
             // here (SRFI 188), which the identifiers that definitions here bind drop.
-            ScopeSet useSites = ScopeSet.EMPTY;
+            ScopeSet useSites = outerUseSites;
             Binder binder = new Binder();
+            binder.journal = new ArrayList<>();
             List<Object[]> aliases = new ArrayList<>();
-            while (!queue.isEmpty()) {
-                Object form = queue.pollFirst();
+            // The group of definitions being bound (D14, "Groups of definitions"): its forms, and
+            // what the body had when it started, to take it back.
+            boolean inGroup = false;
+            List<Object> group = new ArrayList<>();
+            List<Object> exprsBefore = List.of();
+            int varsBefore = 0;
+            int boundBefore = 0;
+            int journalBefore = 0;
+            int aliasesBefore = 0;
+            while (true) {
+                Object form;
+                if (!queue.isEmpty()) {
+                    form = queue.pollFirst();
+                } else if (next < forms.size()) {
+                    form = scoped(forms.get(next++), rest.adds());
+                } else {
+                    break;
+                }
                 enter(form);
                 Object binding = headBinding(form);
                 for (Macro m = macroOf(binding); m != null; m = macroOf(binding)) {
@@ -1515,55 +1638,41 @@ public final class Expander {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
                         queue.addFirst(spliced.get(i));
                     }
-                } else if (form instanceof Placeholders p) {
-                    for (Object keyword : p.keywords()) {
-                        local.bind(symbol(keyword), scopes(keyword), new Macro(null));
-                    }
-                } else if (form instanceof SyntaxDefinition || binding == CoreForm.CUSTOM_DEFINE_SYNTAX) {
-                    SyntaxDefinition def = form instanceof SyntaxDefinition d ? d : parseCustomDefineSyntax(form);
-                    Object spec = def.spec();
-                    for (Macro m = specMacro(spec); m != null; m = specMacro(spec)) {
-                        Scope useSite = binder.useSite(headBinding(spec));
-                        if (useSite != null) {
-                            useSites = useSites.add(useSite);
-                        }
-                        spec = expandMacro(m, spec, useSite);
-                    }
-                    List<Object> definitions = spliceSpec(spec, def);
-                    if (definitions != null) {
-                        for (int i = definitions.size() - 1; i >= 0; i--) {
-                            queue.addFirst(definitions.get(i));
-                        }
-                    } else if (def.slots() != null) {
-                        def.slots()[def.index()] = keywordBinding(spec);
-                    } else {
-                        binder.bind(without(def.id(), useSites), keywordBinding(spec), def.form(), "definition of");
-                    }
-                } else if (binding == CoreForm.DEFINE) {
-                    Definition def = parseDefine(form);
-                    Object id = without(def.id(), useSites);
-                    Var v = lambda.bind(binder.check(id, form, "definition of"), true);
-                    binder.bind(id, v, form, "definition of");
-                    bindExpressions();
-                    vars.add(v);
-                    inits.add(def.value());
-                    names.add(frameName(v));
-                } else if (binding == CoreForm.DEFINE_SYNTAX) {
-                    Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX);
-                    binder.bind(without(def[0], useSites), transformer(def[1]), form, "definition of");
-                } else if (binding == CoreForm.DEFINE_SYNTAX_PARAMETER) {
-                    Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX_PARAMETER);
-                    binder.bind(without(def[0], useSites), new SyntaxParameter(transformer(def[1])), form, "definition of");
-                } else if (binding == CoreForm.ALIAS) {
-                    Object[] alias = parseAlias(form);
-                    Object aliased = resolve(alias[1]);
-                    binder.alias(without(alias[0], useSites), aliased, form, "definition of");
-                    aliases.add(new Object[]{alias[1], aliased, form});
-                } else if (binding == CoreForm.DEFINE_AUXILIARY_SYNTAX) {
-                    Object[] def = parseAuxiliary(form);
-                    binder.bind(without(def[0], useSites), def[1], form, "definition of");
-                } else {
+                    continue;
+                }
+                if (!isDefinition(form, binding)) {
+                    inGroup = false;
                     exprs.add(form);
+                    continue;
+                }
+                if (!inGroup) {
+                    inGroup = true;
+                    binder.group++;
+                    group.clear();
+                    exprsBefore = new ArrayList<>(exprs);
+                    varsBefore = vars.size();
+                    boundBefore = binder.bound.size();
+                    journalBefore = binder.journal.size();
+                    aliasesBefore = aliases.size();
+                }
+                group.add(form);
+                try {
+                    useSites = define(form, binding, binder, useSites, queue, group, aliases);
+                } catch (Redefinition r) {
+                    // Take back what the group bound, and nest it and the rest of the body.
+                    List<Var> dropped = vars.subList(varsBefore, vars.size());
+                    lambda.owned.removeAll(dropped);
+                    dropped.clear();
+                    inits.subList(varsBefore, inits.size()).clear();
+                    names.subList(varsBefore, names.size()).clear();
+                    exprs.clear();
+                    exprs.addAll(exprsBefore);
+                    binder.takeBack(boundBefore, journalBefore);
+                    aliases.subList(aliasesBefore, aliases.size()).clear();
+                    List<Object> nested = new ArrayList<>(group);
+                    nested.addAll(queue);
+                    exprs.add(new GroupBody(nested, new Rest(forms, next, rest.adds()), useSites, where));
+                    break;
                 }
             }
             checkAliases(aliases);
@@ -1571,6 +1680,72 @@ public final class Expander {
                 throw syntax(vars.isEmpty() ? "a body needs at least one expression" : "a body needs at least one expression after its last definition",
                                 where == null ? SConstant.EMPTY_LIST : where);
             }
+        }
+
+        /** Whether the form, its head bound to {@code binding}, is a definition, of a variable or a keyword. */
+        private boolean isDefinition(Object form, Object binding) {
+            return form instanceof Placeholders || form instanceof SyntaxDefinition || binding == CoreForm.CUSTOM_DEFINE_SYNTAX || binding == CoreForm.DEFINE ||
+                            binding == CoreForm.DEFINE_SYNTAX || binding == CoreForm.DEFINE_SYNTAX_PARAMETER || binding == CoreForm.ALIAS ||
+                            binding == CoreForm.DEFINE_AUXILIARY_SYNTAX;
+        }
+
+        /**
+         * Binds the definition, the last of {@code group}: or splices the definitions a SRFI 147
+         * transformer spec has before it into {@code queue}, which then stand in the group for it.
+         * The use-site scopes, with any reducing the spec added.
+         */
+        private ScopeSet define(Object form, Object binding, Binder binder, ScopeSet useSitesBefore, Deque<Object> queue, List<Object> group, List<Object[]> aliases) {
+            ScopeSet useSites = useSitesBefore;
+            if (form instanceof Placeholders p) {
+                for (Object keyword : p.keywords()) {
+                    binder.bindLocal(symbol(keyword), scopes(keyword), new Macro(null));
+                }
+            } else if (form instanceof SyntaxDefinition || binding == CoreForm.CUSTOM_DEFINE_SYNTAX) {
+                SyntaxDefinition def = form instanceof SyntaxDefinition d ? d : parseCustomDefineSyntax(form);
+                Object spec = def.spec();
+                for (Macro m = specMacro(spec); m != null; m = specMacro(spec)) {
+                    Scope useSite = binder.useSite(headBinding(spec));
+                    if (useSite != null) {
+                        useSites = useSites.add(useSite);
+                    }
+                    spec = expandMacro(m, spec, useSite);
+                }
+                List<Object> definitions = spliceSpec(spec, def);
+                if (definitions != null) {
+                    group.remove(group.size() - 1);
+                    for (int i = definitions.size() - 1; i >= 0; i--) {
+                        queue.addFirst(definitions.get(i));
+                    }
+                } else if (def.slots() != null) {
+                    def.slots()[def.index()] = keywordBinding(spec);
+                } else {
+                    binder.bind(without(def.id(), useSites), keywordBinding(spec), def.form(), "definition of");
+                }
+            } else if (binding == CoreForm.DEFINE) {
+                Definition def = parseDefine(form);
+                Object id = without(def.id(), useSites);
+                Var v = lambda.bind(binder.check(id, form, "definition of"), true);
+                binder.bind(id, v, form, "definition of");
+                bindExpressions();
+                vars.add(v);
+                inits.add(def.value());
+                names.add(frameName(v));
+            } else if (binding == CoreForm.DEFINE_SYNTAX) {
+                Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX);
+                binder.bind(without(def[0], useSites), transformer(def[1]), form, "definition of");
+            } else if (binding == CoreForm.DEFINE_SYNTAX_PARAMETER) {
+                Object[] def = parseDefineSyntax(form, CoreForm.DEFINE_SYNTAX_PARAMETER);
+                binder.bind(without(def[0], useSites), new SyntaxParameter(transformer(def[1])), form, "definition of");
+            } else if (binding == CoreForm.ALIAS) {
+                Object[] alias = parseAlias(form);
+                Object aliased = resolve(alias[1]);
+                binder.alias(without(alias[0], useSites), aliased, form, "definition of");
+                aliases.add(new Object[]{alias[1], aliased, form});
+            } else if (binding == CoreForm.DEFINE_AUXILIARY_SYNTAX) {
+                Object[] def = parseAuxiliary(form);
+                binder.bind(without(def[0], useSites), def[1], form, "definition of");
+            }
+            return useSites;
         }
 
         /** The expressions so far come before a definition: each becomes an anonymous binding (D14). */

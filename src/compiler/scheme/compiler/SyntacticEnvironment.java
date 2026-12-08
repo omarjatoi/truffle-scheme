@@ -135,6 +135,15 @@ public final class SyntacticEnvironment {
         list.add(new Entry(scopes, binding));
     }
 
+    /** Removes the symbol's binding with exactly these scopes, if any. */
+    @TruffleBoundary
+    void unbind(SSymbol name, ScopeSet scopes) {
+        List<Entry> list = entries.get(name);
+        if (list != null) {
+            list.removeIf(entry -> entry.scopes().equals(scopes));
+        }
+    }
+
     /** The symbol's binding with exactly these scopes, or null. */
     @TruffleBoundary
     Object bindingWith(SSymbol name, ScopeSet scopes) {

@@ -13,15 +13,16 @@ import org.graalvm.polyglot.PolyglotException;
 import org.junit.Test;
 
 /**
- * M15-54, M15-55 and M15-56: the expander group's libraries (AGENTS.md "Areas", EXP). SRFI 139's syntax parameters,
+ * M15-54, M15-55, M15-56 and M15-57: the expander group's libraries (AGENTS.md "Areas", EXP). SRFI 139's syntax parameters,
  * core forms of the expander (design.md D3, "Syntax parameters"): a keyword's transformer adjusted
  * for the expansion of a body, which every use of its binding sees, those a macro introduces
  * included; and {@code (srfi 211 syntax-parameter)}, their re-export, 211's one library (D21).
  * SRFI 188's splicing let-syntax and letrec-syntax, 212's alias and 206's auxiliary syntax
  * (D3). SRFI 147's define-syntax, let-syntax and letrec-syntax, whose transformer spec may be a
- * keyword or a macro use, and 149's syntax-rules, (scheme base)'s (D3). SRFI 139's, 188's and
- * 147's own tests (tests/srfi) and ours for 211, 212, 206 and 149 (tests/srfi-ours) run in the
- * SRFI targets.
+ * keyword or a macro use, and 149's syntax-rules, (scheme base)'s (D3). SRFI 251's bodies, D14's,
+ * a group that defines again what an earlier group defined nesting its scope (D14, "Groups of
+ * definitions"). SRFI 139's, 188's and 147's own tests (tests/srfi) and ours for 211, 212, 206,
+ * 149 and 251 (tests/srfi-ours) run in the SRFI targets.
  */
 public class SrfiExpTest {
 
@@ -641,5 +642,172 @@ public class SrfiExpTest {
                         (write (let-syntax ((my-append (syntax-rules () ((my-append (a ...) ...) '(a ... ...))))) (my-append (1 2 3) (4 5 6))))
                         (write (let-syntax ((foo (syntax-rules () ((foo (a b ...) ...) '(((a b) ...) ...))))) (foo (bar 1 2) (baz 3 4))))
                         (write (let-syntax ((m (syntax-rules () ((_ (x ...) ((y ...) ...)) '(((x y) ...) ...))))) (m (1 2) ((a b) (c)))))"""));
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // SRFI 251: groups of definitions in bodies (D14, "Groups of definitions")
+
+    /** Every name of SRFI 251's library, which exports nothing: no {@code srfi-251} feature (D21). */
+    @Test
+    public void srfi251Library() {
+        for (String name : List.of("(srfi 251)", "(srfi 251 body-mixtures)", "(srfi :251)", "(srfi :251 body-mixtures)", "(srfi body-mixtures)")) {
+            assertEquals(name, "yes#f", run("(import (scheme base) (scheme write) " + name + ")\n" +
+                            "(write (cond-expand ((library (srfi 251)) 'yes) (else 'no)))\n(write (memq 'srfi-251 (features)))"));
+        }
+    }
+
+    /** SRFI 251's examples: the first, an error in 251, keeps D14's meaning (the whole body's x). */
+    @Test
+    public void srfi251Examples() {
+        String prefix = "(import (scheme base) (scheme write) (srfi 251))\n";
+        assertEquals("the result is: 42", run(prefix + """
+                        (let ((x 0))
+                          (display "the result is")
+                          (define (foo) x)
+                          (display ": ")
+                          (define x 42)
+                          (display (foo)))"""));
+        assertEquals("the result is: 42", run(prefix + """
+                        (let ((x 0))
+                          (display "the result is")
+                          (define (foo) x)
+                          (define x 42)
+                          (display ": ")
+                          (display (foo)))"""));
+        assertEquals("the result is: 0", run(prefix + """
+                        (let ((x 0))
+                          (display "the result is")
+                          (define (foo) x)
+                          (display ": ")
+                          (define xx 42)
+                          (display (foo)))"""));
+        assertEquals("the result is: 0", run(prefix + """
+                        (let ((x 0))
+                          (define-syntax define-thunk
+                            (syntax-rules ()
+                              ((_ i v) (define (i) v))))
+                          (display "the result is")
+                          (display ": ")
+                          (define xx 42)
+                          (define-thunk foo x)
+                          (display (foo)))"""));
+    }
+
+    /**
+     * A group that defines again what an earlier group defined starts a scope nested in the
+     * earlier's (251's T), with or without an import, where D14 had a duplicate definition: the
+     * earlier groups and the expressions between keep the earlier binding.
+     */
+    @Test
+    public void redefinitionNestsTheGroupsScope() {
+        String prefix = "(import (scheme base) (scheme write))\n";
+        assertEquals("hi 2", run(prefix + "(let () (define x 1) (display \"hi \") (define x 2) (display x))"));
+        assertEquals("1 2 1", run(prefix + """
+                        (let ()
+                          (define x 1)
+                          (define (get) x)
+                          (display x)
+                          (define x 2)
+                          (display " ")
+                          (display x)
+                          (display " ")
+                          (display (get)))"""));
+        // The whole group is nested, not only the redefinition: its procedures see its x.
+        assertEquals("2", run(prefix + """
+                        (define (f)
+                          (define x 1)
+                          (car '(0))
+                          (define (g) (h))
+                          (define (h) x)
+                          (define x 2)
+                          (g))
+                        (write (f))"""));
+        // Keywords, macro-made definitions, begin, define-values and define-record-type.
+        assertEquals("12", run(prefix + """
+                        (let ()
+                          (define-syntax m (syntax-rules () ((_) 1)))
+                          (display (m))
+                          (define-syntax m (syntax-rules () ((_) 2)))
+                          (display (m)))"""));
+        assertEquals("(a b)", run(prefix + """
+                        (let ()
+                          (define-syntax def (syntax-rules () ((_ i v) (define i v))))
+                          (def x 'a)
+                          (define y x)
+                          (set! y (list y))
+                          (def x 'b)
+                          (write (append y (list x))))"""));
+        assertEquals("(1 2 3 4)", run(prefix + """
+                        (let ()
+                          (define-values (a b) (values 1 0))
+                          (define acc '())
+                          (set! acc (list a))
+                          (begin (define-values (a b) (values 2 3)) (define c 4))
+                          (write (append acc (list a b c))))"""));
+        assertEquals("p2", run(prefix + """
+                        (let ()
+                          (define-record-type p (make-p) p?)
+                          (display 'p)
+                          (define-record-type p (make-p x) p? (x p-x))
+                          (display (p-x (make-p 2))))"""));
+        // A variable defined again as a keyword.
+        assertEquals("ab", run(prefix + """
+                        (let ()
+                          (define k 'a)
+                          (display k)
+                          (define-syntax k (syntax-rules () ((_) 'b)))
+                          (display (k)))"""));
+    }
+
+    /** Every form with a body: lambda, the let forms, case-lambda, parameterize, let-syntax, guard. */
+    @Test
+    public void redefinitionInEveryBody() {
+        String prefix = "(import (scheme base) (scheme write))\n";
+        String body = "(define x 1) (display x) (define x 2) (display x)";
+        for (String form : List.of("((lambda () " + body + "))", "(let () " + body + ")", "(let* () " + body + ")", "(letrec () " + body + ")",
+                        "(letrec* () " + body + ")", "(let-values () " + body + ")", "(let*-values () " + body + ")", "(let loop () " + body + ")",
+                        "((case-lambda (() " + body + ")))", "(parameterize () " + body + ")", "(let-syntax () " + body + ")",
+                        "(letrec-syntax () " + body + ")", "(guard (e (#t 'no)) " + body + ")", "(begin (define (f) " + body + ") (f))")) {
+            assertEquals(form, "12", run(prefix + form));
+        }
+    }
+
+    /** Two definitions in one group stay a duplicate, in the first group and in a nested one. */
+    @Test
+    public void duplicateInOneGroup() {
+        String prefix = "(import (scheme base) (scheme write))\n";
+        assertSyntaxError(prefix + "(let () (define x 1) (define x 2) x)", "duplicate definition of x");
+        assertSyntaxError(prefix + "(let () (define x 1) (display x) (define x 2) (define y 3) (define x 4) x)", "duplicate definition of x");
+        assertSyntaxError(prefix + "(let () (define x 1) (display x) (define x 2) (display x) (define x 3))",
+                        "a body needs at least one expression after its last definition");
+    }
+
+    /** An error in a nested group names its line; the top level is not a body (251). */
+    @Test
+    public void nestedGroupsSourceLocations() {
+        PolyglotException e = error("""
+                        (import (scheme base) (scheme write))
+                        (let ()
+                          (define x 1)
+                          (display x)
+                          (define x 'two)
+                          (car x))""");
+        assertEquals(e.getMessage(), 6, e.getSourceLocation().getStartLine());
+        assertEquals("12", run("(import (scheme base) (scheme write))\n(define x 1) (display x) (define x 2) (display x)"));
+    }
+
+    /**
+     * Rule 4: 20,000 groups that each define x again, each a body nested in the one before, recurse
+     * in no Java, and the rest of the body gets each scope as it is taken, not copied per group.
+     */
+    @Test
+    public void manyGroupsDoNotRecurse() {
+        int groups = 20_000;
+        StringBuilder program = new StringBuilder("(import (scheme base) (scheme write))\n(let () (define n 0) (define x 0)\n");
+        for (int i = 0; i < groups; i++) {
+            program.append("(set! n (+ n 1)) (define x n)\n");
+        }
+        program.append("(write (list n x)))");
+        assertEquals("(20000 20000)", run(program.toString()));
     }
 }

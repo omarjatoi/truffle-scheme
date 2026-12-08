@@ -1,0 +1,3 @@
+# SRFI 251's tests (tests/srfi-ours/README.md): ours, as it has no tests of its own; chibi-scheme has
+# no (srfi 251). SrfiExpTest checks the rest: every name, every form with a body, the duplicates, rule 4.
+file	bodies.scm	r7rs-program	15
