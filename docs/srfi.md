@@ -249,7 +249,7 @@ Don't edit it by hand.
 | 119 | wisp: simpler indentation-sensitive scheme | a | RDR | R | — |  |  | Wisp: a reader mode turned on by a `#!` directive (Python-like indentation). |
 | 120 | Timer APIs | a, after threads | THR | S | — |  | yes | Timers run tasks at a later time on another thread; the sample implementation uses 18. |
 | 123 | Generic accessor and modifier operators | a | SYN | S | — |  | yes | Generic `ref` and `~` with 17's `setter`; sample implementation and tests. |
-| 125 | Intermediate hash tables | a | HASH | J | `hashtables` | yes | yes | Hash tables. Rule 1: a table whose hash or equality is a user procedure is Scheme (open addressing over vectors); tables over `eq?`, `eqv?`, `equal?`, `string=?` and `string-ci=?` are a Java value whose hashing and probing need no callback. Upstream tests. |
+| 125 | Intermediate hash tables | a | HASH | J | `hashtables` | yes | yes | Hash tables, one Java value (D21, "Hash tables"). Tables over `eq?`, `eqv?`, `equal?`, `string=?` and `string-ci=?` hash and probe in Java with no callback; rule 1: a table whose equality is a user procedure has Scheme call its hash function and equality. Upstream tests. |
 | 126 | R6RS-based hashtables | a | HASH | J | `r6rs-hashtables` |  | yes | R6RS-style hashtables on 125's core; weak tables are Java weak references. |
 | 127 | Lazy Sequences | a | GEN | S | `lazy-sequences` | yes | yes | Lazy sequences over 158; sample implementation and tests (MIT). |
 | 128 | Comparators (reduced) | a | HASH | S | `comparators`² | yes | yes | Comparators (with 162's additions); `default-hash`, `string-hash` as Java primitives. Sample implementation and tests (MIT). |
