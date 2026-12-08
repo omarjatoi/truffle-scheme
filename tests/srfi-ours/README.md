@@ -103,8 +103,13 @@ Tab-separated, `#` comments; paths relative to the directory they are in:
   more file, `tests/srfi-ours/<N>/tests.tsv`, a `tests` row per such file.
 - **Vendored, with a file no driver runs as it is** (written for an
   implementation's top level, say): a program of ours in
-  `tests/srfi-ours/<N>/` that includes it, with a `file` row; the vendored
-  file stays as it is, and its `vendored.tsv` kind (`included`) runs nothing.
+  `tests/srfi-ours/<N>/` that includes or loads it, with a `file` row; the
+  vendored file stays as it is, and its `vendored.tsv` kind (`included`) runs
+  nothing. `vendor-srfi` takes a program another of the files it vendors
+  includes or loads (`include`, `include-ci` or `load` of a string, outside
+  comments) for `included` too, whatever its first form: it runs where its
+  includer runs it, with what its includer defines (SRFI 189's
+  `test-body.scm`, which `189/test-srfi-78-runner.scm` runs).
 - **Vendored, with a file too long to run whole** (over ConformanceRunner's
   120 s compiled at once, whatever its kind): part programs of ours, each
   with a `file` row and its number of tests, and a `parts` row that names

@@ -47,6 +47,18 @@ FIXTURE = {
                                        '(test-equal #f (and-let* ((x #f)) x))\n(test-equal 3 (+ 1 1))\n'
                                        '(test-end "and-let*")\n',
     'sources/srfi-2/srfi-2.html': f'<html><body>{NOTICE}</body></html>\n',
+    # A program another file includes (as SRFI 189's test-body.scm is: an import, then checks of a
+    # check its includer defines), and what it loads; a program only a comment or a string names
+    # stays one.
+    'sources/srfi-189/test-srfi-78.scm': '(cond-expand ((library (srfi 78)) (import (srfi 78))))\n'
+                                         '(include "test-body.scm")\n',
+    'sources/srfi-189/test-body.scm': '(import (scheme base))\n(import (srfi 189))\n(check (just? (just 1)) => #t)\n'
+                                      ';; (include "other.scm")\n#| (load "other.scm") |#\n(load "test-syntax.scm")\n',
+    'sources/srfi-189/test-syntax.scm': '(import (scheme base))\n(check (nothing? (nothing)) => #t)\n',
+    'sources/srfi-189/other.scm': '(import (scheme base) (srfi 189))\n(display "(include \\"tests/body.scm\\")")\n',
+    'sources/srfi-189/tests/run.scm': '(import (scheme base) (srfi 189))\n(include "body.scm")\n',
+    'sources/srfi-189/tests/body.scm': '#!r6rs\n(import (rnrs))\n',
+    'sources/srfi-189/srfi-189.html': f'<html><body>{NOTICE}</body></html>\n',
     # chibi-scheme's sources, as far as the command reads them: the libraries' names say which SRFIs
     # chibi has (the real chibi-scheme runs the tests, with its own libraries).
     'chibi/VERSION': '0.12.0\n',
@@ -160,6 +172,16 @@ class VendorSrfiTest(unittest.TestCase):
         self.assertEqual([row[3] for row in manifest_rows(manifest, 'file')], ['r7rs-program', 'included'])
         self.assertEqual(manifest_rows(manifest, 'chibi'), [['tests/run.scm', '2', '3', '(srfi 64)']])
 
+    def test_a_program_another_file_includes_or_loads_is_included(self):
+        files = ['test-srfi-78.scm', 'test-body.scm', 'test-syntax.scm', 'other.scm', 'tests/run.scm', 'tests/body.scm']
+        status, output = self.vendor('189', '--commit', COMMIT, '--files', *files)
+        self.assertEqual(status, 0, output)
+        kinds = {row[0]: row[3] for row in manifest_rows(join(self.out, '189', 'vendored.tsv'), 'file')}
+        # test-body.scm by its includer, test-syntax.scm by a load, tests/body.scm by a path from its
+        # includer's directory; not other.scm, which only a comment and a string name.
+        self.assertEqual(kinds, {'test-srfi-78.scm': 'included', 'test-body.scm': 'included', 'test-syntax.scm': 'included',
+                                 'other.scm': 'r7rs-program', 'tests/run.scm': 'r7rs-program', 'tests/body.scm': 'included'})
+
     def test_again_at_the_same_commits_changes_nothing(self):
         self.assertEqual(self.vendor('244', '--commit', COMMIT, '--files', 'tests.sps')[0], 0)
         self.assertEqual(self.vendor('16', '--commit', COMMIT)[0], 0)
@@ -195,6 +217,15 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(kind('t.sls', '(library (srfi :16) (export) (import (rnrs)))'), 'r6rs-library')
         self.assertEqual(kind('t.scm', '(test-begin "x")'), 'included')
         self.assertEqual(kind('t.pgm', 'P2'), 'data')
+
+    def test_includes(self):
+        def includes(path, text):
+            return vendor.srfi_includes(path, text.encode('utf-8'))
+        self.assertEqual(includes('t/a.scm', '(include "b.scm" "../c.scm")\n[load "d.scm"]\n(include-ci "e.scm")'),
+                         {'t/b.scm', 'b.scm', 'c.scm', '../c.scm', 't/d.scm', 'd.scm', 't/e.scm', 'e.scm'})
+        self.assertEqual(includes('a.scm', ';(include "b.scm")\n#;(load "c.scm")\n#| (load "d.scm") |#\n'
+                                  '(display "(include \\"e.scm\\")")\n(display #\\")(load "f.scm")'), {'f.scm'})
+        self.assertEqual(includes('a.txt', '(include "b.scm")'), set())
 
     def test_counts(self):
         chibi = 'srfi-1: ....\n    3 out of 3 (100.0%) tests passed in 0.1 seconds.\n9 out of 10 (90.0%) tests passed in 0.2 seconds.\n'

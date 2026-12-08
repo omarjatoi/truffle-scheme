@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import html
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -346,10 +347,92 @@ def _form_end(text, i):
     return i
 
 
+def _code(text):
+    """(code, masked): text with its comments (line, block and datum comments) blanked, and that
+    with its strings' contents blanked too, each character where it was."""
+    out, masked, i = list(text), list(text), 0
+
+    def blank(chars, start, end):
+        chars[start:end] = [c if c == '\n' else ' ' for c in text[start:end]]
+
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            start, i = i + 1, i + 1
+            while i < len(text) and text[i] != '"':
+                i += 2 if text[i] == '\\' else 1
+            blank(masked, start, min(i, len(text)))
+            i += 1
+        elif text.startswith('#\\', i):
+            i += 3
+        elif c == ';' or text.startswith('#|', i) or text.startswith('#;', i):
+            start = i
+            if c == ';':
+                i = text.find('\n', i)
+                i = len(text) if i < 0 else i
+            elif text.startswith('#|', i):
+                depth, i = 1, i + 2
+                while i < len(text) and depth:
+                    if text.startswith('#|', i):
+                        depth, i = depth + 1, i + 2
+                    elif text.startswith('|#', i):
+                        depth, i = depth - 1, i + 2
+                    else:
+                        i += 1
+            else:
+                i += 2
+                while i < len(text) and text[i].isspace():
+                    i += 1
+                if i < len(text) and text[i] in '([':
+                    i = _form_end(text, i)
+                else:
+                    while i < len(text) and not text[i].isspace() and text[i] not in '()[]':
+                        i += 1
+            blank(out, start, i)
+            blank(masked, start, i)
+        else:
+            i += 1
+    return ''.join(out), ''.join(masked)
+
+
+# An include, include-ci or load of strings; matched where strings are blank, so the arguments'
+# span is read from the code.
+_INCLUDE = re.compile(r'[(\[]\s*(?:include|include-ci|load)((?:\s+" *")+)')
+
+
+def srfi_includes(path, data):
+    """The files a vendored Scheme file includes or loads (include, include-ci, load with string
+    arguments, outside comments and strings), as paths in the repository: each relative to the
+    file's directory and to the top of the repository, as implementations resolve either."""
+    if not path.endswith(SCHEME_EXTENSIONS):
+        return set()
+    code, masked = _code(data.decode('utf-8', errors='replace'))
+    paths = set()
+    for m in _INCLUDE.finditer(masked):
+        for name in re.findall(r'"((?:[^"\\]|\\.)*)"', code[m.start(1):m.end(1)]):
+            for base in (posixpath.dirname(path), ''):
+                paths.add(posixpath.normpath(posixpath.join(base, name)))
+    return paths
+
+
+def srfi_file_kinds(number, files):
+    """Each vendored file's kind ({path upstream: kind}, files being {path upstream: bytes}): its
+    srfi_file_kind, but a program another of the files includes or loads is included: it runs
+    where its includer runs it (SRFI 189's test-body.scm, an (import ...) and then tests of a check
+    its includer defines)."""
+    kinds = {path: srfi_file_kind(number, path, data) for path, data in files.items()}
+    included = set().union(*(srfi_includes(path, data) for path, data in files.items()))
+    for path, kind in kinds.items():
+        if kind in ('r7rs-program', 'r6rs-program') and path in included:
+            kinds[path] = 'included'
+    return kinds
+
+
 def srfi_file_kind(number, path, data):
     """What a vendored file is, from its first form: chibi-test (chibi-scheme's (srfi N test)
     library, which exports run-tests), r7rs-program, r7rs-library, r6rs-program, r6rs-library,
-    included (other Scheme source: what another file includes or loads), or data (not Scheme)."""
+    included (other Scheme source: what another file includes or loads), or data (not Scheme).
+    srfi_file_kinds also makes a program another vendored file includes or loads included."""
     if not path.endswith(SCHEME_EXTENSIONS):
         return 'data'
     text = data.decode('utf-8', errors='replace').lstrip('﻿')
@@ -560,13 +643,16 @@ def _vendor_srfi(number, parsed, out_root, work):
         if target in (SRFI_MANIFEST, SRFI_LICENCE):
             fail(f'SRFI {number}: {target} would be replaced by the file of that name the command writes')
     # Everything is read before anything is written, so that a failure leaves the directory as it was.
-    contents, kinds, rows = {}, [], []
-    for path, target in zip(source.files, targets):
+    contents, kinds, rows, upstream_data = {}, [], [], {}
+    for path in source.files:
         if not os.path.isfile(join(upstream, path)):
             fail(f'SRFI {number}: {what} has no {path}')
         with open(join(upstream, path), 'rb') as f:
-            data = f.read()
-        kind, digest = srfi_file_kind(number, path, data), _sha256(data)
+            upstream_data[path] = f.read()
+    file_kinds = srfi_file_kinds(number, upstream_data)
+    for path, target in zip(source.files, targets):
+        data = upstream_data[path]
+        kind, digest = file_kinds[path], _sha256(data)
         if path.endswith(SCHEME_EXTENSIONS):
             data = (f';; Vendored from {what}:\n'
                     f';; {path} (sha256 {digest}).\n'
