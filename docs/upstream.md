@@ -39,7 +39,7 @@ the bug is there**. It runs with every other unit test in `bazel test //...`, an
 alone with:
 
 ```
-bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest //tests:unit_jit_UpstreamUncompressedNullCheckTest
+bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest //tests:unit_jit_UpstreamUncompressedNullCheckTest //tests:unit_jit_UpstreamRecursiveDeoptCycleTest
 ```
 
 When a Truffle upgrade fixes a bug, its test fails. Then remove the
@@ -76,6 +76,7 @@ listener's filter names the tags a test chooses.
 | [On-stack replacement that splits a call, with synchronous compilation](#on-stack-replacement-that-splits-a-call-with-synchronous-compilation) | `UpstreamOsrSplitDeadlockTest` | The compile modes run without on-stack replacement (`-Dpolyglot.engine.OSR=false`: `bazel/junit.bzl`, `Launch.COMPILE_VM_ARGS` in `tests/driver/`, `COMPILE_VM_ARGS` in `tests/harness/harness.py`) |
 | [A resumed frame's stack operands keep their old tags](#a-resumed-frames-stack-operands-keep-their-old-tags) | `UpstreamResumedOperandTest` | An operand an operation may read unboxed is evaluated into a local before a call that can suspend the frame, or after it (`CodeGenerator.heldOperands`, `src/compiler/scheme/compiler/CodeGenerator.java`) |
 | [A return-type profile set after its callee's compilation](#a-return-type-profile-set-after-its-callees-compilation) | `UpstreamUncheckedReturnProfileTest` | The compile modes run without return-type speculation (`-Dpolyglot.engine.ReturnTypeSpeculation=false`, where they set `engine.OSR=false`) |
+| [A deopt in an inlined level of a recursion, with synchronous compilation](#a-deopt-in-an-inlined-level-of-a-recursion-with-synchronous-compilation) | `UpstreamRecursiveDeoptCycleTest` | The compile modes allow a deopt one repeat (`-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1`, where they set `engine.OSR=false`) |
 | [A resumed frame returns to what resumed it](#a-resumed-frame-returns-to-what-resumed-it) (a feature request) | `SteppingTest.aStepOutOfAFrameResumedFromTheHeapStopsInThePrompt` (Scheme) | none: docs/usage.md says to step into from the prompt |
 | [A context exit's stack trace is the Java stack's](#a-context-exits-stack-trace-is-the-java-stacks) (a feature request) | `UpstreamExitStackTraceTest` | none: design.md D8 says an exit's trace leaves out a prompt's pending frames, and `EmbeddingTest.exitsAreLocatedAtTheProgramsCall` asserts each mode's trace, without them under torture |
 
@@ -2167,4 +2168,128 @@ for (int i = 0; i < 2000; i++) {
 
 `tryUseUncompressedNullCheck` could pass the reason and speculation on to the `NullCheckNode` it
 makes, as the other path does.
+````
+
+## A deopt in an inlined level of a recursion, with synchronous compilation
+
+**Found in** M15-10, by SRFI 116's `departures.scm` in the compile mode
+(#401's follow-up), on 25.6.5.1. **Test:** `UpstreamRecursiveDeoptCycleTest`.
+
+**Upstream status** (checked 2026-12-08): still present on `master`
+(c870815bc7bc), whose deopt-cycle detection
+(`TruffleForceDeoptSpeculationPhase`, last changed 2025-07-17) is 25.6.5.1's;
+unreported. The nearest issues are
+[oracle/graal#12286](https://github.com/oracle/graal/issues/12286) (a deopt
+loop reported for `TruffleString`'s `EqualNode`) and
+[oracle/graal#14745](https://github.com/oracle/graal/issues/14745) (a memory
+trap's deopt cycle in GraalWasm), neither about recursion or synchronous
+compilation. The issue text is ready to file.
+
+With `engine.CompileImmediately=true` and `engine.BackgroundCompilation=false`
+(our compile modes), Graal's deopt-cycle detection fails the compilation of a
+recursive call target that inlines itself and leaves its compiled code once,
+at an inlined level, the first time that level meets a profile.
+
+- **Expected:** the target is compiled again, and the profile is set at the
+  next level, in the interpreter: one deopt, not a cycle. That is what
+  background compilation does (the target runs in the interpreter until it is
+  compiled again), and what the detection's control case,
+  `compiler.DeoptCycleDetectionAllowedRepeats=1`, lets happen.
+- **Actual:** the compilation fails for good ("Deopt taken too many times";
+  with `engine.CompilationFailureAction=Throw`, an error):
+  - nothing the inner level ran before it left had a side effect, so its
+    deopt's frame state is the outer level's, before its call, and the
+    interpreter makes that call again;
+  - the target's code was invalidated, so the call compiles it at once,
+    synchronously, before the interpreter has reached the profile: the graph
+    is the same as the one that deoptimized;
+  - once the target has had `compiler.DeoptCycleDetectionThreshold`
+    compilations (15), that compilation carries the detection's speculations,
+    and the same deopt in the same graph has failed one: it bails out.
+- **In Scheme:** a deep recursion meets a call site's spill check
+  (`Call.doDirect`'s `checked` profile) first at its depth limit, and a
+  non-tail recursion's base case's branch profile at its bottom, wherever
+  those levels fall in its compiled code. `departures.scm` with `n` at
+  100,000 failed 2 runs in 6 on the executors (`ifold-right`'s `recur`,
+  compiled 8 to 22 times a run). The trap's frame state, in the failed
+  compilation's backend graph, was the outer level's `Call.doDirect` after its
+  `stackUse` store, before its call; a print in the spill check showed the
+  interpreter never ran it. Entering the spill check's profiles behind a
+  boundary first ended those repeats, but the base case's branch profile, the
+  Bytecode DSL's own, then took the same path (design.md, "A deopt in an
+  inlined level of a recursion, compiled at once, is taken for a cycle").
+- **Our workaround:** the compile modes allow a deopt one repeat
+  (`-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1`: `bazel/junit.bzl`,
+  `Launch.COMPILE_VM_ARGS` in tests/driver, `COMPILE_VM_ARGS` in
+  `tests/harness/harness.py`). A cycle repeats without end, so it still fails,
+  at its second repeat. `SpillRecompilationTest` runs two deep recursions with
+  the detection from a target's third compilation. The JIT and the native
+  launcher compile in the background and are unaffected.
+
+### Issue text
+
+````markdown
+**Title:** Deopt cycle detection fails a recursive call target, compiled immediately and synchronously, that deoptimizes once in a level of itself it inlined
+
+**Version:** Truffle 25.6.5.1 (GraalVM CE 25.6.5.1, JDK 25.0.5.1); the detection is unchanged on `master` (c870815bc7bc)
+
+A call target that calls itself through a `DirectCallNode` is inlined into itself. When an inlined
+level executes `transferToInterpreterAndInvalidate()` for the first time (a profile it hasn't
+entered), and nothing that level executed before had a side effect, the deoptimization's frame
+state is the outer level's, before its call. The interpreter executes that call again. With
+`engine.CompileImmediately=true` and `engine.BackgroundCompilation=false`, the call compiles the
+invalidated target synchronously before executing it, before the interpreter has reached the
+profile: the new graph is the same as the one that deoptimized. Once the target has had
+`compiler.DeoptCycleDetectionThreshold` compilations, `TruffleForceDeoptSpeculationPhase` finds
+that deopt's speculation failed in that graph and the compilation bails out permanently ("Deopt
+taken too many times. This could indicate a deopt cycle"). It isn't a cycle: the compiled code,
+entered at the next level, would set the profile there in the interpreter, and the next
+compilation would differ.
+
+Reproducer (options: `engine.CompileImmediately=true`, `engine.BackgroundCompilation=false`,
+`engine.OSR=false`, `compiler.DeoptCycleDetectionThreshold=0`, `engine.TraceCompilation=true`):
+
+```java
+static final class CountRoot extends RootNode {
+    @CompilationFinal private boolean left;
+    @Child private DirectCallNode self;
+    private int calls;
+
+    CountRoot(TruffleLanguage<?> language) {
+        super(language);
+    }
+
+    void link() {
+        self = insert(DirectCallNode.create(getCallTarget()));
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        int n = (Integer) frame.getArguments()[0];
+        boolean leave = (Boolean) frame.getArguments()[1];
+        if (n == 0) {
+            if (leave && !left) {
+                CompilerDirectives.transferToInterpreterAndInvalidate();
+                left = true;
+            }
+            return 0;
+        }
+        calls++;   // a side effect: an inner level that deoptimizes goes on from here
+        return (Integer) self.call(n - 1, leave) + 1;
+    }
+}
+
+CountRoot root = new CountRoot(language);
+root.link();
+for (int i = 0; i < 5; i++) {
+    root.getCallTarget().call(10, false);   // compiled, until its graphs settle
+}
+root.getCallTarget().call(10, true);
+// The log has "opt failed ... Deopt taken too many times". With
+// compiler.DeoptCycleDetectionAllowedRepeats=1, the target is compiled again and nothing fails.
+```
+
+The detection could leave out a deopt whose frame state is in an outer inlined level, before a
+call of the compilation's own target, or the call could run the target in the interpreter once
+before compiling it again, when its code was invalidated by a deopt in that same call.
 ````
