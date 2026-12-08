@@ -531,7 +531,8 @@ public class SrfiHashTest {
     @Test
     public void weakTablesDropCollectedEntries() {
         try (Context context = Context.newBuilder(SCHEME).build()) {
-            Value sizes = context.eval(SCHEME, """
+            // Each eval is a program of its own, so one gives the test its three procedures.
+            Value procedures = context.eval(SCHEME, """
                             (import (scheme base) (scheme char) (srfi 126) (prefix (srfi 125) s125:))
                             (define held (vector 'held))
                             (define tables
@@ -552,11 +553,23 @@ public class SrfiHashTest {
                                    (begin (hashtable-set! ht held 'held) (hashtable-set! ht 12345 (vector 'fixnum))
                                           (hashtable-set! ht #\\x3bb (vector 'char)) (hashtable-set! ht 'symbol (vector 'symbol)))))
                              tables)
-                            (lambda ()
-                              (map (lambda (ht) (list (hashtable-size ht) (length (hashtable-key-list ht)) (vector-length (hashtable-keys ht))))
-                                   tables))
+                            (vector
+                             (lambda ()
+                               (map (lambda (ht) (list (hashtable-size ht) (length (hashtable-key-list ht)) (vector-length (hashtable-keys ht))))
+                                    tables))
+                             (lambda () (map hashtable-weakness tables))
+                             ;; What is left is in the order it was added, and the tables still take new entries.
+                             (lambda ()
+                               (let ((ht (car tables)))
+                                 (define (keys) (map (lambda (k) (if (char? k) 'char k)) (hashtable-key-list ht)))
+                                 (let ((before (keys)))
+                                   (hashtable-set! ht 'new 'new)
+                                   (hashtable-delete! ht 12345)
+                                   (hashtable-set! ht 12345 2)
+                                   (list before (hashtable-ref ht held) (keys))))))
                             """);
-            Value check = context.eval(SCHEME, "(lambda () (map (lambda (ht) (hashtable-weakness ht)) tables))");
+            Value sizes = procedures.getArrayElement(0);
+            Value check = procedures.getArrayElement(1);
             assertEquals("(weak-key weak-key weak-key weak-key weak-key weak-value weak-key-and-value weak-key #f)", check.execute().toString());
             // Each table but the strong one keeps only what is held: the held key (and in a string=?
             // table, whose held key is a fresh string, nothing), and the fixnum, character and symbol
@@ -564,16 +577,7 @@ public class SrfiHashTest {
             String expected = "((4 4 4) (4 4 4) (4 4 4) (0 0 0) (4 4 4) (1 1 1) (1 1 1) (4 4 4) (54 54 54))";
             collectUntil(() -> sizes.execute().toString().equals(expected));
             assertEquals(expected, sizes.execute().toString());
-            // What is left is in the order it was added, and the tables still take new entries.
-            assertEquals("((#(held) 12345 char symbol) held (#(held) char symbol new 12345))", context.eval(SCHEME, """
-                            (let ((ht (car tables)))
-                              (define (keys) (map (lambda (k) (if (char? k) 'char k)) (hashtable-key-list ht)))
-                              (let ((before (keys)))
-                                (hashtable-set! ht 'new 'new)
-                                (hashtable-delete! ht 12345)
-                                (hashtable-set! ht 12345 2)
-                                (list before (hashtable-ref ht held) (keys))))
-                            """).toString());
+            assertEquals("((#(held) 12345 char symbol) held (#(held) char symbol new 12345))", procedures.getArrayElement(2).execute().toString());
         }
     }
 
@@ -624,9 +628,9 @@ public class SrfiHashTest {
     @Test
     public void weaknessSyntaxChecksItsSymbol() {
         try (Context context = Context.newBuilder(SCHEME).build()) {
-            context.eval(SCHEME, "(import (scheme base) (srfi 126))");
             try {
-                context.eval(SCHEME, "(lambda () (weakness weak-keys))");
+                // Never called: the error is the expander's, before the program runs.
+                context.eval(SCHEME, "(import (scheme base) (srfi 126)) (lambda () (weakness weak-keys))");
                 throw new AssertionError("expanded");
             } catch (org.graalvm.polyglot.PolyglotException e) {
                 assertEquals(true, e.getMessage().contains("no syntax-rules pattern matches"));
