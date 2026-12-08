@@ -890,6 +890,56 @@ follow it or deviate, with the decision below that says why.
     Program 5930's batch no longer reaches it on `main` (6 reruns of its 10
     programs). Not reduced to Truffle alone, so not in docs/upstream.md.
 
+- **A return-type profile set after its callee's compilation (M14-12).**
+  Truffle casts what a non-inlined call returns to the class its target's
+  return-type profile recorded, an exact cast, which the target's code keeps
+  sound by invalidating the profile when it returns another class. Code
+  compiled while the profile is unset never checks it, and a call already
+  running in the interpreter can set it afterwards; then a caller compiled
+  later takes the target's values for that class (docs/upstream.md, "A
+  return-type profile set after its callee's compilation"). It takes a
+  target compiled before any of its calls has returned in the interpreter,
+  while one of its calls runs in the interpreter: what compiling immediately
+  does to a target whose compiled code deoptimizes and then calls it again.
+  The fuzzer's compile mode, seed 1003, program 410: a `guard`'s
+  `%call-with-prompt`, compiled again inside its own prompt, returned
+  `call/cc`'s capture in the interpreter, and a later `guard`'s `()` was
+  taken for a capture, an internal error. Reduced:
+
+  ```scheme
+  (write (guard (e (#t 'caught))
+           (list (guard (x (#t 0)) 0) (call/cc with-exception-handler))))
+  (write (guard (e (#t 'raised)) '()))
+  ```
+
+  - *The compile modes run without return-type speculation*
+    (`engine.ReturnTypeSpeculation=false`, beside `engine.OSR=false`:
+    `bazel/junit.bzl`, tests/driver's `Launch.COMPILE_VM_ARGS`,
+    tests/harness's `COMPILE_VM_ARGS`). What they test, every target's
+    compiled code, doesn't need it; the JIT modes keep it.
+  - *The JIT and the native launcher keep it.* A target is compiled there
+    after hundreds of calls, of which those that returned in the interpreter
+    set its profile first, and a first descent isn't compiled (M9-01, "Continuations").
+    A temporary check at every call site, comparing what compiled code's
+    `instanceof` tests on the call's value say with its class, found no
+    disagreement over 40 of ecraven's programs in the JIT, nor compiled
+    immediately (where profiles out of date were in every program, at
+    calls whose callee was inlined or whose caller was compiled before the
+    profile was set); only in the fuzzer's program. Natively, installing a
+    target's code initializes an unset profile to an invalid one
+    (`SubstrateOptimizedCallTarget.onCodeInstalled`), and the fuzzer's
+    program runs compiled immediately there.
+  - *Rejected.* Return-type speculation off in the launchers too: an
+    experimental option, which an embedder would have to set as well, for a
+    bug the JIT doesn't reach, and it is what folds a call site's capture
+    check (M0-03). A target that declines its
+    compilation until one of its calls has returned in the interpreter
+    (`prepareForCompilation`, as for first descents): a procedure's
+    continuation roots have profiles of their own but share its
+    `prepareForCompilation`, so they would still be compiled unset, and
+    every kind of root (prompts, primitives, escapes) would need the
+    bookkeeping.
+
 ### Continuations: a segmented stack
 
 - `call/cc` returns a `Capture` marker. At each non-tail call site,
