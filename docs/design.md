@@ -2909,7 +2909,7 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     array (after the prologue it holds only the closure), so marks' owners,
     below, and tools' `isSameFrame` (D13, "Ending a guard's frames for
     tools") tell the two apart. Tools see such a frame as a new activation,
-    as 226 does ("like calling a procedure").
+    as an application of the continuation is.
 - *Continuation marks live in the dynamic environment, keyed by frame.* A
   continuation frame, in 226's terms, is a frame waiting at a non-tail call
   site with the tail calls made from it (a trampoline's loop, "Calls and
