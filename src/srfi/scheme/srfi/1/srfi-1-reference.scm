@@ -17,7 +17,8 @@
 ;;;   import one binding of each.
 ;;; - check-arg, :optional and receive, which the code assumes, are defined
 ;;;   below; check-arg calls name their caller with a symbol, for the message.
-;;; - iota parses its optional arguments without let-optionals.
+;;; - iota parses its optional arguments without let-optionals, and its error
+;;;   message names it.
 ;;; - %cdrs, %cars+cdrs and %cars+cdrs+ check for an empty list in a first
 ;;;   pass instead of aborting through call/cc (their comment below).
 ;;; The rest is upstream's, its recursions included: a deep non-tail recursion
@@ -1018,8 +1019,8 @@
 
 
 ;;; We extend MAP to handle arguments of unequal length.
-;;; truffle-scheme: R7RS's map already does, left to right, so it is
-;;; re-exported (see the top of this file).
+;;; truffle-scheme: R7RS's map already does, so it is re-exported (see the
+;;; top of this file).
 ;(define map map-in-order)
 
 
