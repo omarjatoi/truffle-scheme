@@ -1,6 +1,6 @@
 ;; SRFI 160, Homogeneous numeric vector libraries: (srfi 160 u8) (design.md D21, "Homogeneous
 ;; numeric vectors"; docs/srfi.md). The sample implementation's srfi/160/at.sld for the type, from
-;; the SRFI 160 repository (commit f75ac22f63c1, under the SRFI's MIT licence, which
+;; the SRFI 160 repository (commit f75ac22b3b83, under the SRFI's MIT licence, which
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are R7RS's bytevector procedures, re-exported where they mean the same (a
 ;; u8vector is a bytevector), else Java primitives (SrfiVecPrimitives); the rest is

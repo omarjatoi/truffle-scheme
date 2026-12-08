@@ -1,0 +1,18 @@
+# SRFI 160: its repository's tests (tests/srfi/160), of which chibi-tests.scm's count is here, as
+# vendor-srfi found no (srfi 160) of chibi's to run it with (chibi 0.12 has only its sublibraries),
+# and shared-base-tests.scm a check at a time; and ours, every export of each type, from one
+# template (tests/srfi-ours/README.md).
+tests	chibi-tests.scm	108
+file	base-checks.scm	r7rs-program	132
+file	u8.scm	r7rs-program	194
+file	s8.scm	r7rs-program	194
+file	u16.scm	r7rs-program	194
+file	s16.scm	r7rs-program	194
+file	u32.scm	r7rs-program	194
+file	s32.scm	r7rs-program	194
+file	u64.scm	r7rs-program	194
+file	s64.scm	r7rs-program	194
+file	f32.scm	r7rs-program	194
+file	f64.scm	r7rs-program	194
+file	c64.scm	r7rs-program	194
+file	c128.scm	r7rs-program	194

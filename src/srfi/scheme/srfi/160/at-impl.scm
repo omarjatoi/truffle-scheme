@@ -3,7 +3,7 @@
 ;;; SPDX-License-Identifier: MIT
 
 ;;; truffle-scheme (design.md D21, "Homogeneous numeric vectors"): from the SRFI 160
-;;; repository's srfi/160/at-impl.scm (commit f75ac22f63c1, under the SRFI's MIT licence, the notice
+;;; repository's srfi/160/at-impl.scm (commit f75ac22b3b83, under the SRFI's MIT licence, the notice
 ;;; above), included by each (srfi 160 <type>) library. What changed:
 ;;; - The sample's atexpander.sh copies this file once per type, its @s replaced by the type's tag
 ;;;   (s8, ...). Here each @ is %h, once for every type: each library binds the %hvector names to

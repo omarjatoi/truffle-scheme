@@ -1,0 +1,3 @@
+# SRFI 4: its repository's test (tests/srfi/4), a check at a time, run by ours
+# (tests/srfi-ours/README.md).
+file	shared.scm	r7rs-program	194

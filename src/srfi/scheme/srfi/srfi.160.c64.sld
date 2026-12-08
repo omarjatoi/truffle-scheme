@@ -1,6 +1,6 @@
 ;; SRFI 160, Homogeneous numeric vector libraries: (srfi 160 c64) (design.md D21, "Homogeneous
 ;; numeric vectors"; docs/srfi.md). The sample implementation's srfi/160/at.sld for the type, from
-;; the SRFI 160 repository (commit f75ac22f63c1, under the SRFI's MIT licence, which
+;; the SRFI 160 repository (commit f75ac22b3b83, under the SRFI's MIT licence, which
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are Java primitives (SrfiVecPrimitives); the rest is
 ;; 160/at-impl.scm, which each type's library includes over its own procedures, renamed on
