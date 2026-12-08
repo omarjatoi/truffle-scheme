@@ -28,8 +28,9 @@
 ;;;   custom-macro-transformers feature, which (scheme base) doesn't have here (D3).
 ;;; - It includes the portable 148.identifier.scm, not chibi's er-macro-transformer version.
 ;;; - It doesn't import (srfi 26), which nothing here uses.
-;;; - It defines <>, which it exports and the sample leaves unbound (an error, D7), as the
-;;;   auxiliary syntax of its name (SRFI 206), so (srfi 26)'s, if it is that too, is one binding.
+;;; - It doesn't export <>, which the sample exports without defining it (D7 makes that an
+;;;   error), and whose binding SRFI 148 makes (srfi 26)'s: (srfi 26) leaves it unbound, its
+;;;   macros' literal, so a program's <> is unbound too, which the literals here match.
 
 (define-library (srfi 148)
   (export em-syntax-rules
@@ -169,17 +170,13 @@
 	  
 	  ;; Auxiliary syntax
 	  =>
-	  <>
 	  ...)
   (import (except (scheme base)
 		  define-syntax
 		  let-syntax
 		  letrec-syntax
 		  syntax-rules)
-	  (srfi 147)
-	  (srfi 206))
-  ;; The sample exports <> without defining it.
-  (begin (define-auxiliary-syntax <>))
+	  (srfi 147))
   (include "148/148.identifier.scm")
   (include "148/148.scm"
 	   "148/148.macros.scm"))
