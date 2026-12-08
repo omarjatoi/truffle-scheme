@@ -2800,10 +2800,10 @@ list below missed it.
     one), an error on its second line located there; a `#!fold-case` first
     line still folds case; docs/usage.md shows a script, in a block
     `//tests:readme` runs; a diff test if chibi skips the line too.
-- [ ] **M15-05 · The R7RS re-exports**
+- [x] **M15-05 · The R7RS re-exports**
   - Depends on M15-03. D21's class b, beside M15-01's 16 and 244: `(srfi
     6)`, `(srfi 9)`, `(srfi 11)`, `(srfi 23)`, `(srfi 34)`, `(srfi 38)`
-    (R7RS's `write` and `read` as `write-with-shared-structure`, `write/ss`,
+    (R7RS's `write-shared` and `read` as `write-with-shared-structure`, `write/ss`,
     `read-with-shared-structure`, `read/ss`), `(srfi 39)`, `(srfi 45)`
     (`lazy` for `delay-force`, and `eager`, which always makes a new
     promise), `(srfi 46)`, `(srfi 87)` and `(srfi 98)`. 0, 30 and 62 are

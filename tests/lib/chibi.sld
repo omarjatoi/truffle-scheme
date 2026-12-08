@@ -64,7 +64,9 @@
           ;; chibi's R5RS names, which SRFI 1's test uses.
           exact->inexact inexact->exact
           ;; chibi's exceptions, as far as SRFI 69's test makes one and reads its kind.
-          make-exception exception-kind)
+          make-exception exception-kind
+          ;; chibi's string ports, which SRFI 38's test uses.
+          call-with-input-string call-with-output-string)
   (begin
     (define-record-type exception
       (make-exception kind message irritants procedure source)
@@ -73,4 +75,10 @@
       (message exception-message)
       (irritants exception-irritants)
       (procedure exception-procedure)
-      (source exception-source))))
+      (source exception-source))
+    (define (call-with-input-string string proc)
+      (proc (open-input-string string)))
+    (define (call-with-output-string proc)
+      (let ((port (open-output-string)))
+        (proc port)
+        (get-output-string port)))))

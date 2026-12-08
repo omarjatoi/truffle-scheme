@@ -140,20 +140,31 @@ Don't edit it by hand.
 |---|---|---:|---:|---:|
 | SRFI 1 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 178 | 178 | 0 |
 | SRFI 2 | `test.sld` (chibi-test), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
+| SRFI 6 | `test.scm` (r7rs-program) | 11 | 11 | 0 |
 | SRFI 8 | `receive.scm` (r7rs-program) | 15 | 15 | 0 |
+| SRFI 9 | `test.scm` (r7rs-program) | 9 | 9 | 0 |
+| SRFI 11 | `test.scm` (r7rs-program) | 7 | 7 | 0 |
 | SRFI 13 | `api.scm` (r7rs-program) | 229 | 229 | 0 |
 | SRFI 14 | `test.sld` (chibi-test), `standard-sets.scm` (r7rs-program), `api.scm` (r7rs-program), `departures.scm` (r7rs-program) | 225 | 225 | 0 |
 | SRFI 16 | `test.sld` (chibi-test) | 7 | 7 | 0 |
+| SRFI 23 | `test.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 26 | `cut-check.scm` (r7rs-program), `specialize.scm` (r7rs-program) | 20 | 20 | 0 |
 | SRFI 27 | `conftest.scm` (r7rs-program), `mrg32k3a.scm` (r7rs-program) | 68 | 68 | 0 |
 | SRFI 31 | `rec.scm` (r7rs-program) | 14 | 14 | 0 |
+| SRFI 34 | `test.scm` (r7rs-program) | 12 | 12 | 0 |
+| SRFI 38 | `test.sld` (chibi-test) | 54 | 54 | 0 |
+| SRFI 39 | `test.scm` (r7rs-program) | 13 | 13 | 0 |
 | SRFI 43 | `vectors.scm` (r7rs-program) | 117 | 117 | 0 |
+| SRFI 45 | `test.scm` (r7rs-program) | 27 | 27 | 0 |
+| SRFI 46 | `test.scm` (r7rs-program) | 12 | 12 | 0 |
 | SRFI 51 | `rest-values.scm` (r7rs-program) | 59 | 59 | 0 |
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
 | SRFI 69 | `test.sld` (chibi-test) | 85 | 85 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 86 | `mu-and-nu.scm` (r7rs-program) | 46 | 46 | 0 |
+| SRFI 87 | `test.scm` (r7rs-program) | 8 | 8 | 0 |
 | SRFI 95 | `chibi.scm` (r7rs-program), `sort.scm` (r7rs-program), `merge.scm` (r7rs-program) | 84 | 84 | 0 |
+| SRFI 98 | `test.scm` (r7rs-program) | 7 | 7 | 0 |
 | SRFI 101 | `srfi-101-tests.sls` (r6rs-program), `api.scm` (r7rs-program), `shapes.scm` (r7rs-program), `quote.scm` (r7rs-program) | 86 | 86 | 0 |
 | SRFI 111 | `boxes.scm` (r7rs-program) | 22 | 22 | 0 |
 | SRFI 116 | `srfi-116-test.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
@@ -193,7 +204,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **13383** | **13382** | **1** |
+| **Total** | | **13548** | **13547** | **1** |
 <!-- srfi-tests:end -->
 
 ## The survey
@@ -231,7 +242,7 @@ Don't edit it by hand.
 | 35 | Conditions | a | REC | S | `conditions` | yes |  | Condition types over records; `condition?` and the `&error`/`&message` types also recognize D8's error objects (decided in the task). |
 | 36 | I/O Conditions | a | REC | S | — |  |  | I/O condition types after 35; D8's file and read errors are instances. |
 | 37 | args-fold: a program argument processor | a | MISC | S | `args-fold` |  |  | `args-fold`; sample implementation. |
-| 38 | External Representation for Data With Shared Structure | b | INF | — | `with-shared-structure` | yes |  | R7RS's `write` and `read` handle datum labels: `(srfi 38)` renames them (`write-with-shared-structure`, `write/ss`, `read-with-shared-structure`, `read/ss`). |
+| 38 | External Representation for Data With Shared Structure | b | INF | — | `with-shared-structure` | yes |  | R7RS's `write-shared` and `read` handle datum labels: `(srfi 38)` renames `read` (`read-with-shared-structure`, `read/ss`) and defines `write-with-shared-structure` and `write/ss` as `write-shared`, whose optional third argument, true, labels only cycles, as chibi's does. |
 | 39 | Parameter objects | b | INF | — | `parameters` | yes |  | R7RS's `make-parameter`, `parameterize`; re-export. |
 | 41 | Streams | a | GEN | S | `streams` | yes | yes | Streams over R7RS's `delay-force` (= SRFI 45's `lazy`); sublibraries `(srfi 41 primitive)`, `(srfi 41 derived)`. Must run in constant space (rule 5): `//tests:space` cases. |
 | 42 | Eager Comprehensions | a | SYN | S | `eager-comprehensions` |  |  | Eager comprehensions: a large `syntax-rules` sample implementation, a test of the expander's speed on deep macros. |
