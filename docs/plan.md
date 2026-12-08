@@ -3471,3 +3471,490 @@ report's subset, and `bench-check`); every torture mode passes;
 `docs/benchmarks.md` and `bench/thresholds.json` regenerated on the final
 M16 code; both suites pass in every mode, including through the native
 launcher.
+
+## M17 · Performance
+
+What M13's exit report (`docs/benchmarks.md` at `09cf60184b4f`, #355)
+leaves between us and the fastest implementations; the performance
+follow-ups that M14's and M15's "Not here" left to a later milestone
+(#319's `exact-integer-sqrt` in `pi`, #313's entry per procedure, #312's
+inlining budget, #306's re-run of a report outlier; #322's `peval` under
+the typed calls matters only if M13-10's calls come back) and other PRs'
+(#332's `expt` and `lcm`, M9-01's compile hold retrying about 200 times a
+second); and the maintainer's call on libgraal's isolates (M14-02).
+Geometric mean ×fastest over ecraven's 57 programs: the JIT's first
+iteration 4.05 and steady state 1.55, the native launcher's 2.86 and 1.86
+(3.19 with its start-up and exit), the interpreter 44.6; Chez 1.21, Racket
+2.12. Median peak RSS: the JIT 948 MB, the native
+launcher 195 (Chez 50, Racket 150). The largest gap is the JIT's warm-up:
+its first iteration is 2.6 times its steady state on the geometric mean,
+the native launcher's 1.5.
+
+Every task starts with an investigation, since no cause is known yet:
+profile, name the cause, then fix it or record it as a known cost. The
+tools are bench/README.md's ("Where the slowest programs spend their
+time"): `--cpusampler` (with `--cpusampler.Delay` past the first
+iterations, and `--cpusampler.ShowTiers=true` for a first iteration),
+`--engine.TraceCompilation` and `--engine.TraceCompilationDetails`,
+`--compiler.TraceInlining`, JFR's allocation and execution samples, the
+collector's log, and a compilation's final schedule as text or in IGV
+(`-Djdk.graal.Dump=Truffle:1`); natively, macOS's `sample` on an
+executable whose library keeps its symbols, `--vm.XX:+PrintGC` and
+`--vm.XX:+TraceCodeCache` (design.md D17, "The native launcher's steady
+state"). The hypotheses below come from the programs' sources
+(`bench/r7rs-ecraven/src/`), the runtime and earlier profiles; they aren't
+measured causes. A task whose profile names another cause says so in its
+PR, and changes the later tasks of this plan that depend on it.
+
+Performance comes first on the JIT and the native launcher (design.md's
+preamble); a trade that slows the interpreter for them is acceptable, but
+the interpreter must not become slow, so a change that costs `bench-check`'s
+interpreter cases more than 10% says so and why. Each change is measured
+as M13's and M14's were: copies of each build (bench/README.md
+"Thresholds": a build in the workspace can remove another's outputs),
+interleaved in a rotating order with an A/A pair, a fresh process per
+run, the report's counts and `-Xmx2g` (`--vm.Xmx2g` natively), the first
+iteration, the steady state and peak RSS, the JIT and the native launcher;
+the 1-minute load read at each run's start and every second while it runs,
+and a run that passed 10 left out. `bench-check` passes, and a change that
+moves performance on purpose commits new thresholds and says why. Not
+re-proposed without new evidence (design.md's measured-and-not-kept and
+rejected entries): one mutable `TailCall` per context, the trampoline's
+argument array reused, a tail call's arguments in the procedure's own
+array, an entry per procedure as M13-04 built it, the second tail call
+peeled out of every trampoline's loop, caches that keep their entries past
+their limit, a larger inlining expansion budget, calls that name the
+callee's root class (M13-10), `memq` and `assv` walks compiled with their
+callers (M13-08), experimental engine options as launcher defaults
+(M8-03), the AOT cache trained on the interpreter (M10-02), compact
+object headers and the JVM's other collectors (M8-05, M11-10), a smaller
+young generation, a default maximum heap and fewer compiler threads
+(M14-02), the native launcher's other collection policies, G1,
+`-H:MaxSurvivorSpaces=1` and `-O3` as they were measured (M12-04, M13), a
+1 GB minimum heap (#189), and a Newton reciprocal or Burnikel-Ziegler
+below the JDK's thresholds (M13-06).
+
+The *(early)* tasks run while M15 and M16 do, one at a time, as the
+coordinator schedules them: a benchmark needs the machine at a 1-minute
+load of 10 or less, so no two M17 measurements run at once, nor an M17
+measurement beside an M15 or M16 one. A task that changes a file an open
+M15 task names waits for it (M15's "Areas"). M17-05 and M17-07 change the
+call path and continuations, which M16's audit of the runtime's shared
+mutable state covers: each lands before M16's decision PR opens, or after
+it merges. Not here: the SRFIs' own speed (M15's, "What a SRFI's import
+costs"); threads, and what a single-threaded program pays for them
+(M16's); Oracle GraalVM's features (profile-guided optimization, G1 in the
+native image, the auxiliary engine cache); a new library, such as GMP for
+the bignums (AGENTS.md "Never"); a GraalVM or Truffle version change;
+targets for the interpreter alone; R7RS-large; build and test plumbing;
+and the CI image (#232), the maintainer's. Upstream issues are never filed
+or commented on from here: docs/upstream.md only.
+
+- [ ] **M17-01 · Where the first iteration goes, JIT and native** *(early)*
+  - The report: the JIT's first iteration 4.05 ×fastest against its
+    steady state's 1.55, the native launcher's 2.86 against 1.86. First
+    iteration over steady state, by program: on the JIT `fft` 21, `sum1`
+    10, `ray` 9.6, `nucleic` 6.1, `chudnovsky` 6.0, `wc`, `sumfp` and
+    `triangl` 5.0; natively `ray` 3.8, `fft` 3.5, `nucleic` 3.3, `sumfp`
+    3.0, `dynamic` 2.6. The worst first iterations ×fastest: on the JIT
+    `pi` 24.3, `chudnovsky` 24.1, `compiler` 16.4, `matrix` 10.4,
+    `dynamic` 9.2, `maze` 9.1; natively `compiler` 16.3, `dynamic` 8.7,
+    `matrix` 7.9, `pi` 7.4.
+  - Known: M8-03 found the time until compiled code runs, not
+    deoptimizations (0 to 13 a program), and started the warm-up thread
+    (design.md D17, "The JIT warm-up"); M9-03 and M10-02 found HotSpot
+    compiling the bytecode interpreter's `continueAt` 2-9 times in a first
+    iteration, 75-245 ms each, again at each instruction its profile
+    hadn't seen; M12-05 counted `compiler`'s 748 compilations over three
+    iterations (17 s of compiler threads' time), which more compiler
+    threads didn't shorten.
+  - Hypotheses: (a) on the JVM, the host's warm-up of the interpreter's
+    own code, which the native launcher doesn't pay (its interpreter is
+    compiled ahead of time), so the JIT's first iteration over the native
+    launcher's, 1.42 on the geometric mean, bounds it; (b) loops in a
+    procedure entered once, interpreted until on-stack replacement on
+    either launcher (`fft`, `sum1`, `ray`, `sumfp`, `triangl`: long first
+    iterations, short steady states; M8-03's `OSRCompilationThreshold` of
+    10,240 gave `sumfp` 0.61 and `fft` 0.83); (c) programs of many
+    procedures waiting for Truffle's compilations in turn (`compiler`,
+    `dynamic`, `matrix`, `peval`, `scheme`); (d) the compile hold's
+    retries taking compiler threads' time (M17-03); (e) natively, what the
+    process adds besides the first iteration: "with start-up" adds 0.74 s
+    to `mperm`, 0.20 to `compiler` and 0.10 to `wc` and `read1`, against
+    0.02-0.05 elsewhere, which suggests an exit that waits for something
+    proportional to the heap or to compilations in flight.
+  - **Done when** bench/README.md has, for each program whose first
+    iteration is at least twice its steady state on either launcher, and
+    for the worst first iterations above, where the first iteration's time
+    goes, measured: guest code interpreted, compiled at the first tier and
+    at the last (`--cpusampler.ShowTiers=true`); on the JVM the host's
+    time in `continueAt` before and after libgraal compiles it, and its
+    compilations and traps (JFR's `jdk.Compilation` and
+    `jdk.Deoptimization`); Truffle's compilations queued, done, retried
+    and invalidated before the first iteration ends; the collections; and
+    natively the start-up's and the exit's parts of "with start-up". The
+    geometric means' gaps (the JIT's first iteration against the native
+    launcher's, and each against its steady state) are split among those
+    causes, and M17-02's candidates ranked by what each could save,
+    estimated from these numbers. No code changes are needed.
+- [ ] **M17-02 · Shorter first iterations** *(early)*
+  - Depends on M17-01. Candidates where M17-01 finds their cause,
+    GraalVM's and Truffle's mechanisms first:
+    - The host's warm-up, on the JVM: the warm-up thread running the
+      instructions the programs' first iterations reach that its procedure
+      doesn't (M10-02's traps), without holding a core longer (M8-03's
+      larger warm-up gained less); `@InliningCutoff` on more of the paths
+      that `continueAt` inlines (M10-02's call path: each compilation of it
+      8-50% shorter); the AOT cache's profiles only with evidence against
+      M10-02's (the JIT's first iteration 0.99).
+    - On-stack replacement sooner, on both launchers, without an
+      experimental option as a launcher default (M8-03's reason for
+      rejecting them: a D17 decision first if the launcher is to accept
+      one), for instance through what the language reports to Truffle's
+      loop counters, where the Bytecode DSL lets it.
+    - Fewer or smaller compilations before compiled code runs, for programs
+      of many procedures: what M17-01 finds the queue spends its time on
+      (first-tier compilations later recompiled, splits that double a
+      compilation, `--engine.TraceSplitting`).
+    - The native launcher's exit, where M17-01 finds it waits.
+  - **Done when** each candidate M17-01 ranks is measured (the report's
+    programs at its counts, 3 iterations in a process, interleaved with an
+    A/A pair: the first iteration, the steady state, the whole process and
+    peak RSS, JIT and native launcher) and kept, or recorded in design.md
+    D17 ("The JIT warm-up", or the native launcher's sections) with its
+    numbers; a kept change that costs the steady state says why in D17;
+    `bench-check` passes, `startup` included.
+- [ ] **M17-03 · The compile hold's retries** *(early)*
+  - M9-01 (design.md "A first descent isn't compiled"): while 8 or more
+    interpreted frames wait in a call site's first descent, the procedure's
+    `prepareForCompilation` declines, and Truffle retries its compilation
+    on a later call. `--engine.TraceCompilationDetails` counted 606
+    retryable bailouts in about 3 s of a deep recursion (docs/upstream.md,
+    "Where we hit it" of the libgraal stack-trace entry), about 200 a
+    second, each queued and started on a compiler thread (on the JVM, in a
+    libgraal isolate) before it is declined. What that costs isn't
+    measured: compiler threads' time that other compilations wait for,
+    isolates kept alive (M14-01: 25-40 MB each, ended after 10 s idle), a
+    first iteration's later compilations.
+  - Candidates: a declined procedure not queued again until its descent
+    has come back, if Truffle lets the language defer it; Truffle's own
+    back-off for a retried compilation, if it has one; otherwise a
+    docs/upstream.md entry (the feature's text, not filed).
+  - **Done when** the retries are counted on the report's programs and on
+    `tests/spec`'s and `tests/space`'s deep recursions, JIT and native,
+    with the compiler threads' time they take; and a change is kept, with
+    a test that counts a deep recursion's retries and interleaved A/B runs
+    (the report's programs' first iterations and steady states, the deep
+    recursions' times and peak RSS, JIT and native), every torture mode
+    passing, or design.md's M9-01 entry records the cost with its numbers.
+- [ ] **M17-04 · Where the steady-state outliers spend their time** *(early)*
+  - The report's worst steady states ×fastest, JIT / native: `compiler`
+    6.6 / 7.3, `cpstak` 5.4 / 6.1 (Racket 1.3), `matrix` 4.4 / 4.1,
+    `sboyer` 4.3 / 5.3, `graphs` 3.2 / 3.4, `nboyer` 3.2 / 3.6, `peval`
+    3.0 / 3.7, `ctak` 2.8 / 3.0, `browse` 2.6 / 3.6, `deriv` 2.5 / 3.0.
+    And on the JIT alone, slower than the native launcher's steady state:
+    `fibfp` 2.33 times, `tak` 2.03, `fib` 1.74, `ack` 1.44. M12-05 and
+    M13-08 profiled some of them before M13's changes (bench/README.md);
+    M13-04 changed what `sboyer`, `graphs` and `ctak` allocate.
+  - Hypotheses, a cause each, which the tasks after this one take:
+    - A request that crosses a trampoline loop's back edge (M17-05):
+      `cpstak` (76.6 GB an iteration in JFR's allocation samples after
+      M13-04: the closures and argument arrays of its one OSR-compiled
+      loop), `graphs` (9.6 GB), `matrix`'s chains of tail calls.
+    - Calls Truffle doesn't inline (M17-06): recursions cut at the
+      inlining recursion depth and large procedures at the inlining
+      budget, each such call allocating its argument array on HotSpot,
+      where the native image passes the arguments themselves (D17,
+      M14-02's item 3): `fib`, `tak`, `ack` and `fibfp` on the JVM;
+      `sboyer` and `nboyer` (`rewrite`, `one-way-unify1`), `compiler`
+      (`gen-call`, 18,800 nodes and 151 calls not inlined), `peval`,
+      `deriv`.
+    - Continuations (M17-07): `ctak` and `fibc` call `call/cc` in every
+      call.
+    - Association and property lists walked behind a primitive's
+      boundary: `compiler`'s `declaration-value` (8-10% of its samples),
+      `browse`'s and `sboyer`'s property lists (`assq`), `peval`'s
+      environments; natively compiled ahead of time without a profile
+      (M17-09).
+  - **Done when** bench/README.md has, for each program above, its steady
+    state's profile on the JVM and natively: the CPU sampler's hottest
+    procedures, JFR's allocation by type and site per iteration, the
+    collections' share, natively `sample`'s split (D17's M12-04 way), and
+    the hottest compilations read as final schedules (the calls not
+    inlined, the allocations, the boundaries); each program's cause named,
+    confirming or replacing the hypotheses; and M17-05 to M17-07 updated in
+    this plan where the profiles say otherwise. No code changes are
+    needed.
+- [ ] **M17-05 · Requests that cross a trampoline loop's back edge** *(early)*
+  - Depends on M17-04. `cpstak` takes 8.27 s in the JIT's steady state
+    against Chez's 1.54 and Racket's 2.00. Its 815 million tail calls an
+    iteration (M12-05) run in one trampoline loop, compiled by on-stack
+    replacement, with its five procedures inlined. Each still allocates a
+    closure (as Chez does) and an argument array, which crosses the loop's
+    back edge. The hypothesis: the loop carries the request in a phi, so
+    partial escape analysis materializes it on every iteration, though
+    the callee that made it was inlined. `graphs` and `matrix` have the
+    same shape in continuation-passing code, and `matrix`'s chains keep
+    only their first request virtual (M13-08).
+  - Rejected already (design.md "Calls and tail calls", "Calls Truffle
+    doesn't inline"): one mutable `TailCall`; the loop's array reused
+    (copying a virtual array into a real one materializes it); the
+    arguments in the procedure's own array; the second tail call peeled at
+    every site. Not tried: the loop carrying the procedure and its
+    arguments as separate values (a local of the trampoline's frame each,
+    for the arities the site has seen), so that an inlined callee's
+    request is read element by element at the back edge and its array
+    stays virtual; and peeling only at sites whose tail calls come back
+    in chains (M13-08's note).
+  - A design.md decision ("Calls and tail calls") first, in a PR of its
+    own, if the protocol changes. Rules 3 and 5 hold: a frame's copy shares
+    nothing that is mutated, and tail calls stay in constant space
+    (`tests/spec/tail-*`, `tests/space`).
+  - **Done when** the hottest loop's final schedule shows what crosses its
+    back edge, before and after; JFR's allocation per iteration for
+    `cpstak`, `graphs`, `matrix`, `ctak`, `fibc` and `deriv`, before and
+    after; the change is measured with an A/A pair (those programs and
+    `compiler`, `peval` and `dynamic`, which M13-08's peeling cost; JIT
+    and native, first iteration and steady state) and kept, or recorded in
+    design.md with its numbers; every torture mode passes; `bench-check`
+    passes.
+- [ ] **M17-06 · Calls Truffle doesn't inline** *(early)*
+  - Depends on M17-04. On HotSpot a call that Truffle doesn't inline
+    passes its argument array to the callee's compiled code, so each one
+    allocates it: `fib` 7.48 GB an iteration, 7.39 of it `Object[]`
+    (D17, M14-02's item 3). The native image's compiled calls pass the
+    arguments themselves (SubstrateVM's calling convention), and `fib`
+    allocates 23 MB in all there. That is the likeliest reason `fib`,
+    `tak`, `ack` and `fibfp` take 1.4 to 2.3 times as long in the JIT's
+    steady state as natively. It is also why the JIT touches its whole
+    young generation where the native launcher never collects (M14-01:
+    about 500 MB of eden each for `tak`, `takl`, `ntakl`, `fibfp`, `ack`,
+    `sum`, `sumfp` and `fft`). Which calls aren't inlined is ours: a
+    recursion past `compiler.InliningRecursionDepth` (`fib`'s compilation
+    inlines itself to a depth of 2 and cuts the 8 calls below), and large
+    procedures at the inlining budget (`compiler`'s `gen-call`,
+    `dynamic`'s `ast-gen`), which also cost `sboyer`, `nboyer`,
+    `compiler` and `peval` on both launchers.
+  - Hypothesis: a call site's compiled path (its capture check, the stack
+    budget, the trampoline and its caches, the bytecode index) counts
+    against Truffle's inlining budget at every site, so a smaller path
+    inlines further. Candidates: that smaller path; #313's entry per
+    procedure with its compile volume brought down (a first tier that
+    inlines it, or one compilation for both uses), which alone was worth
+    `sboyer` 0.89 and `graphs` 0.81 and cost `compiler` 1.21 for its
+    twice as many compilations; Truffle's recursion depth and budgets
+    only through a D17 decision on the launcher's engine options (M8-03,
+    M13-07, M13-08); and, for what is HotSpot's own, a docs/upstream.md
+    entry (Truffle's HotSpot runtime passing an array where SubstrateVM's
+    passes the arguments), not filed.
+  - **Done when** the hottest compilations of `fib`, `tak`, `ack`,
+    `sboyer`, `nboyer`, `compiler` and `peval` have their inlining
+    decisions recorded (`--compiler.TraceInlining`: inlined, cut off, and
+    why), with the nodes a call site costs in a compiled graph; each
+    candidate is measured with an A/A pair (JIT and native, first
+    iteration, steady state, peak RSS, and JFR's allocation per iteration)
+    and kept, or recorded in design.md with its numbers; every torture
+    mode passes; `bench-check` passes.
+- [ ] **M17-07 · `ctak` and `fibc`: a capture in every call** *(early)*
+  - Depends on M17-04. `ctak` takes 2.8 / 3.0 ×fastest in the steady
+    state (JIT / native), `fibc` 2.5 / 2.4, and `fibc`'s first iteration
+    8.0 / 4.4. Each call calls `call/cc`, then passes its `k` down
+    (`ctak-aux`'s and `fibc`'s parameter) or calls it to return (`(k z)`,
+    `(c 0)`, `addc`'s `(k x)`).
+  - Hypotheses: whether `EscapeAnalysis` makes these `%call/ec` (M5-04:
+    each `k` is only called or passed to a once-defined global's
+    parameter, so they may qualify), and then what a prompt and an escape
+    cost when the escape crosses calls Truffle didn't inline (a Java
+    exception through compiled frames); or, where a capture is full, the
+    segments it suspends and copies (rule 3). M13-07 found `fibc`'s
+    last-tier compilation at the inlining expansion budget.
+  - **Done when** bench/README.md records which of the two programs'
+    captures compile to `%call/ec`, and what an iteration spends capturing,
+    escaping and resuming (the CPU sampler, JFR, the final schedules of
+    the hottest compilations); a fix is kept with a test (a capture's kind
+    in `EscapeCallCCTest` or a class of its own, every torture mode
+    passing) and measured
+    with an A/A pair (`ctak`, `fibc`, `puzzle`, `quicksort`, `maze`, and
+    the deep recursions of `tests/spec`, JIT and native, first iteration
+    and steady state), or design.md's continuations section records the
+    cost with its numbers; a change to D12's strategy is a design.md
+    decision first, in a PR of its own.
+- [ ] **M17-08 · The native launcher's collector for large live heaps** *(early)*
+  - The native launcher's steady state over the JIT's: `paraffins` 5.7,
+    `mperm` 3.1, `earley` 3.0, `gcbench` 1.9, `sboyer` 1.2, `nboyer` 1.1;
+    `earley`'s native first iteration is 5.7 ×fastest where the JIT's
+    steady state is 1.6. D17 ("Not changed: the collector, for programs
+    that keep a large heap") found them collecting: `earley` 41 s of
+    about 50 at `--vm.Xmx2g` over 5 iterations, 57% of its profile in
+    `GreyToBlackObjRefVisitor`. The default policy, `Adaptive2`, starts
+    eden at 48 MB, grows it at most 10% a collection, and tenures after no
+    fewer than 7 young collections. `BySpaceAndTime` at `--vm.Xmx2g` took
+    `earley` from 8.18 s to 3.18, `paraffins` 0.76 to 0.30 and `sboyer`
+    3.24 to 2.04, but `nboyer` 4.27 to 4.82, and a program that allocates
+    moderately peaks 130 to 300 MB higher (`divrec` 167 → 319 MB), so it
+    isn't the default.
+  - Candidates not measured there: `Adaptive2`'s own parameters (its
+    initial eden, its growth, its tenuring age, its time ratio), where
+    the image's `--vm.XX:PrintFlags=` lists them, as launcher defaults
+    that the user's `--vm.` options replace (D17, "VM options") or as the
+    image's build-time defaults; and `BySpaceAndTime` with a young
+    generation sized from the heap a program has used rather than its
+    maximum, if a runtime option sizes it. If none gives the large heaps
+    their time without costing a moderate program its memory, the trade
+    is the maintainer's: `BySpaceAndTime` as the native launcher's default,
+    with its numbers, recorded as M17-11's call is.
+  - **Done when** each candidate is measured as D17's tables were (the
+    report's programs at its counts, without and with `--vm.Xmx2g`,
+    interleaved with an A/A pair: steady state, first iteration, peak RSS,
+    the collections' count and time) and kept as a default the user's
+    options override (`//tests:launcher_vm_native` checks it, and
+    docs/usage.md's "Choosing a garbage collector" says so), or recorded
+    in D17 with its numbers; the maintainer's call, if it comes to one, is
+    recorded in D17 with its date.
+- [ ] **M17-09 · The native launcher's other steady-state gaps** *(early)*
+  - The native launcher's steady state over the JIT's, past the collector's
+    programs: `sum1` and `tail` 2.3, `cat` 1.9, `equal` 1.8, `mbrotZ` 1.7,
+    `array1` 1.7, `conform` 1.5, `nucleic` 1.5, `string` 1.5, `dynamic`
+    1.5, `browse` 1.4, `scheme` 1.4, `peval` 1.2. D17's M12-04 and M13-08
+    sampled others and found three causes: Java code behind a
+    `@TruffleBoundary`, which the image compiles ahead of time without
+    HotSpot's profiles, inlining and intrinsics (`memq` and `assv`: 11% of
+    `compiler`, 16% of `dynamic`); collections under `Adaptive2`
+    (`dynamic` 116 against the JVM's 12 over 10 iterations); and the
+    runtime-compiled code itself.
+  - Hypotheses: Java loops behind boundaries, by program: the ports'
+    reading and writing (`cat`, `tail`, `wc`, `sum1`, `read1`), `equal?`
+    (`equal`), string operations (`string`), complex arithmetic
+    (`mbrotZ`), the list walks (`dynamic`, `browse`, `compiler`, `peval`).
+    Measured and not kept: the walks compiled with their callers (M13-08).
+    Not tried: such a loop as a Truffle root of its own, compiled at run
+    time with its own profile and called rather than inlined.
+  - **Done when** each program's native gap is sampled (`sample` on an
+    image that keeps its symbols, at a 1-minute load under 10, as M13-08's
+    were) and attributed in D17 ("The native launcher's steady state");
+    the largest causes are fixed with a test and measured with an A/A pair
+    (native and JIT, first iteration and steady state), or recorded there
+    with their numbers.
+- [ ] **M17-10 · Bignums: square roots, powers and overflow** *(early)*
+  - `pi` takes 7.1 / 5.1 ×fastest in the steady state (JIT / native) and
+    24.3 / 7.4 in the first iteration, `chudnovsky` 3.9 / 4.0 and 24.1 /
+    6.6. Guile, the fastest, uses GMP, which isn't a library we add. Since
+    M13-06's division, `exact-integer-sqrt` is the larger part of `pi`
+    (37% of JFR's samples, division 33%): #319 measured Zimmermann's
+    Karatsuba square root on our division at 0.83-1.02 times the JDK's
+    time up to 104 digits and 0.57-0.73 at 125-208. `chudnovsky` spends
+    36% in our generic arithmetic behind its boundaries
+    (`Arithmetic.real` and `apply`, `SBigInteger.normalize`). #332: `expt`
+    squares where `BigInteger.pow` shifts a power of two, so `(expt 2 n)`
+    for a billion-bit result takes minutes, which is why nothing tests the
+    `*` path's overflow end to end; and `lcm` and the rational comparisons
+    (cross-multiplication) can overflow `BigInteger` too, and don't report
+    it as M14-08's error yet. The JIT's first iterations are M17-01's: the
+    interpreter's, until the arithmetic is compiled. Numbers area only
+    (AGENTS.md "Areas").
+  - **Done when** the square root and the power are taken where measured
+    faster (`exact-integer-sqrt` by size, `expt` of an exact integer by
+    `BigInteger.pow` or ours), with `NumbersTest` checks against
+    `BigInteger.sqrt` and `BigInteger.pow` on random operands at and
+    around each threshold, and the thresholds recorded in design.md D1;
+    `lcm` and the rational comparisons report a result past the limit as
+    M14-08's error, with a test that builds its operand with `expt`;
+    `chudnovsky`'s generic arithmetic is profiled, and what is ours fixed
+    or recorded in D1; `pi`, `chudnovsky` and `bench-check` measured JIT
+    and native with an A/A pair.
+- [ ] **M17-11 · Two compiler threads per libgraal isolate: the maintainer's call** *(early)*
+  - D17 (M14-02): `-XX:JVMCIThreadsPerNativeLibraryRuntime=2` takes the
+    JIT's median peak RSS from 946 MB to 860, for a first iteration 1.010
+    times and a steady state 1.017 on the geometric mean (the A/A pair's
+    1.000 and 0.997), and 1.074 and 1.032 on the 16 programs that compile
+    the most (`slatex` 1.14-1.23, `chudnovsky` 1.21, `parsing`'s first
+    iteration 1.23). D17's rule for a launcher default (the JIT's first
+    iteration and steady state don't pay for it) rejects it, so it is a
+    user's option in docs/usage.md. Whether the launcher takes it anyway
+    is the maintainer's call, pending since M14-02. A decision, not a
+    change: an agent puts the numbers to the maintainer (re-measured if
+    M17-02's warm-up changes have landed, since they may change its cost),
+    and waits for the answer.
+  - **Done when** the maintainer's call is recorded in D17 with its date;
+    if the launcher takes it, the user's own
+    `--vm.XX:JVMCIThreadsPerNativeLibraryRuntime` replaces it
+    (`//tests:launcher_vm` checks both), docs/usage.md says so, and the PR
+    has the `bench-report` memory table and an interleaved A/B with an A/A
+    pair (first iteration, steady state, peak RSS); if not, D17's note
+    alone changes.
+- [ ] **M17-12 · The native launcher's memory** *(early)*
+  - Its median peak RSS is 195 MB (Racket 150, Guile 120, Chez 50).
+    M14-01 split `primes`' 154 MB into its heap and image heap (73), its
+    compilation isolate (64: one for all its compiler threads,
+    `CompileInIsolates`), and libraries and stacks (15); `fib`'s 103 into
+    55, 31 and 14. Fewer Truffle compiler threads saved 7 MB of the median
+    and cost the first iteration 1.4% (rejected, M14-02's item 6). Not
+    looked at yet: what the compilation isolate keeps (its heap per
+    compiler thread, what Graal caches between compilations, what it gives
+    back when compiler threads end idle), how much of the image heap a
+    run touches (the pre-initialized context and the prelude image), and
+    `Adaptive2`'s first eden of 48 MB against what a moderate program
+    needs (M17-08 tunes the policy for large heaps; this is the median
+    program).
+  - **Done when** D17 records the native launcher's peak RSS by region
+    for the median program and the programs that compile the most
+    (`compiler`, `slatex`, `scheme`), as M14-01's table did (`vmmap`
+    snapshots), each region classed as ours or GraalVM's sizing; the
+    candidates (the image's and the compilation isolate's options, what
+    the language keeps in the image heap) are measured with an A/A pair
+    (peak RSS, first iteration, steady state) and kept, or recorded with
+    their numbers.
+- [ ] **M17-13 · The report's noise: rounds and re-runs** *(early)*
+  - The report runs each program once per implementation, and says that
+    differences under 2x are within the noise: M13's exit re-ran ten
+    programs three times and found most of their slowdowns were the load
+    (`maze`'s JIT steady state 1.66 → 0.99 times M12's), and 9 of the 57
+    programs' JIT runs passed a load of 10. #306's follow-up: re-run a
+    program whose time is far from its other runs'. M17's exit compares
+    geometric means within a few percent, so its runs need more than one
+    sample each.
+  - **Done when** `bench-report` can run our launchers' programs in several
+    rounds, interleaved, and report each one's median (`--rounds N`, or
+    the like), re-running a run during which the load passed 10 until one
+    doesn't or a limit is reached, and saying in its Conditions how many
+    were re-run; with a test of the harness (`//tests:tools` or a Python
+    test of `bench.py`), and bench/README.md "Comparative report" saying
+    so; the other implementations' columns can stay at one run each.
+
+**Exit:** every task above is done, or its note records what was measured
+and why it isn't kept; `docs/benchmarks.md` and `bench/thresholds.json`
+regenerated on the final M17 code (`bench-report --scale 0.1
+--interpreter-timeout 60` with the native column, as M13's exit, in rounds
+if M17-13 gives them); both suites pass in every mode, including through
+the native launcher; and the targets below are met. A target holds when
+both the regenerated report and the estimate from an interleaved A/B meet
+it: M17's base (the last commit before its first change) against its
+final code, ecraven's 57 programs at the report's counts, 3 iterations in
+a process, 3 rounds with an A/A pair, JIT and native, runs whose load
+passed 10 left out. The estimate is the last report before M17's first
+change times the A/B's geometric mean of ratios, so a burst of load in one
+report doesn't decide it. The other implementations' times are the
+report's. Geometric means ×fastest (M13's exit in brackets), and why each:
+- JIT steady state at most 1.45 (1.55). A quarter off M17-04's ten
+  steady-state outliers moves it 0.95 times, and half the JIT's own gap
+  on calls (`fib`, `tak`, `ack`, `fibfp` against the native launcher,
+  M17-06) 0.98 times.
+- Native steady state at most 1.65 (1.86). The same outliers 0.95 times,
+  half the collector's programs' native gap (M17-08: `paraffins`,
+  `mperm`, `earley`, `gcbench`) 0.96, and half M17-09's native gaps 0.95.
+- JIT first iteration at most 3.5 (4.05): 40% of its distance to the
+  native launcher's first iteration (2.86), which doesn't pay the host's
+  warm-up. M17-01 may revise this target from its split of the gap, in
+  this plan, before M17-02 starts.
+- Native first iteration at most 2.55 (2.86), and with start-up at most
+  2.85 (3.19): the steady state's gain, at today's ratio of first
+  iteration to steady state (1.54) and of start-up to first iteration.
+- The worst: `compiler`, `cpstak`, `sboyer` and `matrix` each take at
+  most 0.8 times their M13 exit time in both steady states (so none stays
+  above 6 ×fastest). `pi` and `chudnovsky`, whose fastest is GMP's, are
+  held to M17-10's "Done when" only.
+- Memory: the median peak RSS no more than 5% above M13's exit (JIT 948
+  MB, native 195), and on the JIT at most 870 MB if the maintainer takes
+  two compiler threads per isolate (M17-11: 860 measured).
+- The interpreter, not a target: its geometric mean no more than 1.10
+  times M13's exit's 44.6.
