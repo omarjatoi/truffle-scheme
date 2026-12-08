@@ -373,7 +373,9 @@ tests/srfi-ours/           SRFI tests of ours, the drivers every SRFI's run thro
 bench/r7rs-ecraven/        ecraven's R7RS benchmarks, vendored, read-only (see its README)
 bench/r7rs-larceny/        Larceny's R7RS benchmarks, vendored, read-only (see its README)
 bench/postlude.scm         our postlude for them; bench/README.md: running, failures
-tests/lib/                 test-only libraries: the (chibi test), (tests scheme test), (chibi) and (tests rnrs) shims
+tests/lib/                 test-only libraries, on the tests' library path alone: the (chibi test), (tests scheme test),
+                           (chibi) and (tests rnrs) shims, R7RS-large's (scheme comparator) and (scheme sort) and
+                           a stand-in (srfi 126) for SRFI 125's test, and (tests parts), which runs a test in parts
 tests/harness/             the `bazel run //:r7rs` commands (main.py), the Python checks (check_*.py), the test macros (defs.bzl)
 tests/driver/              Java test drivers: diff, spec and space programs, conformance sections, lint checks
 tests/diff/                programs that must match chibi-scheme; add freely
