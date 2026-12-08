@@ -1,6 +1,3 @@
 # SRFI 158's tests of ours (tests/srfi-ours/README.md), beside chibi-scheme's vendored test.sld:
 # coroutine generators, what ours changes in the sample, and 221's gdelete-duplicates.
 file	coroutine.scm	r7rs-program	34
-# chibi-scheme's test.sld runs 76 tests in two outermost groups, 64 and 12; vendored.tsv's chibi
-# row has the last group's summary alone.
-tests	test.sld	76

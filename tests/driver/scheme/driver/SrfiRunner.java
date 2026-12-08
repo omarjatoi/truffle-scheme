@@ -9,8 +9,9 @@ import java.util.Map;
  * Test: the SRFI runner ({@link Srfi}) fails a SRFI's target when it should, on the fixtures in
  * tests/srfi-ours/fixtures (interpreted): a failing check, an Exceptions row whose test passes, a
  * failing R6RS assert, a failing SRFI 64 test, fewer tests than chibi-scheme ran, a test that ends
- * early, and a vendored-style test of (srfi 64) with a failing test-assert or of (srfi 78) with a
- * failing check each fail it; every kind of file, every way of counting (SRFI 64's summaries of
+ * early, a vendored-style test of (srfi 64) with a failing test-assert or of (srfi 78) with a
+ * failing check, and an R6RS program whose copy of Larceny's test library reports failing tests
+ * each fail it; every kind of file, every way of counting (SRFI 64's summaries of
  * two outermost groups summed), and a listed exception that fails, pass. tests/harness/check_srfi.py's {@code runner} checks harness.py's runner on the same
  * fixtures.
  *
@@ -35,6 +36,7 @@ public final class SrfiRunner {
         EXPECTED.put(9007, "aborts.scm: aborted (error: ");
         EXPECTED.put(9008, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing test-assert");
         EXPECTED.put(9009, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    fails-78.scm");
+        EXPECTED.put(9010, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    (+ 1 2)\n    (- 5 1)");
     }
 
     public static void main(String[] args) throws Exception {

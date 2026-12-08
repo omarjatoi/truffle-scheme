@@ -99,8 +99,10 @@ public class PrimitiveRegistryTest {
     /**
      * A valid call of every primitive, {@code name (call)}, or why it has none, {@code name -- why}.
      * A %-primitive is called through the public procedure that calls it (io.scm's, member's,
-     * (graalvm polyglot)'s renames, a record type's procedures), whose name its messages give. An
-     * argument {@code (any e)} is {@code e}, and is not replaced: it takes any value, or a wrong one
+     * (graalvm polyglot)'s renames, a record type's procedures), whose name its messages give. A
+     * SRFI's primitive, {@code %srfi-<N>-<name>}, is called by {@code <name>}, the name its library
+     * exports it as (design.md D21), which its messages give; the call runs it by its own name, from
+     * {@code (r7rs %primitives)}, so the test imports no SRFI. An argument {@code (any e)} is {@code e}, and is not replaced: it takes any value, or a wrong one
      * is another procedure's error ({@code apply}'s arguments are its procedure's).
      */
     private static final String CALLS = """
@@ -405,14 +407,14 @@ public class PrimitiveRegistryTest {
                     %foreign-invoke (foreign-invoke (polyglot-import "object") "f")
                     %foreign-new (foreign-new (polyglot-import "array"))
                     %foreign-instance? (foreign-instance? (any 1) (polyglot-import "object"))
-                    %srfi-128-boolean-hash -- (srfi 128)'s boolean-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-char-hash -- (srfi 128)'s char-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-char-ci-hash -- (srfi 128)'s char-ci-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-string-hash -- (srfi 128)'s string-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-string-ci-hash -- (srfi 128)'s string-ci-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-symbol-hash -- (srfi 128)'s symbol-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-number-hash -- (srfi 128)'s number-hash, whose name its messages give (SrfiHashTest)
-                    %srfi-128-default-hash -- (srfi 128)'s default-hash's, whose name its messages give (SrfiHashTest)
+                    %srfi-128-boolean-hash (boolean-hash #t 100)
+                    %srfi-128-char-hash (char-hash #\\a 100)
+                    %srfi-128-char-ci-hash (char-ci-hash #\\a 100)
+                    %srfi-128-string-hash (string-hash "a" 100)
+                    %srfi-128-string-ci-hash (string-ci-hash "a" 100)
+                    %srfi-128-symbol-hash (symbol-hash 'a 100)
+                    %srfi-128-number-hash (number-hash 1 100)
+                    %srfi-128-default-hash (default-hash (any '(1 "a")) 100 '())
                     %srfi-128-default-hash-leaves -- (srfi 128)'s default-hash's, of any object
                     """;
 
@@ -511,6 +513,14 @@ public class PrimitiveRegistryTest {
             for (Map.Entry<String, String> entry : calls.entrySet()) {
                 String call = entry.getValue();
                 String who = call.substring(1, call.indexOf(' ') > 0 ? call.indexOf(' ') : call.length() - 1);
+                String exported = srfiName(entry.getKey());
+                if (exported != null) {
+                    // Called by the name its library exports it as, run by its own.
+                    if (!who.equals(exported)) {
+                        failures.add(entry.getKey() + ": called as " + who + ", not " + exported + ", the name its library exports it as");
+                    }
+                    call = "(" + entry.getKey() + call.substring(1 + who.length());
+                }
                 String lines = context.eval(SCHEME, "(%substitutions '" + call + ")").asString();
                 for (String line : lines.split("\n")) {
                     if (!line.isEmpty() && checkSubstitution(entry.getKey(), who, line, failures)) {
@@ -518,9 +528,11 @@ public class PrimitiveRegistryTest {
                     }
                 }
             }
-            // The wrong number of arguments, of every primitive: named as the program calls it.
+            // The wrong number of arguments, of every primitive: named as the program calls it, a
+            // SRFI's primitive by the name its library exports it as.
             for (PrimitiveSpec spec : registry.values()) {
-                String who = spec.name().startsWith("%") ? spec.name().substring(1) : spec.name();
+                String exported = srfiName(spec.name());
+                String who = exported != null ? exported : spec.name().startsWith("%") ? spec.name().substring(1) : spec.name();
                 List<Integer> counts = new ArrayList<>();
                 if (spec.maxArgs() >= 0) {
                     counts.add(spec.maxArgs() + 1);
@@ -541,6 +553,17 @@ public class PrimitiveRegistryTest {
         assertTrue(failures.size() + " failures:\n" + String.join("\n", failures), failures.isEmpty());
         // Most calls with a wrong argument fail (all but the predicates' and those of any object).
         assertTrue("errors: " + errors, errors > 1000);
+    }
+
+    private static final Pattern SRFI_PRIMITIVE = Pattern.compile("^%srfi-\\d+-(.+)$");
+
+    /**
+     * The name a SRFI's primitive, {@code %srfi-<N>-<name>}, is exported as: {@code <name>}
+     * (design.md D21, "Primitives' names and files"). Null for any other primitive.
+     */
+    private static String srfiName(String primitive) {
+        Matcher m = SRFI_PRIMITIVE.matcher(primitive);
+        return m.matches() ? m.group(1) : null;
     }
 
     /**

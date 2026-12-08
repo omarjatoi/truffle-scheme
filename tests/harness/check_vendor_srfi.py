@@ -201,11 +201,20 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(vendor.srfi_counts(chibi, 1), (9, 10, '(chibi test)'))
         self.assertEqual(vendor.srfi_counts('\x1b[32m1 out of 1 (100.0%) test passed in 0 seconds.\x1b[0m', 0),
                          (1, 1, '(chibi test)'))
+        # Two outermost groups, each with its summary (SRFI 158's test.sld): summed, nested ones not.
+        groups = ('srfi-158: generators: \n    17 out of 17 (100.0%) tests passed in 0.1 seconds.\n'
+                  '64 out of 64 (100.0%) tests passed in 0.1 seconds.\n3 out of 3 (100.0%) subgroups passed.\n'
+                  'srfi-158: accumulators: \n12 out of 12 (100.0%) tests passed in 0.1 seconds.\n')
+        self.assertEqual(vendor.srfi_counts(groups, 0), (76, 76, '(chibi test)'))
         srfi64 = '# of expected passes      5\n# of unexpected failures  2\n# of expected failures    1\n'
         self.assertEqual(vendor.srfi_counts(srfi64, 0), (6, 8, '(srfi 64)'))
         # Two outermost groups, each with its runner's summary: summed.
         self.assertEqual(vendor.srfi_counts(srfi64 + '# of expected passes      3\n', 0), (9, 11, '(srfi 64)'))
         self.assertEqual(vendor.srfi_counts('; *** checks *** : 4 correct, 1 failed.', 0), (4, 5, '(srfi 78)'))
+        # Larceny's test library's summary, as SRFI 128's .sps copies it.
+        self.assertEqual(vendor.srfi_counts('158 tests passed\n', 0), (158, 158, '(tests scheme test)'))
+        self.assertEqual(vendor.srfi_counts('2 tests failed:\n\nExpression:\n (f)\n\n2 of 158 tests failed.\n', 0),
+                         (156, 158, '(tests scheme test)'))
         self.assertEqual(vendor.srfi_counts('', 0), (1, 1, 'exit 0'))
         self.assertEqual(vendor.srfi_counts('', 70), (0, 1, 'exit 70'))
 

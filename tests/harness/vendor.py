@@ -454,14 +454,15 @@ def _chibi_test(number):
 
 
 def srfi_counts(output, status):
-    """(passed, run, how) from a test's output: (chibi test)'s last summary, SRFI 64's summaries
-    summed (each runner an outermost group installs reports its own), SRFI 78's last, else its exit
-    status (a test with checks of its own: one test, passed when it exits with 0)."""
+    """(passed, run, how) from a test's output: (chibi test)'s summaries of its outermost groups
+    summed (each reports its own, a nested group's indented), SRFI 64's summaries summed (each
+    runner an outermost group installs reports its own), SRFI 78's last, Larceny's test library's
+    (tests passed, or failed of run), else its exit status (a test with checks of its own: one test,
+    passed when it exits with 0)."""
     output = _ANSI.sub('', output)
     summaries = re.findall(r'^(\d+) out of (\d+) \([^)]*\) tests? passed', output, re.MULTILINE)
     if summaries:
-        passed, run = summaries[-1]
-        return int(passed), int(run), '(chibi test)'
+        return sum(int(p) for p, _ in summaries), sum(int(r) for _, r in summaries), '(chibi test)'
     srfi64 = {}
     for key, value in re.findall(r'^# of (expected passes|unexpected failures|expected failures|unexpected successes)'
                                  r'\s+(\d+)', output, re.MULTILINE):
@@ -474,7 +475,17 @@ def srfi_counts(output, status):
     if srfi78:
         correct, failed = srfi78[-1]
         return int(correct), int(correct) + int(failed), '(srfi 78)'
+    larceny = LARCENY_SUMMARY.findall(output)
+    if larceny:
+        passed, failed, run = larceny[-1]
+        return (int(passed), int(passed), LARCENY) if passed else (int(run) - int(failed), int(run), LARCENY)
     return (1 if status == 0 else 0), 1, f'exit {status}'
+
+
+# Larceny's test library's summary (its tests/scheme/test.sld, which tests copy, as SRFI 128's does):
+# "N tests passed", or "F of N tests failed.". tests/driver's Srfi and harness.py read it too.
+LARCENY_SUMMARY = re.compile(r'^(?:(\d+) tests passed|(\d+) of (\d+) tests failed\.)$', re.MULTILINE)
+LARCENY = '(tests scheme test)'
 
 
 def _run_under_chibi(number, out_dir, kinds):

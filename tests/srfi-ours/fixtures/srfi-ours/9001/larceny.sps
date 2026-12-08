@@ -1,0 +1,27 @@
+#!r6rs
+;; An R6RS program with a copy of Larceny's test library's reporting, as SRFI 128's test has: its
+;; summary, every test passing.
+(import (rnrs (6)))
+(define checked 0)
+(define failures '())
+(define (run-test expr got expected)
+  (set! checked (+ 1 checked))
+  (unless (equal? got expected)
+    (set! failures (cons (list expr got expected) failures))))
+(define (report-test-results)
+  (if (null? failures)
+      (begin (display checked) (display " tests passed\n"))
+      (begin
+        (display (length failures))
+        (display " tests failed:\n\n")
+        (for-each (lambda (t)
+                    (display "Expression:\n ") (write (car t))
+                    (display "\nResult:\n ") (write (cadr t))
+                    (display "\nExpected:\n ") (write (caddr t))
+                    (display "\n\n"))
+                  (reverse failures))
+        (display (length failures)) (display " of ") (display checked) (display " tests failed.\n"))))
+(run-test '(+ 1 2) (+ 1 2) 3)
+(run-test '(* 2 3) (* 2 3) 6)
+(run-test '(- 5 1) (- 5 1) 4)
+(report-test-results)

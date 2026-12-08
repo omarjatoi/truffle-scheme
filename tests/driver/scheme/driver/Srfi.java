@@ -34,6 +34,8 @@ public final class Srfi {
     private static final Pattern SRFI_64_SUMMARY = Pattern.compile("^# of (expected passes|expected failures|unexpected successes|unexpected failures|skipped tests)\\s+(\\d+)\\s*$");
     private static final Pattern SRFI_64_FAILURE = Pattern.compile("^(?:\\S*:\\d*: )?(?:FAIL|XPASS)(?: (.*))?$");
     private static final Pattern SRFI_78_SUMMARY = Pattern.compile("\\*\\*\\* checks \\*\\*\\* : (\\d+) correct, (\\d+) failed");
+    /** Larceny's test library's summary (its tests/scheme/test.sld, which SRFI 128's test copies). */
+    private static final Pattern LARCENY_SUMMARY = Pattern.compile("^(?:(\\d+) tests passed|(\\d+) of (\\d+) tests failed\\.)$");
     /** Line breaks as Python's str.splitlines() (the harness's) sees them. */
     private static final Pattern LINE_BREAK = Pattern.compile("\r\n|[\n\r\u000B\u000C\u001C\u001D\u001E\u0085  ]");
     /** The kinds of file that run, and the driver each runs through (null: the file itself). */
@@ -202,7 +204,8 @@ public final class Srfi {
     /**
      * A file's tests, from its output: the (chibi test) shim's lines (tests/lib/chibi/test.sld),
      * SRFI 64's simple runner's summaries, summed (each runner an outermost group installs reports
-     * its own), and failures, SRFI 78's check-report, else its end: one test, named after the file,
+     * its own), and failures, SRFI 78's check-report, Larceny's test library's summary (a failing
+     * test named by its expression, as the report writes it), else its end: one test, named after the file,
      * which passes when the program ends normally or exits with 0.
      */
     static Count count(String name, String output, String message) {
@@ -261,6 +264,23 @@ public final class Srfi {
                 failing.add(name);
             }
             return new Count(correct, failing, true, "(srfi 78)");
+        }
+        Integer larcenyPassed = null;
+        int larcenyFailed = 0;
+        for (int i = 0; i < lines.length; i++) {
+            Matcher m = LARCENY_SUMMARY.matcher(lines[i]);
+            if (m.matches()) {
+                larcenyFailed = m.group(1) != null ? 0 : Integer.parseInt(m.group(2));
+                larcenyPassed = m.group(1) != null ? Integer.parseInt(m.group(1)) : Integer.parseInt(m.group(3)) - larcenyFailed;
+            } else if (lines[i].equals("Expression:") && i + 1 < lines.length) {
+                failing.add(lines[i + 1].strip());
+            }
+        }
+        if (larcenyPassed != null) {
+            while (failing.size() < larcenyFailed) {
+                failing.add(name);
+            }
+            return new Count(larcenyPassed, failing.subList(failing.size() - larcenyFailed, failing.size()), true, "(tests scheme test)");
         }
         boolean passed = message.equals("ok") || message.equals("exit 0");
         return new Count(passed ? 1 : 0, passed ? List.of() : List.of(name), true, BY_END);

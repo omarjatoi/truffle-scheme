@@ -2,7 +2,8 @@
 is docs/srfi.md's survey (every final SRFI, its class and its mnemonic names, a shared name marked ²),
 a SRFI that has no (srfi N) library says why, and the project's libraries are named as D21 says: a
 file per canonical name, no library for a SRFI that is no library, and no sublibrary named as its
-SRFI is, which would make (srfi N name) mean two libraries."""
+SRFI is, which would make (srfi N name) mean two libraries; and a library renames a SRFI's primitive,
+%srfi-<N>-<name>, to <name>, the name its messages give, or to %<name> ("Primitives' names and files")."""
 
 import argparse
 import os
@@ -15,6 +16,8 @@ _ROW = re.compile(r'^\| (\d+) \| (.*?) \| (a|b|c|d|a, after threads) \| (\S+|—
 # An entry of the name table: (N class name ... ["reason"]).
 _ENTRY = re.compile(r'^\((\d+) (a|b|c|d|threads)((?: [^\s"()]+)*)(?: "([^"]+)")?\)$')
 _CLASSES = {'a, after threads': 'threads'}
+# A rename of a SRFI's primitive, %srfi-<N>-<name>: an import's (rename ...) pair, or an export's (rename a b).
+_RENAME = re.compile(r'\((?:rename\s+)?(%srfi-\d+-[^\s()]+)\s+([^\s()]+)\s*\)')
 
 
 def survey(path):
@@ -109,6 +112,13 @@ def srfi_names(o):
             problems.append(f'{base}: names.scm says SRFI {n} is no library ({reason})')
         if len(parts) > 2 and parts[2] in names:
             problems.append(f'{base}: a sublibrary named as SRFI {n} is, so (srfi {n} {parts[2]}) would mean two libraries')
+        # A SRFI's primitive is renamed to the name its messages give, or to that with a % for the
+        # library's own code ("Primitives' names and files").
+        for primitive, renamed in _RENAME.findall(re.sub(r';[^\n]*', '', text)):
+            own = primitive.split('-', 2)[2]
+            if renamed not in (own, '%' + own):
+                problems.append(f'{base}: renames {primitive} to {renamed}, but its messages name it {own}: '
+                                f'rename it to {own} or %{own}')
 
     check(not problems, 'The SRFI name table or the SRFI libraries differ from design.md D21 and docs/srfi.md:\n  '
           + '\n  '.join(problems))
