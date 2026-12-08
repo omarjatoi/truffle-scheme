@@ -36,7 +36,10 @@
 ;;;   their position (grapheme-boundary?).
 ;;; - The compiler's state is a record, and each compound pattern's rule a procedure of its own,
 ;;;   found by the pattern's head in sre-rules (see regexp, below), rather than one procedure with a
-;;;   case: the same patterns, compiled to the same states.
+;;;   case: the same patterns, compiled to the same states. posse-advance! follows epsilon
+;;;   transitions with a stack, rather than recursing, and regexp-run compiles an SRE before
+;;;   it runs it. The first two make code compiled at once cheaper to recompile; the third
+;;;   keeps it out of a deoptimization cycle (see each).
 ;;; - The grapheme pattern's control characters are boundary.scm's (Grapheme_Cluster_Break
 ;;;   Control), not the `control` char-set, and its second Hangul syllable sequence starts with
 ;;;   an LV syllable, as TR29's "L* (V+ | LV V* | LVT) T*" does, not with a V.
@@ -648,10 +651,15 @@
 
 ;; Wrapper to determine start and end offsets.
 
+;; Here the SRE is compiled before regexp-run-offsets is called, so that it and regexp-advance!
+;; are always passed a regexp: an SRE's Java type changing from one call to the next, compiled
+;; at once, made a compiled regexp-advance! deoptimize at the same place each time it was compiled
+;; until the JIT gave up (docs/design.md, "An argument profile only compiled code meets can
+;; cycle").
 (define (regexp-run search? rx str . o)
   (let ((start (string-start-arg str o))
         (end (string-end-arg str (if (pair? o) (cdr o) o))))
-    (regexp-run-offsets search? rx str start end)))
+    (regexp-run-offsets search? (regexp rx) str start end)))
 
 ;;> Match the given regexp or SRE against the entire string and return
 ;;> the match data on success.  Returns \scheme{#f} on failure.

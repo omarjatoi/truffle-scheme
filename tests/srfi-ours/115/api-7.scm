@@ -1,0 +1,48 @@
+;; SRFI 115's names, part 7 of 9 (part 1 says what they test).
+(import (scheme base) (scheme char) (chibi test) (srfi 14) (srfi 115))
+
+(define (matches? re str) (regexp-matches? re str))
+(define (search->list re str . o)
+  (let ((m (apply regexp-search re str o))) (and m (regexp-match->list m))))
+
+(test-begin "srfi-115-api-7")
+
+;; ASCII context: the named sets' ASCII characters
+(test #f (matches? '(w/ascii alpha) "é"))
+(test #f (matches? '(w/ascii numeric) "٣"))
+(test #t (matches? '(w/ascii (+ space)) " \t\n\x0C;\r"))
+(test #f (matches? '(w/ascii space) "\x0B;"))
+(test #f (matches? '(w/ascii any) "é"))
+(test #f (matches? '(w/ascii (~ "a")) "é"))
+(test #t (matches? '(w/ascii (~ "a")) "b"))
+(test #f (matches? '(w/ascii title) "\x01C5;"))
+(test #t (matches? '(w/ascii (w/unicode alpha)) "é"))
+(test #t (matches? '(w/ascii cntrl) "\x1F;"))
+(test #f (matches? '(w/ascii cntrl) "\x7F;"))
+(test #t (matches? '(w/ascii (+ punct)) "!\"#%&'()*,-./:;?@[\\]_{}"))
+(test #t (matches? '(w/ascii (+ symbol)) "$+<=>^`|~"))
+(test #t (matches? '(w/ascii grapheme) "a"))
+(test #f (matches? '(w/ascii grapheme) "e\x0301;"))
+(test '("") (search->list '(w/ascii bog) "e\x0301;" 1))
+
+;; Case-insensitive matching: simple case folding, as char-ci=? compares
+(test #t (matches? '(w/nocase "straße") "STRAßE"))
+(test #t (matches? '(w/nocase "k") "\x212A;"))
+(test #t (matches? '(w/nocase "\x212A;") "k"))
+(test #t (matches? '(w/nocase "s") "\x017F;"))
+(test #t (matches? '(w/nocase "σ") "ς"))
+(test #t (matches? '(w/nocase "\x01C4;") "\x01C5;"))
+(test #t (matches? '(w/nocase (+ upper)) "abcΣ"))
+(test #t (matches? '(w/nocase (+ lower)) "ABCσ"))
+(test #f (matches? '(w/nocase alpha) "1"))
+(test #f (matches? '(w/ascii (w/nocase "k")) "\x212A;"))
+(test #t (matches? '(w/ascii (w/nocase "k")) "K"))
+(test #f (matches? '(w/ascii (w/nocase "é")) "É"))
+(test #t (matches? '(w/nocase (~ (/ "az"))) "1"))
+(test #f (matches? '(w/nocase (~ (/ "az"))) "Q"))
+(test #t (matches? `(w/nocase ,(string->char-set "xy")) "Y"))
+(test #t (matches? `(w/nocase ,char-set:full) "Q"))
+(test #t (matches? '(w/nocase (- alpha ("x"))) "y"))
+(test #f (matches? '(w/nocase (- alpha ("x"))) "X"))
+
+(test-end "srfi-115-api-7")
