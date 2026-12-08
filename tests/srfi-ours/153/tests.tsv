@@ -1,0 +1,5 @@
+# SRFI 153: ours, beside its repository's tests/srfi/153/oset-tests.scm, which chibi-scheme, having
+# no (srfi 153), didn't count (tests/srfi-ours/README.md); and what that leaves out, with the four
+# procedures the sample got wrong (osets.scm).
+tests	oset-tests.scm	93
+file	osets.scm	r7rs-program	38

@@ -3047,7 +3047,7 @@ list below missed it.
     enum sets, 113's sets and bags over 125 and 128. Tests: their
     repositories' for 209 and 113; ours for 67.
   - **Done when** the bar.
-- [ ] **M15-25 · Mappings and ordered sets: SRFI 146 and 153**
+- [x] **M15-25 · Mappings and ordered sets: SRFI 146 and 153**
   - Depends on M15-21. 146's red-black trees and `(srfi 146 hash)`'s HAMT
     (the sample, MIT), 153's ordered sets, over 128. Tests: their
     repositories' for 146 and 153.

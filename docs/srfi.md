@@ -186,6 +186,7 @@ Don't edit it by hand.
 | SRFI 149 | `templates.scm` (r7rs-program) | 15 | 15 | 0 |
 | SRFI 151 | `srfi-151/chibi-test.scm` (r7rs-program), `reference.scm` (r7rs-program), `edges.scm` (r7rs-program) | 387 | 387 | 0 |
 | SRFI 152 | `chibi-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 821 | 820 | 1 |
+| SRFI 153 | `oset-tests.scm` (r7rs-program), `osets.scm` (r7rs-program) | 131 | 126 | 5 |
 | SRFI 156 | `predicate-combiners.scm` (r7rs-program), `placeholders.scm` (r7rs-program) | 72 | 72 | 0 |
 | SRFI 158 | `test.sld` (chibi-test), `coroutine.scm` (r7rs-program) | 110 | 110 | 0 |
 | SRFI 160 | `chibi-base-tests.scm` (r7rs-program), `chibi-tests.scm` (r7rs-program), `base-checks.scm` (r7rs-program), `u8.scm` (r7rs-program), `s8.scm` (r7rs-program), `u16.scm` (r7rs-program), `s16.scm` (r7rs-program), `u32.scm` (r7rs-program), `s32.scm` (r7rs-program), `u64.scm` (r7rs-program), `s64.scm` (r7rs-program), `f32.scm` (r7rs-program), `f64.scm` (r7rs-program), `c64.scm` (r7rs-program), `c128.scm` (r7rs-program) | 2569 | 2569 | 0 |
@@ -210,7 +211,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **17133** | **17130** | **3** |
+| **Total** | | **17264** | **17256** | **8** |
 <!-- srfi-tests:end -->
 
 ## The survey
