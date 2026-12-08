@@ -1,0 +1,5 @@
+# SRFI 197: its repository's test.scm (tests/srfi/197/), which pipeline-operators.scm runs
+# against (srfi 197), as upstream's programs include the sample and the file its minimal SRFI 64;
+# and ours (tests/srfi-ours/README.md).
+file	pipeline-operators.scm	r7rs-program	33
+file	examples.scm	r7rs-program	34

@@ -1,0 +1,3 @@
+# SRFI 227: its repository's tests.sps (tests/srfi/227/), an R6RS program whose asserts count as
+# one test, run by drivers/r6rs-program.scm; and ours (tests/srfi-ours/README.md).
+file	examples.scm	r7rs-program	36
