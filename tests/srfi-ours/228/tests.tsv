@@ -1,0 +1,3 @@
+# SRFI 228: the vendored tests, which only chibi-scheme's top level runs, through a program of
+# ours that includes them, with tests of its own (tests/srfi-ours/README.md).
+file	srfi-228.scm	r7rs-program	34

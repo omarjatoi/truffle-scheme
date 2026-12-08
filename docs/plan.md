@@ -2907,7 +2907,7 @@ list below missed it.
 
 **Comparators and hash tables (HASH).**
 
-- [ ] **M15-21 · Comparators: SRFI 128 with 162, and 228**
+- [x] **M15-21 · Comparators: SRFI 128 with 162, and 228**
   - Depends on M15-03 and M15-07. 128: the sample (MIT) with 162's
     additions, exported by `(srfi 128)` as 162 asks and by `(srfi 162)`;
     `default-hash`, `string-hash` and `string-ci-hash` as Java primitives.

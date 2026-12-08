@@ -405,6 +405,15 @@ public class PrimitiveRegistryTest {
                     %foreign-invoke (foreign-invoke (polyglot-import "object") "f")
                     %foreign-new (foreign-new (polyglot-import "array"))
                     %foreign-instance? (foreign-instance? (any 1) (polyglot-import "object"))
+                    %srfi-128-boolean-hash -- (srfi 128)'s boolean-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-char-hash -- (srfi 128)'s char-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-char-ci-hash -- (srfi 128)'s char-ci-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-string-hash -- (srfi 128)'s string-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-string-ci-hash -- (srfi 128)'s string-ci-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-symbol-hash -- (srfi 128)'s symbol-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-number-hash -- (srfi 128)'s number-hash, whose name its messages give (SrfiHashTest)
+                    %srfi-128-default-hash -- (srfi 128)'s default-hash's, whose name its messages give (SrfiHashTest)
+                    %srfi-128-default-hash-leaves -- (srfi 128)'s default-hash's, of any object
                     """;
 
     /**
