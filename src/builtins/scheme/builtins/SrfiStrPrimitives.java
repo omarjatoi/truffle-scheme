@@ -37,6 +37,14 @@ import scheme.runtime.value.SString;
  * Post-finalization note 1, which takes the sets' definitions from Unicode's properties.
  *
  * <p>
+ * <b>SRFI 13's kernel</b>, which {@code (srfi 13)}, {@code (srfi 130)} and {@code (srfi 152)} each
+ * include (13/srfi-13.scm), calls on these for what compares or searches characters without calling
+ * a procedure: {@code string-contains} (KMP), the prefix and suffix lengths and tests, and the
+ * hashes, each case-sensitive or, comparing simple case foldings as {@code char-ci=?} does, not.
+ * They take the arguments of the procedures they are, which the libraries export as they are,
+ * start and end indexes included (an index is SRFI 130's cursor too).
+ *
+ * <p>
  * <b>SRFI 129's titlecase</b> is the JDK's: its titlecase letters (category Lt) and simple titlecase
  * mapping, and {@code string-titlecase}'s full mappings derived from its full upper and lower case
  * ({@link #fullTitlecase}), as the JDK has no full titlecase mapping of its own.
@@ -82,7 +90,21 @@ final class SrfiStrPrimitives {
         // SRFI 129
         CHAR_TITLE_CASE("%srfi-129-char-title-case?", 1, 1),
         CHAR_TITLECASE("%srfi-129-char-titlecase", 1, 1),
-        STRING_TITLECASE("%srfi-129-string-titlecase", 1, 1, Result.NEW_OBJECT);
+        STRING_TITLECASE("%srfi-129-string-titlecase", 1, 1, Result.NEW_OBJECT),
+        // SRFI 13's kernel, which SRFI 130 and 152 share (the class comment).
+        STRING_CONTAINS("%srfi-13-string-contains", 2, 6),
+        STRING_CONTAINS_CI("%srfi-13-string-contains-ci", 2, 6),
+        STRING_CONTAINS_RIGHT("%srfi-130-string-contains-right", 2, 6),
+        STRING_PREFIX_LENGTH("%srfi-13-string-prefix-length", 2, 6),
+        STRING_SUFFIX_LENGTH("%srfi-13-string-suffix-length", 2, 6),
+        STRING_PREFIX_LENGTH_CI("%srfi-13-string-prefix-length-ci", 2, 6),
+        STRING_SUFFIX_LENGTH_CI("%srfi-13-string-suffix-length-ci", 2, 6),
+        STRING_PREFIX("%srfi-13-string-prefix?", 2, 6),
+        STRING_SUFFIX("%srfi-13-string-suffix?", 2, 6),
+        STRING_PREFIX_CI("%srfi-13-string-prefix-ci?", 2, 6),
+        STRING_SUFFIX_CI("%srfi-13-string-suffix-ci?", 2, 6),
+        STRING_HASH("%srfi-13-string-hash", 1, 4),
+        STRING_HASH_CI("%srfi-13-string-hash-ci", 1, 4);
 
         final PrimitiveSpec spec;
 
@@ -145,6 +167,32 @@ final class SrfiStrPrimitives {
                     return new CharTitle(false);
                 case STRING_TITLECASE:
                     return new StringTitlecase();
+                case STRING_CONTAINS:
+                    return new StringSearch("string-contains", StringSearch.CONTAINS, false);
+                case STRING_CONTAINS_CI:
+                    return new StringSearch("string-contains-ci", StringSearch.CONTAINS, true);
+                case STRING_CONTAINS_RIGHT:
+                    return new StringSearch("string-contains-right", StringSearch.CONTAINS_RIGHT, false);
+                case STRING_PREFIX_LENGTH:
+                    return new StringSearch("string-prefix-length", StringSearch.PREFIX_LENGTH, false);
+                case STRING_SUFFIX_LENGTH:
+                    return new StringSearch("string-suffix-length", StringSearch.SUFFIX_LENGTH, false);
+                case STRING_PREFIX_LENGTH_CI:
+                    return new StringSearch("string-prefix-length-ci", StringSearch.PREFIX_LENGTH, true);
+                case STRING_SUFFIX_LENGTH_CI:
+                    return new StringSearch("string-suffix-length-ci", StringSearch.SUFFIX_LENGTH, true);
+                case STRING_PREFIX:
+                    return new StringSearch("string-prefix?", StringSearch.PREFIX, false);
+                case STRING_SUFFIX:
+                    return new StringSearch("string-suffix?", StringSearch.SUFFIX, false);
+                case STRING_PREFIX_CI:
+                    return new StringSearch("string-prefix-ci?", StringSearch.PREFIX, true);
+                case STRING_SUFFIX_CI:
+                    return new StringSearch("string-suffix-ci?", StringSearch.SUFFIX, true);
+                case STRING_HASH:
+                    return new StringHash("string-hash", false);
+                case STRING_HASH_CI:
+                    return new StringHash("string-hash-ci", true);
             }
             throw new AssertionError(this);
         }
@@ -759,5 +807,224 @@ final class SrfiStrPrimitives {
             }
         }
         return out.toString();
+    }
+
+    // ---- SRFI 13's kernel: searches, prefixes and hashes ---------------------------------------
+
+    /**
+     * {@code (string-contains s1 s2 [start1 end1 start2 end2])} and the other procedures of two
+     * strings and their optional ranges: where {@code s2[start2, end2)} first or last occurs in
+     * {@code s1[start1, end1)}, or {@code #f}; the length of their common prefix or suffix; and
+     * whether the first is a prefix or suffix of the second. Each loop reads one character at a time
+     * through {@link SString#codePointAt}, behind a boundary, and none recurses (AGENTS.md rule 4).
+     */
+    static final class StringSearch extends PrimitiveNode {
+        static final int CONTAINS = 0;
+        static final int CONTAINS_RIGHT = 1;
+        static final int PREFIX_LENGTH = 2;
+        static final int SUFFIX_LENGTH = 3;
+        static final int PREFIX = 4;
+        static final int SUFFIX = 5;
+
+        private final String who;
+        private final int op;
+        private final boolean ci;
+
+        StringSearch(String who, int op, boolean ci) {
+            this.who = who;
+            this.op = op;
+            this.ci = ci;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            SString s1 = CharStringPrimitives.stringArg(who, 1, args[1]);
+            SString s2 = CharStringPrimitives.stringArg(who, 2, args[2]);
+            int n = args.length - 1;
+            int start1 = n >= 3 ? CharStringPrimitives.indexArg(who, 3, args[3], 0, s1.length()) : 0;
+            int end1 = n >= 4 ? CharStringPrimitives.indexArg(who, 4, args[4], start1, s1.length()) : s1.length();
+            int start2 = n >= 5 ? CharStringPrimitives.indexArg(who, 5, args[5], 0, s2.length()) : 0;
+            int end2 = n >= 6 ? CharStringPrimitives.indexArg(who, 6, args[6], start2, s2.length()) : s2.length();
+            return apply(op, ci, s1, start1, end1, s2, start2, end2);
+        }
+
+        @TruffleBoundary
+        private static Object apply(int op, boolean ci, SString s1, int start1, int end1, SString s2, int start2, int end2) {
+            switch (op) {
+                case CONTAINS: {
+                    int at = indexOf(s1, start1, end1, s2, start2, end2, ci);
+                    return at < 0 ? (Object) false : (Object) (long) at;
+                }
+                case CONTAINS_RIGHT: {
+                    int at = lastIndexOf(s1, start1, end1, s2, start2, end2);
+                    return at < 0 ? (Object) false : (Object) (long) at;
+                }
+                case PREFIX_LENGTH:
+                    return (long) prefixLength(s1, start1, end1, s2, start2, end2, ci);
+                case SUFFIX_LENGTH:
+                    return (long) suffixLength(s1, start1, end1, s2, start2, end2, ci);
+                case PREFIX:
+                    return end1 - start1 <= end2 - start2 && prefixLength(s1, start1, end1, s2, start2, end2, ci) == end1 - start1;
+                default:
+                    return end1 - start1 <= end2 - start2 && suffixLength(s1, start1, end1, s2, start2, end2, ci) == end1 - start1;
+            }
+        }
+    }
+
+    /** The character of {@code s} at {@code i}, or its simple case folding (as {@code char-ci=?} compares). */
+    private static int charAt(SString s, int i, boolean ci) {
+        int cp = s.codePointAt(i);
+        return ci ? CharStringPrimitives.foldChar(cp) : cp;
+    }
+
+    /** The length of the longest common prefix of {@code a[as, ae)} and {@code b[bs, be)}. */
+    static int prefixLength(SString a, int as, int ae, SString b, int bs, int be, boolean ci) {
+        int n = Math.min(ae - as, be - bs);
+        int i = 0;
+        while (i < n && charAt(a, as + i, ci) == charAt(b, bs + i, ci)) {
+            i++;
+        }
+        return i;
+    }
+
+    /** The length of the longest common suffix of {@code a[as, ae)} and {@code b[bs, be)}. */
+    static int suffixLength(SString a, int as, int ae, SString b, int bs, int be, boolean ci) {
+        int n = Math.min(ae - as, be - bs);
+        int i = 0;
+        while (i < n && charAt(a, ae - 1 - i, ci) == charAt(b, be - 1 - i, ci)) {
+            i++;
+        }
+        return i;
+    }
+
+    /**
+     * Where {@code p[ps, pe)} first occurs in {@code t[ts, te)}, or -1: Knuth, Morris and Pratt's
+     * search, as SRFI 13's sample's, in time linear in both lengths whatever they hold. An empty
+     * pattern occurs at {@code ts}.
+     */
+    static int indexOf(SString t, int ts, int te, SString p, int ps, int pe, boolean ci) {
+        int m = pe - ps;
+        if (m == 0) {
+            return ts;
+        }
+        if (m > te - ts) {
+            return -1;
+        }
+        int[] pattern = new int[m];
+        for (int i = 0; i < m; i++) {
+            pattern[i] = charAt(p, ps + i, ci);
+        }
+        int[] restart = restarts(pattern);
+        int matched = 0;
+        for (int i = ts; i < te; i++) {
+            int c = charAt(t, i, ci);
+            while (matched > 0 && pattern[matched] != c) {
+                matched = restart[matched - 1];
+            }
+            if (pattern[matched] == c) {
+                matched++;
+                if (matched == m) {
+                    return i - m + 1;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Where {@code p[ps, pe)} last occurs in {@code t[ts, te)}, or -1: the same search, of the
+     * reversed pattern from the end of the text back. An empty pattern occurs at {@code te}, as SRFI
+     * 152 has it.
+     */
+    static int lastIndexOf(SString t, int ts, int te, SString p, int ps, int pe) {
+        int m = pe - ps;
+        if (m == 0) {
+            return te;
+        }
+        if (m > te - ts) {
+            return -1;
+        }
+        int[] pattern = new int[m];
+        for (int i = 0; i < m; i++) {
+            pattern[i] = p.codePointAt(pe - 1 - i);
+        }
+        int[] restart = restarts(pattern);
+        int matched = 0;
+        for (int i = te - 1; i >= ts; i--) {
+            int c = t.codePointAt(i);
+            while (matched > 0 && pattern[matched] != c) {
+                matched = restart[matched - 1];
+            }
+            if (pattern[matched] == c) {
+                matched++;
+                if (matched == m) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * The failure function of {@code pattern}: for each length {@code k + 1} of a matched prefix,
+     * the length of its longest proper prefix that is also its suffix.
+     */
+    private static int[] restarts(int[] pattern) {
+        int[] restart = new int[pattern.length];
+        int k = 0;
+        for (int i = 1; i < pattern.length; i++) {
+            while (k > 0 && pattern[i] != pattern[k]) {
+                k = restart[k - 1];
+            }
+            if (pattern[i] == pattern[k]) {
+                k++;
+            }
+            restart[i] = k;
+        }
+        return restart;
+    }
+
+    /**
+     * {@code (string-hash s [bound start end])} and {@code string-hash-ci}: a hash of the characters
+     * of {@code s[start, end)}, or of their simple case foldings, so that strings {@code string=}
+     * (or {@code string-ci=}) hash alike, in {@code [0, bound)}. A bound of 0, or none, is SRFI 13's
+     * "implementation-specific default value, chosen to be as large as is efficiently practical":
+     * every non-negative fixnum; a bignum bound is past every hash.
+     */
+    static final class StringHash extends PrimitiveNode {
+        private final String who;
+        private final boolean ci;
+
+        StringHash(String who, boolean ci) {
+            this.who = who;
+            this.ci = ci;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            SString s = CharStringPrimitives.stringArg(who, 1, args[1]);
+            int n = args.length - 1;
+            long bound = 0;
+            if (n >= 2) {
+                if (args[2] instanceof Long b && b >= 0) {
+                    bound = b;
+                } else if (!(args[2] instanceof SBigInteger b && b.value.signum() > 0)) {
+                    throw SchemeError.argument(who, 2, "non-negative exact integer", args[2]);
+                }
+            }
+            int start = n >= 3 ? CharStringPrimitives.indexArg(who, 3, args[3], 0, s.length()) : 0;
+            int end = n >= 4 ? CharStringPrimitives.indexArg(who, 4, args[4], start, s.length()) : s.length();
+            long h = hash(s, start, end, ci) & Long.MAX_VALUE;
+            return bound > 0 ? Math.floorMod(h, bound) : h;
+        }
+
+        @TruffleBoundary
+        private static long hash(SString s, int start, int end, boolean ci) {
+            long h = 0;
+            for (int i = start; i < end; i++) {
+                h = 31 * h + charAt(s, i, ci);
+            }
+            return h;
+        }
     }
 }
