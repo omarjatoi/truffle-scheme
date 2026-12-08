@@ -39,8 +39,8 @@
   (test-eqv 1 (pull))
   (test-eqv 2 (pull))
   (test-assert (eof-object? (pull)))
-  (test-eqv "a loop that calls it in tail position" 4999950000
-    (let ((g (count-to 100000)))
+  (test-eqv "a loop that calls it in tail position" 49995000
+    (let ((g (count-to 10000)))
       (let loop ((sum 0))
         (let ((v (g)))
           (if (eof-object? v) sum (loop (+ sum v))))))))

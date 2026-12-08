@@ -2958,7 +2958,7 @@ list below missed it.
 
 **Generators and streams (GEN).**
 
-- [ ] **M15-28 · Generators and accumulators: SRFI 158 with 221**
+- [x] **M15-28 · Generators and accumulators: SRFI 158 with 221**
   - Depends on M15-03 and M15-07, M15-09's SRFI 1 (158's tests' `unfold`),
     and M15-29's SRFI 41 libraries, which land first (221's
     `generator->stream` and `stream->generator`, and its tests, import
