@@ -3431,8 +3431,9 @@ Each entry: the decision, why, and what was rejected.
     number is returned"*). `number->string` of
     `-0.0` in radix 2, 8 or 16, which no string reads back as (§6.2.7: *"It
     is an error if no possible result makes this expression true"*), is
-    `"#i-0"`. A parameter object called with one argument sets its value, as
-    chibi's do; R7RS's take none (§4.2.6).
+    `"#i-0"`. A parameter object called with one argument sets its value to
+    the converter's result, as chibi's and SRFI 39's do; R7RS's take none
+    (§4.2.6).
 - `exit` runs all outstanding after-thunks through `rewind`, then exits the
   context through Truffle. `emergency-exit` skips the after-thunks.
 - **Exit statuses.** R7RS §6.14: *"If obj is #f, the exit procedure should

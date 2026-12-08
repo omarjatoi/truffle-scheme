@@ -102,6 +102,19 @@ public class ControlTest {
     }
 
     @Test
+    public void parameterCalledWithAValue() {
+        // (p v) sets the innermost binding to the converter's result, as chibi's parameters and SRFI
+        // 39's do (R7RS §4.2.6 leaves it to the implementation; design.md D8).
+        check("(20 6 14 6)", """
+                        (let* ((p (make-parameter 10 (lambda (x) (* x 2))))
+                               (a (p)))
+                          (p 3)
+                          (let* ((b (p)) (c (parameterize ((p 5)) (p 7) (p))))
+                            (list a b c (p))))""");
+        checkError("(let ((p (make-parameter #f (lambda (x) (if (boolean? x) x (error \"not a boolean\" x)))))) (p 0))");
+    }
+
+    @Test
     public void dynamicWindReentry() {
         // Re-entry runs the before-thunks outermost first, and the after-thunks innermost first.
         check("(in1 in2 body out2 out1 in1 in2 body out2 out1 in1 in2 body out2 out1)", """

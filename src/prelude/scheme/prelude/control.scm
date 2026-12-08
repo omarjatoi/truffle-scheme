@@ -204,9 +204,9 @@
       (cond ((null? args)
              (cdr (or (assq key (%dynamic-env-parameterization (%current-dynamic-env))) key)))
             ((eq? (car args) %parameter-tag) (cons key convert))
-            ;; (p v) sets the innermost binding (R7RS leaves it to the implementation).
+            ;; (p v) sets the innermost binding to (convert v), as SRFI 39 and chibi do (R7RS: no v).
             (else (set-cdr! (or (assq key (%dynamic-env-parameterization (%current-dynamic-env))) key)
-                            (car args)))))))
+                            (convert (car args))))))))
 
 ;; The converters run in the outer dynamic environment, before any binding takes effect.
 (define (%parameterize params new-values body)
