@@ -1,0 +1,2 @@
+# SRFI 6's tests: ours (tests/srfi-ours/README.md), as it has none to vendor (plan.md M15-05).
+file	test.scm	r7rs-program	11

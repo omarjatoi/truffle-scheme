@@ -1,0 +1,21 @@
+;; M15-05: SRFI 11's let-values and let*-values, re-exported from (scheme base), against chibi's
+;; (srfi 11), with the SRFI's examples.
+(import (scheme base) (scheme write) (srfi 11))
+
+(write (let-values (((a b . c) (values 1 2 3 4)))
+         (list a b c)))
+(newline)
+(write (let ((a 'a) (b 'b) (x 'x) (y 'y))
+         (let-values (((a b) (values x y))
+                      ((x y) (values a b)))
+           (list a b x y))))
+(newline)
+(write (let ((a 'a) (b 'b) (x 'x) (y 'y))
+         (let*-values (((a b) (values x y))
+                       ((x y) (values a b)))
+           (list a b x y))))
+(newline)
+(write (list (let-values ((all (values 1 2 3))) all)
+             (let-values () 'empty)
+             (let-values (((a . rest) (values 1))) rest)))
+(newline)
