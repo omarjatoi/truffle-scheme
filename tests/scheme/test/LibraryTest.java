@@ -97,6 +97,42 @@ public class LibraryTest {
         assertTrue(error(COUNTER + "(import (test counter)) current").contains("unbound variable: current"));
     }
 
+    private static final String LITERAL = """
+                    (define-library (test lit)
+                      (import (scheme base))
+                      (export m)
+                      (begin
+                        (define-syntax m
+                          (syntax-rules (in)
+                            ((_ (v in e)) 'matched)
+                            ((_ x) 'no)))))
+                    """;
+
+    /**
+     * R7RS §4.3.2: a literal matches an input identifier if "both ... have the same lexical
+     * binding, or the two identifiers are equal and both have no lexical binding". A library
+     * macro's literal that nothing binds matches a program's identifier of that name that nothing
+     * binds, though each unit has a variable of its own for the name (#375: SRFI 41's
+     * {@code stream-of}); not one the program binds.
+     */
+    @Test
+    public void unboundLiteralsMatchAcrossUnits() {
+        assertEquals("matched", run(LITERAL + "(import (scheme base) (scheme write) (test lit)) (display (m (x in 5)))"));
+        assertEquals("matched", run(LITERAL + "(import (test lit)) (display (m (x in 5)))"));
+        assertEquals("matched", run(LITERAL + """
+                        (define-library (test user) (import (scheme base) (test lit)) (export f) (begin (define (f) (m (x in 5)))))
+                        (import (scheme base) (scheme write) (test user)) (display (f))"""));
+        // Bound in the program: by a definition, a local variable, a macro, an import.
+        assertEquals("no", run(LITERAL + "(import (scheme base) (scheme write) (test lit)) (define in 1) (display (m (x in 5)))"));
+        assertEquals("no", run(LITERAL + "(import (scheme base) (scheme write) (test lit)) (display (let ((in 1)) (m (x in 5))))"));
+        assertEquals("no", run(LITERAL + "(import (scheme base) (scheme write) (test lit)) (define-syntax in (syntax-rules ())) (display (m (x in 5)))"));
+        assertEquals("no", run(LITERAL + "(import (scheme base) (scheme write) (test lit) (rename (only (scheme base) car) (car in))) (display (m (x in 5)))"));
+        // Bound in the library, unbound in the program.
+        assertEquals("no", run(LITERAL.replace("(begin", "(begin (define in 0)") + "(import (scheme base) (scheme write) (test lit)) (display (m (x in 5)))"));
+        // (scheme base)'s auxiliary syntax is bound: an unbound else is no else.
+        assertEquals("(1 #t)", run("(import (scheme base) (scheme write)) (display (list (cond (else 1)) (let ((else #f)) (cond (else 2) (#t #t)))))"));
+    }
+
     @Test
     public void importSets() {
         String lib = COUNTER;
