@@ -137,8 +137,11 @@ Don't edit it by hand.
 | SRFI | Files | Tests | Passing in each mode | Exceptions |
 |---|---|---:|---:|---:|
 | SRFI 16 | `test.sld` (chibi-test) | 7 | 7 | 0 |
+| SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 90 | 90 | 0 |
+| SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
-| **Total** | | **8** | **8** | **0** |
+| SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
+| **Total** | | **237** | **237** | **0** |
 <!-- srfi-tests:end -->
 
 ## The survey

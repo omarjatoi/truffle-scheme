@@ -203,6 +203,8 @@ class PartsTest(unittest.TestCase):
                          (1, 1, '(chibi test)'))
         srfi64 = '# of expected passes      5\n# of unexpected failures  2\n# of expected failures    1\n'
         self.assertEqual(vendor.srfi_counts(srfi64, 0), (6, 8, '(srfi 64)'))
+        # Two outermost groups, each with its runner's summary: summed.
+        self.assertEqual(vendor.srfi_counts(srfi64 + '# of expected passes      3\n', 0), (9, 11, '(srfi 64)'))
         self.assertEqual(vendor.srfi_counts('; *** checks *** : 4 correct, 1 failed.', 0), (4, 5, '(srfi 78)'))
         self.assertEqual(vendor.srfi_counts('', 0), (1, 1, 'exit 0'))
         self.assertEqual(vendor.srfi_counts('', 70), (0, 1, 'exit 70'))

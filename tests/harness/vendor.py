@@ -454,15 +454,18 @@ def _chibi_test(number):
 
 
 def srfi_counts(output, status):
-    """(passed, run, how) from a test's output: (chibi test)'s last summary, SRFI 64's or SRFI 78's,
-    else its exit status (a test with checks of its own: one test, passed when it exits with 0)."""
+    """(passed, run, how) from a test's output: (chibi test)'s last summary, SRFI 64's summaries
+    summed (each runner an outermost group installs reports its own), SRFI 78's last, else its exit
+    status (a test with checks of its own: one test, passed when it exits with 0)."""
     output = _ANSI.sub('', output)
     summaries = re.findall(r'^(\d+) out of (\d+) \([^)]*\) tests? passed', output, re.MULTILINE)
     if summaries:
         passed, run = summaries[-1]
         return int(passed), int(run), '(chibi test)'
-    srfi64 = dict(re.findall(r'^# of (expected passes|unexpected failures|expected failures|unexpected successes)'
-                             r'\s+(\d+)', output, re.MULTILINE))
+    srfi64 = {}
+    for key, value in re.findall(r'^# of (expected passes|unexpected failures|expected failures|unexpected successes)'
+                                 r'\s+(\d+)', output, re.MULTILINE):
+        srfi64[key] = srfi64.get(key, 0) + int(value)
     if srfi64:
         passed = int(srfi64.get('expected passes', 0)) + int(srfi64.get('expected failures', 0))
         failed = int(srfi64.get('unexpected failures', 0)) + int(srfi64.get('unexpected successes', 0))

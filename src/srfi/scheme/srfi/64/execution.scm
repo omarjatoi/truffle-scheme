@@ -39,6 +39,8 @@
 ;;; - test-read-eval-string evaluates in (interaction-environment) unless given an environment.
 ;;; - test-end calls on-bad-end-name with the begin name, then the end name, as the SRFI orders
 ;;;   them.
+;;; - test-apply makes its specifiers predicates, as test-skip does, runs every test when it has
+;;;   none, and takes a procedure alone.
 ;;; - SRFI 1's drop-right and last as procedures of their own.
 
 ;;; Note: to prevent producing massive amounts of code from the macro-expand
@@ -421,13 +423,13 @@
   (if (null? (cdr list)) (car list) (last (cdr list))))
 
 (define (test-apply first . rest)
-  (let ((runner (if (test-runner? first)
-                    first
-                    (or (test-runner-current) (test-runner-create))))
-        (run-list (if (test-runner? first)
-                      (drop-right rest 1)
-                      (cons first (drop-right rest 1))))
-        (proc (last rest)))
+  (let* ((arguments (if (test-runner? first) rest (cons first rest)))
+         (runner (if (test-runner? first)
+                     first
+                     (or (test-runner-current) (test-runner-create))))
+         (specifiers (drop-right arguments 1))
+         (run-list (if (null? specifiers) #f (map make-pred specifiers)))
+         (proc (last arguments)))
     (test-with-runner runner
       (let ((saved-run-list (%test-runner-run-list runner)))
         (%test-runner-run-list! runner run-list)

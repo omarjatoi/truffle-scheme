@@ -63,7 +63,7 @@
     (test-assert "no description" (not (assq 'assertion/description assertion)))
     (test-assert "no location" (not (assq 'assertion/location assertion)))
     (test-eq "the thunk evaluates the body" #t ((ref assertion 'assertion/body-thunk))))
-  (let ((assertion (ref (car (messages (lambda () (is (memq 'b '(a b c)) "b is a member"))))) 'assertion)))
+  (let ((assertion (ref (car (messages (lambda () (is (memq 'b '(a b c)) "b is a member")))) 'assertion)))
     (test-equal "a description" "b is a member" (ref assertion 'assertion/description))
     (test-equal "the thunk's value" '(b c) ((ref assertion 'assertion/body-thunk))))
   (let* ((evaluated 0)
@@ -112,7 +112,7 @@
   ;; gets the same context.
   (let* ((outer (ref (car (messages (lambda () (testing "arithmetic" (is (= 7 (is (+ 3 4))))))))
                      'assertion))
-         (inner (messages (ref outer 'assertion/body-thunk))))
+         (inner (messages-with 7 (ref outer 'assertion/body-thunk))))
     (test-equal "a deferred body's nested is gets the captured context" '("arithmetic")
                 (ref (ref (car inner) 'assertion) 'assertion/context)))
   (test-assert "a test inside testing is an error"
@@ -281,10 +281,10 @@
                          (testing "ctx" (is (= 1 2))))))
   (test-equal "is returns the body's value, or #f"
               '(7 #f #f)
-              (let ((values '()))
+              (let ((returned '()))
                 (results (lambda ()
-                           (set! values (list (is (+ 3 4)) (is #f) (is (car '()))))))
-                values))
+                           (set! returned (list (is (+ 3 4)) (is #f) (is (car '()))))))
+                returned))
   (test-equal "a nested is runs first, as a test of its own"
               '((("(+ 3 4)" pass ()) ("(= 7 (is (+ 3 4)))" pass ())) (2 0 0 0 0))
               (results (lambda () (is (= 7 (is (+ 3 4)))))))
@@ -308,10 +308,14 @@
                (raises? (lambda () (results (lambda () (suite "s" (is #t)))))))
   (test-assert "also inside testing"
                (raises? (lambda () (results (lambda () (suite "s" (testing "c" (is #t))))))))
-  (test-assert "a test inside a test is an error"
-               (raises? (lambda () (results (lambda () (test "outer" () (test "inner" ()))))))
-  (test-assert "a suite inside a test is an error"
-               (raises? (lambda () (results (lambda () (test "outer" () (suite "inner")))))))
+  ;; A test or a suite inside a test is an error, which the outer test reports as it reports any
+  ;; error that leaves its body.
+  (test-equal "a test inside a test is an error"
+              '((("outer" fail ("outer"))) (0 1 0 0 0))
+              (results (lambda () (test "outer" () (test "inner" ())))))
+  (test-equal "a suite inside a test is an error"
+              '((("outer" fail ("outer"))) (0 1 0 0 0))
+              (results (lambda () (test "outer" () (suite "inner")))))
   (test-assert "a message of an unknown type is an error"
                (raises? (lambda () ((current-test-runner) '((type . runner/unknown)))))))
 

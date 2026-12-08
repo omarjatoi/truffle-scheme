@@ -8,9 +8,10 @@ import java.util.Map;
 /**
  * Test: the SRFI runner ({@link Srfi}) fails a SRFI's target when it should, on the fixtures in
  * tests/srfi-ours/fixtures (interpreted): a failing check, an Exceptions row whose test passes, a
- * failing R6RS assert, a failing SRFI 64 test, fewer tests than chibi-scheme ran, and a test that
- * ends early each fail it; every kind of file, every way of counting, and a listed exception that
- * fails, pass. tests/harness/check_srfi.py's {@code runner} checks harness.py's runner on the same
+ * failing R6RS assert, a failing SRFI 64 test, fewer tests than chibi-scheme ran, a test that ends
+ * early, and a vendored-style test of (srfi 64) with a failing test-assert or of (srfi 78) with a
+ * failing check each fail it; every kind of file, every way of counting (SRFI 64's summaries of
+ * two outermost groups summed), and a listed exception that fails, pass. tests/harness/check_srfi.py's {@code runner} checks harness.py's runner on the same
  * fixtures.
  *
  * <p>
@@ -32,6 +33,8 @@ public final class SrfiRunner {
         EXPECTED.put(9005, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing SRFI 64 test");
         EXPECTED.put(9006, "short.scm: ran 2 tests, counted by (chibi test), where chibi-scheme's count (vendored.tsv) says 3");
         EXPECTED.put(9007, "aborts.scm: aborted (error: ");
+        EXPECTED.put(9008, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing test-assert");
+        EXPECTED.put(9009, "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    fails-78.scm");
     }
 
     public static void main(String[] args) throws Exception {
