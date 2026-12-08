@@ -2,6 +2,7 @@ package scheme.runtime;
 
 import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 
+import com.oracle.truffle.api.Assumption;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
@@ -278,7 +279,11 @@ public final class Trampoline extends Node {
             return thunk;
         }
         context.setDynamicEnv(MarkFrame.push(env, owner, arguments[1], arguments[2]));
-        context.marksSet = true;
+        Assumption noMarks = SchemeLanguage.get(this).noMarks;
+        if (noMarks.isValid()) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
+            noMarks.invalidate();
+        }
         TailCallLoop loopBody = marked;
         if (loopBody == null) {
             CompilerDirectives.transferToInterpreterAndInvalidate();
