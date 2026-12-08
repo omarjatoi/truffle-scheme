@@ -63,7 +63,7 @@
 ;; long. A million deep, under //tests:space's limits, is tests/space/srfi-116-deep.scm's, run
 ;; interpreted and with the JIT: compiled at once, a recursion deep enough to move to the heap failed
 ;; one run in three on the executors (PR M15-10, "Follow-ups").
-(define n 2000)
+(define n 100000)
 (define (iota-list n) (let loop ((i (- n 1)) (acc '())) (if (< i 0) acc (loop (- i 1) (cons i acc)))))
 (define long (list->ilist (iota-list n)))
 (test n (ilength long))

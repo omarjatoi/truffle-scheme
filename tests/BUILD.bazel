@@ -108,6 +108,7 @@ unit_tests(
         "UpstreamNestedRootSourceTest": "upstream",
         "UpstreamOsrSplitDeadlockTest": "upstream",
         "UpstreamPreinitializationDeadlockTest": "upstream",
+        "UpstreamRecursiveDeoptCycleTest": "upstream",
         "UpstreamResumedBreakpointTest": "upstream",
         "UpstreamResumedEntriesTest": "upstream_tools",
         "UpstreamResumedOperandTest": "upstream",
