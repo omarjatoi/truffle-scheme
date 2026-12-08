@@ -197,6 +197,35 @@ public class SyntaxRulesTest {
     }
 
     @Test
+    public void customEllipsisIsHygienic() {
+        // SRFI 46's example, which R7RS's custom ellipsis comes from: g's ellipsis is the :::
+        // that f's template inserts, so the ::: the use site passes as ?e is an ordinary
+        // pattern variable of g, not g's ellipsis.
+        assertEquals("((1) 2 (3) (4))", run("""
+                        (write (let-syntax
+                                   ((f (syntax-rules ()
+                                         ((f ?e)
+                                          (let-syntax
+                                              ((g (syntax-rules ::: ()
+                                                    ((g (??x ?e) (??y :::))
+                                                     '((??x) ?e (??y) :::)))))
+                                            (g (1 2) (3 4)))))))
+                                 (f :::)))"""));
+        // The use site's ::: in a template, and a use site's ellipsis name for a macro it defines.
+        assertEquals("(1 ::: 2 3)", run("""
+                        (define-syntax h
+                          (syntax-rules ()
+                            ((h ?e) (let-syntax ((k (syntax-rules ::: () ((k a b :::) '(a ?e b :::))))) (k 1 2 3)))))
+                        (write (h :::))"""));
+        assertEquals("(3 2 1)", run("""
+                        (define-syntax define-reverser
+                          (syntax-rules () ((_ name dots) (define-syntax name (syntax-rules dots () ((_ x dots) (list-reverse x dots)))))))
+                        (define (list-reverse . xs) (reverse xs))
+                        (define-reverser rev :::)
+                        (write (rev 1 2 3))"""));
+    }
+
+    @Test
     public void tailVectorAndDottedPatterns() {
         String defs = """
                         (define-syntax last-first (syntax-rules () ((_ a ... y z) '(z y a ...))))

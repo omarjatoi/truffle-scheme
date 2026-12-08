@@ -33,7 +33,10 @@ import scheme.runtime.value.SVector;
  * <p>Identifiers in the spec are compared with {@code bound-identifier=?} (same symbol, same scopes)
  * to find literals and pattern variables, so a {@code syntax-rules} that a macro writes keeps the
  * use site's identifiers apart from the macro's own. A literal matches an input identifier that is
- * {@code free-identifier=?} to it. {@code _} and the ellipsis are recognized by name.
+ * {@code free-identifier=?} to it. {@code _} and the default ellipsis are recognized by name; a
+ * custom ellipsis is the spec's identifier, by {@code bound-identifier=?}, so a {@code :::} a use
+ * site passes into a {@code syntax-rules ::: ...} that a macro writes is not its ellipsis (SRFI 46,
+ * which R7RS's custom ellipsis comes from).
  *
  * <p>Hygiene is the expander's: the template's identifiers keep the spec's scopes, and the expander
  * flips the use's introduction scope on the result (Flatt 2016).
@@ -142,8 +145,8 @@ final class SyntaxRules implements Transformer {
     /** The {@code syntax-rules} form, for {@link PreludeImage}, which compiles it again in each context. */
     private final Object spec;
     private final SSymbol ellipsis;
-    /** Whether the spec names its ellipsis; otherwise it is {@code ...} where not bound lexically. */
-    private final boolean customEllipsis;
+    /** The identifier the spec names as its ellipsis, or null: {@code ...} where not bound lexically. */
+    private final Object customEllipsis;
     private final SSymbol underscore;
     private final List<Object> literals = new ArrayList<>();
     private final List<Rule> rules = new ArrayList<>();
@@ -158,11 +161,11 @@ final class SyntaxRules implements Transformer {
         int at = 1;
         if (f.size() > at && Expander.isIdentifier(f.get(at))) {
             this.ellipsis = Expander.symbol(f.get(at));
-            this.customEllipsis = true;
+            this.customEllipsis = f.get(at);
             at++;
         } else {
             this.ellipsis = defaultEllipsis;
-            this.customEllipsis = false;
+            this.customEllipsis = null;
         }
         if (f.size() <= at) {
             throw expander.syntaxError("syntax-rules needs a list of literals", spec);
@@ -209,12 +212,16 @@ final class SyntaxRules implements Transformer {
     }
 
     /**
-     * The ellipsis identifier: by name, unless it is a literal (R7RS §4.3.2). The default
-     * {@code ...} is the ellipsis only where it isn't bound lexically: a {@code ...} that a
-     * {@code let} binds is an ordinary identifier, as {@code free-identifier=?} would say.
+     * The ellipsis identifier, unless it is a literal (R7RS §4.3.2). A custom one is the spec's
+     * identifier, with the same scopes. The default {@code ...} is the ellipsis by name, only where
+     * it isn't bound lexically: a {@code ...} that a {@code let} binds is an ordinary identifier, as
+     * {@code free-identifier=?} would say.
      */
     private boolean isEllipsis(Object o) {
-        return Expander.isIdentifier(o) && Expander.symbol(o) == ellipsis && !isLiteral(o) && (customEllipsis || !expander.isLexicallyBound(o));
+        if (!Expander.isIdentifier(o) || Expander.symbol(o) != ellipsis || isLiteral(o)) {
+            return false;
+        }
+        return customEllipsis != null ? sameIdentifier(customEllipsis, o) : !expander.isLexicallyBound(o);
     }
 
     // ------------------------------------------------------------------------------------------
