@@ -1,0 +1,4 @@
+# SRFI 26: its repository's check.scm (tests/srfi/26/), which runs through cut-check.scm, as it was
+# written to be loaded at a REPL; and ours (tests/srfi-ours/README.md).
+file	cut-check.scm	r7rs-program	1
+file	specialize.scm	r7rs-program	19

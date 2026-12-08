@@ -1,0 +1,3 @@
+# SRFI 232: its repository's test-body.scm (tests/srfi/232/), which curried.scm includes after
+# importing (srfi 232), with the document's examples (tests/srfi-ours/README.md).
+file	curried.scm	r7rs-program	25
