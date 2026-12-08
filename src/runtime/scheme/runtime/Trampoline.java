@@ -194,7 +194,7 @@ public final class Trampoline extends Node {
         }
         // The first tail call is peeled out of the loop, so a TailCall built by a callee inlined
         // into this site never flows into the loop's phi and can stay virtual.
-        Object result = first.execute(tail[0], tail);
+        Object result = first.execute(frame.getArguments(), tail[0], tail);
         LoopNode.reportLoopCount(this, 1);
         Object[] next = TailCall.argumentsOf(result);
         if (next == null) {
@@ -213,15 +213,15 @@ public final class Trampoline extends Node {
      * {@link #run(VirtualFrame, Object)} without a frame, for the calls a site makes besides its
      * own ({@code raise} for an error): a Java loop, which isn't compiled by OSR.
      */
-    public Object run(Object value) {
+    public Object run(Object owner, Object value) {
         Object[] tail = TailCall.argumentsOf(value);
         if (tail == null) {
             return value;
         }
-        Object result = first.execute(tail[0], tail);
+        Object result = first.execute(owner, tail[0], tail);
         TailCalls rest = body().rest;
         for (Object[] next = TailCall.argumentsOf(result); next != null; next = TailCall.argumentsOf(result)) {
-            result = rest.execute(next[0], next);
+            result = rest.execute(owner, next[0], next);
         }
         return result;
     }
@@ -229,9 +229,60 @@ public final class Trampoline extends Node {
     /**
      * Calls {@code procedure} with {@code arguments}, whose index 0 is the procedure: a call that
      * isn't a tail call of the site's callee (a prompt's, or {@code raise} for an error).
+     * {@code owner} identifies the continuation frame the call runs in (PROTOTYPE, M15-58).
      */
-    public Object executeCall(Object procedure, Object[] arguments) {
-        return body().rest.execute(procedure, arguments);
+    public Object executeCall(Object owner, Object procedure, Object[] arguments) {
+        return body().rest.execute(owner, procedure, arguments);
+    }
+
+    /** PROTOTYPE (M15-58): the cache of the tail calls a marked frame's loop performs; lazily. */
+    @Child private TailCalls marked;
+
+    /**
+     * PROTOTYPE (M15-58): a {@code %mark-frame} or {@code %immediate-mark} tail call, performed for
+     * the continuation frame {@code owner} identifies. A mark on a frame that has marks replaces
+     * its entry and goes on with the loop it came from; on a frame that has none, it pushes an
+     * entry and runs the rest of the frame's tail calls in a loop of its own, which pops the entry
+     * when they end with a value. When they end with a capture, the frame suspends with its
+     * entry, which the driver that resumes it pops ({@link MarkFrame#popIfOwned}).
+     */
+    Object mark(Object owner, MarkFrame.Request request, Object[] arguments) {
+        SchemeContext context = SchemeContext.get(this);
+        DynEnv env = context.getDynamicEnv();
+        MarkFrame top = env.marks;
+        boolean owned = top != null && top.owner == owner;
+        if (request == MarkFrame.Request.IMMEDIATE) {
+            // (%immediate-mark key default)
+            return owned ? top.lookup(arguments[1], arguments[2]) : arguments[2];
+        }
+        // (%mark-frame key value thunk)
+        Object[] thunk = new Object[]{arguments[3]};
+        if (owned) {
+            context.setDynamicEnv(env.withMarks(top.with(arguments[1], arguments[2])));
+            return thunk;
+        }
+        context.setDynamicEnv(env.withMarks(MarkFrame.push(owner, arguments[1], arguments[2], top)));
+        if (marked == null) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
+            marked = insert(TrampolineFactory.TailCallsNodeGen.create(false, REST_CACHE_LIMIT));
+        }
+        Object result = thunk;
+        for (Object[] next = thunk; next != null; next = TailCall.argumentsOf(result)) {
+            result = marked.execute(owner, next[0], next);
+        }
+        if (!(result instanceof Capture)) {
+            MarkFrame.popIfOwned(context, owner);
+        }
+        return result;
+    }
+
+    static Trampoline trampolineOf(Node node) {
+        for (Node n = node; n != null; n = n.getParent()) {
+            if (n instanceof Trampoline t) {
+                return t;
+            }
+        }
+        throw CompilerDirectives.shouldNotReachHere("a tail call cache outside a trampoline");
     }
 
     /**
@@ -281,7 +332,7 @@ public final class Trampoline extends Node {
             // the call runs, nor after the loop, however it ends (design.md "Tail calls keep
             // nothing alive").
             frame.setAuxiliarySlot(index, null);
-            Object result = rest.execute(arguments[0], arguments);
+            Object result = rest.execute(frame.getArguments(), arguments[0], arguments);
             Object[] next = TailCall.argumentsOf(result);
             if (next != null) {
                 frame.setAuxiliarySlot(index, next);
@@ -316,7 +367,17 @@ public final class Trampoline extends Node {
             this.limit = limit;
         }
 
-        abstract Object execute(Object procedure, Object[] arguments);
+        /** {@code owner}: the continuation frame the call runs in (PROTOTYPE, M15-58). */
+        abstract Object execute(Object owner, Object procedure, Object[] arguments);
+
+        /** PROTOTYPE (M15-58): a mark request, which only trampolines see ({@link Trampoline#mark}). */
+        @Specialization
+        static Object doMark(Object owner, MarkFrame.Request request, Object[] arguments,
+                        @Bind Node node,
+                        @Cached(value = "trampolineOf(node)", neverDefault = true, adopt = false) Trampoline trampoline) {
+            return trampoline.mark(owner, request, arguments);
+        }
+
 
         @NeverDefault
         IndirectCallNode megamorphic() {
@@ -336,7 +397,7 @@ public final class Trampoline extends Node {
          * evaluation keeps one of the branches.
          */
         @Specialization(guards = "procedure.callTarget == cachedTarget", limit = "limit")
-        static Object doDirect(@SuppressWarnings("unused") SClosure procedure, Object[] arguments,
+        static Object doDirect(@SuppressWarnings("unused") Object owner, @SuppressWarnings("unused") SClosure procedure, Object[] arguments,
                         @Bind Node node,
                         @Cached("procedure.callTarget") RootCallTarget cachedTarget,
                         @Cached("inPlace(cachedTarget)") PrimitiveSpec spec,
@@ -352,7 +413,7 @@ public final class Trampoline extends Node {
         }
 
         @Specialization(replaces = "doDirect")
-        static Object doIndirect(SClosure procedure, Object[] arguments,
+        static Object doIndirect(@SuppressWarnings("unused") Object owner, SClosure procedure, Object[] arguments,
                         @Bind Node node,
                         @Cached("megamorphic()") IndirectCallNode callNode) {
             SchemeRootNode.handOffArguments(SchemeContext.get(node), arguments);
@@ -364,15 +425,23 @@ public final class Trampoline extends Node {
          * own node calls it, with an inline cache of interop libraries
          * ({@link ForeignNodes.CallNode}); cut from the host's inlining, as at a call site.
          */
-        @Specialization(guards = "!isClosure(procedure)")
+        @Specialization(guards = {"!isClosure(procedure)", "!isRequest(procedure)"})
         @InliningCutoff
-        static Object doForeign(Object procedure, Object[] arguments,
+        static Object doForeign(@SuppressWarnings("unused") Object owner, Object procedure, Object[] arguments,
                         @Cached ForeignNodes.CallNode foreign) {
             return foreign.execute(procedure, arguments);
         }
 
         static boolean isClosure(Object procedure) {
             return procedure instanceof SClosure;
+        }
+
+        static boolean isRequest(Object procedure) {
+            return procedure instanceof MarkFrame.Request;
+        }
+
+        static Trampoline trampolineOf(Node node) {
+            return Trampoline.trampolineOf(node);
         }
 
         static PrimitiveSpec inPlace(RootCallTarget target) {

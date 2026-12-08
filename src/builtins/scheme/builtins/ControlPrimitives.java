@@ -15,6 +15,7 @@ import com.oracle.truffle.api.staticobject.StaticProperty;
 import scheme.runtime.Capture;
 import scheme.runtime.Continuation;
 import scheme.runtime.DynEnv;
+import scheme.runtime.MarkFrame;
 import scheme.runtime.Foreign;
 import scheme.runtime.Intrinsics;
 import scheme.runtime.PrimitiveNode;
@@ -117,7 +118,11 @@ final class ControlPrimitives {
         RECORD_CONSTRUCTOR("%record-constructor", 3, 3),
         RECORD_PREDICATE("%record-predicate", 2, 2),
         RECORD_ACCESSOR("%record-accessor", 3, 3),
-        RECORD_MODIFIER("%record-modifier", 3, 3);
+        RECORD_MODIFIER("%record-modifier", 3, 3),
+        MARK_FRAME("%mark-frame", 3, 3, Result.TRANSFERS_CONTROL),
+        IMMEDIATE_MARK("%immediate-mark", 2, 2, Result.TRANSFERS_CONTROL),
+        MARK_LIST("%continuation-mark-list", 1, 1),
+        MARKS_DEPTH("%marks-depth", 0, 0);
 
         final PrimitiveSpec spec;
 
@@ -236,6 +241,14 @@ final class ControlPrimitives {
                     return new PromiseOp(PromiseOp.UPDATE);
                 case MAKE_RECORD_TYPE:
                     return new MakeRecordType();
+                case MARK_FRAME:
+                    return new MarkRequest(MarkFrame.Request.MARK);
+                case IMMEDIATE_MARK:
+                    return new MarkRequest(MarkFrame.Request.IMMEDIATE);
+                case MARK_LIST:
+                    return new MarkList();
+                case MARKS_DEPTH:
+                    return new MarksDepth();
                 case RECORD_CONSTRUCTOR:
                     return new RecordProcedure(RecordProcedure.CONSTRUCTOR);
                 case RECORD_PREDICATE:
@@ -567,6 +580,42 @@ final class ControlPrimitives {
         }
     }
 
+    /**
+     * PROTOTYPE (M15-58): {@code (%mark-frame key value thunk)} and {@code (%immediate-mark key
+     * default)} request themselves as a tail call, so that the trampoline of the continuation frame
+     * they are for performs them (Trampoline.mark).
+     */
+    static final class MarkRequest extends PrimitiveNode {
+        private final MarkFrame.Request request;
+
+        MarkRequest(MarkFrame.Request request) {
+            this.request = request;
+        }
+
+        @Override
+        public Object invoke(Object[] args) {
+            Object[] request = args.clone();
+            request[0] = this.request;
+            return request;
+        }
+    }
+
+    /** PROTOTYPE (M15-58): {@code (%continuation-mark-list key)}, innermost frame first. */
+    static final class MarkList extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return MarkFrame.valuesOf(SchemeContext.get(this).getDynamicEnv().marks, args[1]);
+        }
+    }
+
+    /** PROTOTYPE (M15-58): {@code (%marks-depth)}: how many frames have marks. */
+    static final class MarksDepth extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            return MarkFrame.depth(SchemeContext.get(this).getDynamicEnv().marks);
+        }
+    }
+
     /** The dynamic environment record and the context's current one (design.md "Dynamic environment"). */
     static final class DynamicEnv extends PrimitiveNode {
         static final int CURRENT = 0;
@@ -592,7 +641,8 @@ final class ControlPrimitives {
                     SchemeContext.get(this).setDynamicEnv(dynEnv(args[1]));
                     return SConstant.UNSPECIFIED;
                 case MAKE:
-                    return new DynEnv(args[1], args[2], args[3]);
+                    // PROTOTYPE (M15-58): the current marks go on.
+                    return new DynEnv(args[1], args[2], args[3], SchemeContext.get(this).getDynamicEnv().marks);
                 case TEST:
                     return args[1] instanceof DynEnv;
                 case WINDERS:

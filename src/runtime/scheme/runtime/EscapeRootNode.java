@@ -75,7 +75,7 @@ public final class EscapeRootNode extends RootNode {
         context.stackUse = use + StackBudget.promptCost(context);
         try {
             DynEnv promptEnv = context.getDynamicEnv();
-            Object first = driver.callWithProcedure(arguments[1], new Object[]{null, continuation(target, context)});
+            Object first = driver.callWithProcedure(frame.getArguments(), arguments[1], new Object[]{null, continuation(target, context)});
             return driver.run(frame, target, first, null, promptEnv, context);
         } finally {
             context.stackUse = use;
