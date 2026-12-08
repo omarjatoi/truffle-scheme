@@ -330,7 +330,7 @@ Don't edit it by hand.
 | 148 | Eager syntax-rules | a | EXP | S | — |  | yes | Eager `syntax-rules`: the sample implementation, over 147. |
 | 149 | Basic Syntax-rules Template Extensions | a | EXP | X | — |  |  | `syntax-rules` with more ellipses in templates: a variant `(srfi 149)` exports, since D18 keeps the base `syntax-rules`'s syntax errors for them. |
 | 150 | Hygienic ERR5RS Record Syntax (reduced) | a | REC | X | — |  | yes | Hygienic record field names: `define-record-type` whose field names are identifiers, over 99's runtime. |
-| 151 | Bitwise Operations | a | NUM | J | `bitwise-operations` | yes | yes | Bitwise operations on `long` and `SBigInteger` as Bytecode DSL operations. Upstream tests. |
+| 151 | Bitwise Operations | a | NUM | J | `bitwise-operations` | yes | yes | Bitwise operations on `long` and `SBigInteger` as Java primitives with fixnum specializations, the rest the sample's Scheme. Upstream tests. |
 | 152 | String Library (reduced) | a | STR | S | `strings`² |  | yes | Reduced string library on 13's kernel; R7RS's string procedures re-exported. |
 | 153 | Ordered Sets | a | HASH | S | `ordered-sets` |  | yes | Ordered sets over 128; sample implementation and tests. |
 | 156 | Syntactic combiners for binary predicates | a | SYN | S | `predicate-combiners` |  | yes | `is`, `isnt`, `syntax-rules`. |

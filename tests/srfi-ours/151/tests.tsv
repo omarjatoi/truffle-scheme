@@ -1,0 +1,5 @@
+# SRFI 151: its repository's srfi-151/chibi-test.scm, which imports the sample's (srfi-151):
+# srfi-151.sld here is (srfi 151) by that name. chibi-scheme has (srfi 151) but not (srfi-151), so
+# vendored.tsv's chibi row counts the file's error, and its number of tests is here. And ours.
+tests	srfi-151/chibi-test.scm	246
+file	edges.scm	r7rs-program	141

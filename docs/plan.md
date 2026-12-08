@@ -3094,7 +3094,7 @@ list below missed it.
 
 **Numbers and bits (NUM).**
 
-- [ ] **M15-31 · Bitwise operations: SRFI 151 and 60**
+- [x] **M15-31 · Bitwise operations: SRFI 151 and 60**
   - Depends on M15-03 and M15-07. 151 on fixnums and `SBigInteger` (two's
     complement on bignums), as primitives with a fixnum specialization and
     bignums behind `@TruffleBoundary`, big results that fit demoted
