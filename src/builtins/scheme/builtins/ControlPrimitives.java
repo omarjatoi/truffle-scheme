@@ -120,7 +120,7 @@ final class ControlPrimitives {
         RECORD_ACCESSOR("%record-accessor", 3, 3),
         RECORD_MODIFIER("%record-modifier", 3, 3),
         MARK_FRAME("%mark-frame", 3, 3, Result.TRANSFERS_CONTROL),
-        IMMEDIATE_MARK("%immediate-mark", 2, 2, Result.TRANSFERS_CONTROL),
+        IMMEDIATE_MARK("%immediate-mark", 3, 3, Result.TRANSFERS_CONTROL),
         MARK_LIST("%continuation-mark-list", 1, 1),
         MARKS_DEPTH("%marks-depth", 0, 0);
 
@@ -581,9 +581,12 @@ final class ControlPrimitives {
     }
 
     /**
-     * PROTOTYPE (M15-58): {@code (%mark-frame key value thunk)} and {@code (%immediate-mark key
-     * default)} request themselves as a tail call, so that the trampoline of the continuation frame
-     * they are for performs them (Trampoline.mark).
+     * {@code (%mark-frame key value thunk)} and {@code (%immediate-mark key default proc)} (design.md
+     * D4, "SRFI 226 and 248"): each requests itself as a tail call, element 0 its
+     * {@link MarkFrame.Request}, so that the trampoline or driver making the current continuation
+     * frame's tail calls performs it ({@code Trampoline.mark}). In tail position, that is the frame
+     * of the procedure that tail-called it: {@code with-continuation-mark} and
+     * {@code call-with-immediate-continuation-mark} are tail calls of these.
      */
     static final class MarkRequest extends PrimitiveNode {
         private final MarkFrame.Request request;
@@ -600,15 +603,15 @@ final class ControlPrimitives {
         }
     }
 
-    /** PROTOTYPE (M15-58): {@code (%continuation-mark-list key)}, innermost frame first. */
+    /** {@code (%continuation-mark-list key)}: the current frames' marks for key, innermost frame first. */
     static final class MarkList extends PrimitiveNode {
         @Override
         public Object invoke(Object[] args) {
-            return MarkFrame.valuesOf(SchemeContext.get(this).getDynamicEnv().marks, args[1]);
+            return MarkFrame.values(SchemeContext.get(this).getDynamicEnv().marks, args[1]);
         }
     }
 
-    /** PROTOTYPE (M15-58): {@code (%marks-depth)}: how many frames have marks. */
+    /** {@code (%marks-depth)}: how many of the current frames have marks (tests: one node per frame). */
     static final class MarksDepth extends PrimitiveNode {
         @Override
         public Object invoke(Object[] args) {
@@ -641,7 +644,7 @@ final class ControlPrimitives {
                     SchemeContext.get(this).setDynamicEnv(dynEnv(args[1]));
                     return SConstant.UNSPECIFIED;
                 case MAKE:
-                    // PROTOTYPE (M15-58): the current marks go on.
+                    // The current frames' marks go on (design.md D4, "SRFI 226 and 248").
                     return new DynEnv(args[1], args[2], args[3], SchemeContext.get(this).getDynamicEnv().marks);
                 case TEST:
                     return args[1] instanceof DynEnv;
