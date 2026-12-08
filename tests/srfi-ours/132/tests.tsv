@@ -1,0 +1,4 @@
+# SRFI 132: its repository's test, a Larceny program that is no R7RS program, run by ours
+# (srfi-132-test.scm says how), counted by its end; and ours, for what tests/diff/srfi-132-sorting.scm
+# cannot compare with chibi (tests/srfi-ours/README.md).
+file	srfi-132-test.scm	r7rs-program	1

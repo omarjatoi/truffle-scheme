@@ -1,0 +1,50 @@
+;; SRFI 132, Sort Libraries (design.md D21; docs/srfi.md): the sample implementation, from the
+;; SRFI 132 repository's sorting/ (commit 3e94af40ac38), Olin Shivers's sort package with William
+;; D Clinger's select.scm, under their notices, which each file in 132/ keeps with what changed;
+;; select.scm, which has none, is under the SRFI's licence (the Copyright section of
+;; srfi-132.html). Its exports and imports are the repository's 132.sld's (srfi 132 sorting),
+;; without the cond-expand for R6RS's (rnrs sorting), and with assert and random-integer defined
+;; here: the sample imports random-integer from (srfi 27), only to choose select.scm's pivots.
+;;
+;; Everything that calls the comparison is Scheme (rule 1), so the JIT inlines it into the sorts.
+(define-library (srfi 132)
+  (export list-sorted?               vector-sorted?
+          list-sort                  vector-sort
+          list-stable-sort           vector-stable-sort
+          list-sort!                 vector-sort!
+          list-stable-sort!          vector-stable-sort!
+          list-merge                 vector-merge
+          list-merge!                vector-merge!
+          list-delete-neighbor-dups  vector-delete-neighbor-dups
+          list-delete-neighbor-dups! vector-delete-neighbor-dups!
+          vector-find-median         vector-find-median!
+          vector-select!             vector-separate!)
+  (import (except (scheme base) vector-copy vector-copy!)
+          (rename (only (scheme base) vector-copy vector-copy! vector-fill!)
+                  (vector-copy  r7rs-vector-copy)
+                  (vector-copy! r7rs-vector-copy!)
+                  (vector-fill! r7rs-vector-fill!))
+          (scheme cxr))
+  (begin
+    (define (assert x)
+      (if (not x)
+          (error "assertion failure")))
+
+    ;; A pivot index in [0, n) for select.scm's quickselect, from a linear congruential
+    ;; generator (glibc's constants) scaled by its high bits: any spread of indices does, and
+    ;; none needs (srfi 27)'s state.
+    (define random-state 12345)
+    (define (random-integer n)
+      (set! random-state (modulo (+ (* random-state 1103515245) 12345) 2147483648))
+      (quotient (* random-state n) 2147483648)))
+  (include "132/delndups.scm"
+           "132/lmsort.scm"
+           "132/sortp.scm"
+           "132/vector-util.scm"
+           "132/vhsort.scm"
+           "132/visort.scm"
+           "132/vmsort.scm"
+           "132/vqsort2.scm"
+           "132/vqsort3.scm"
+           "132/sort.scm"
+           "132/select.scm"))

@@ -1,0 +1,3 @@
+# SRFI 95: chibi-scheme's test.sld, which no R7RS reader reads as it is, adapted, and ours (sort.scm says
+# how; tests/srfi-ours/README.md).
+file	sort.scm	r7rs-program	84
