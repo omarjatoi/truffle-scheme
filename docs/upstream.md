@@ -9,7 +9,7 @@ status** line: what oracle/graal's issues, pull requests and `master` say
 about it, on the date given. The issue texts name the release each bug was
 found in, 25.5.5.0.3, and 25.6.5.1, which still has it.
 
-All sixteen are in Truffle 25.6.5.1 (Maven Central), on GraalVM CE 25.6.5.1
+All seventeen are in Truffle 25.6.5.1 (Maven Central), on GraalVM CE 25.6.5.1
 (JDK 25.0.5.1, `nix develop`), as they were in 25.5.5.0.3; one is Graal's
 compiler's (the guard moved out of its loop). Checked on the upgrade to 25.6
 (2026-11-25): every inverted test below still passes; the libgraal
@@ -26,7 +26,8 @@ now `@ReportPolymorphism.Megamorphic`). The section on a full heap during a
 libgraal compilation (M14-08's flake, libgraal's `org.graalvm.jniutils`) was
 found on 25.6.5.1, and so was the section on on-stack replacement that splits
 a call (M14-12), a bug that came with 25.6 and is already reverted on
-`master`, and the section on a resumed frame's stack operands (M14-12).
+`master`, and the sections on a resumed frame's stack operands and on a
+return-type profile set after its callee's compilation (M14-12).
 
 ## The reproducers are inverted tests
 
@@ -36,7 +37,7 @@ the bug is there**. It runs with every other unit test in `bazel test //...`, an
 alone with:
 
 ```
-bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest
+bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest
 ```
 
 When a Truffle upgrade fixes a bug, its test fails. Then remove the
@@ -71,6 +72,7 @@ listener's filter names the tags a test chooses.
 | [Tags the language doesn't provide](#tags-the-language-doesnt-provide) | `UpstreamUnprovidedTagTest` | `SchemeLanguage` provides every tag a tool we know of names: `DebuggerTags.AlwaysHalt`, which no node carries, and the variable tags (`src/runtime/scheme/runtime/SchemeLanguage.java`, design.md D13) |
 | [On-stack replacement that splits a call, with synchronous compilation](#on-stack-replacement-that-splits-a-call-with-synchronous-compilation) | `UpstreamOsrSplitDeadlockTest` | The compile modes run without on-stack replacement (`-Dpolyglot.engine.OSR=false`: `bazel/junit.bzl`, `Launch.COMPILE_VM_ARGS` in `tests/driver/`, `COMPILE_VM_ARGS` in `tests/harness/harness.py`) |
 | [A resumed frame's stack operands keep their old tags](#a-resumed-frames-stack-operands-keep-their-old-tags) | `UpstreamResumedOperandTest` | An operand an operation may read unboxed is evaluated into a local before a call that can suspend the frame, or after it (`CodeGenerator.heldOperands`, `src/compiler/scheme/compiler/CodeGenerator.java`) |
+| [A return-type profile set after its callee's compilation](#a-return-type-profile-set-after-its-callees-compilation) | `UpstreamUncheckedReturnProfileTest` | The compile modes run without return-type speculation (`-Dpolyglot.engine.ReturnTypeSpeculation=false`, where they set `engine.OSR=false`) |
 | [A resumed frame returns to what resumed it](#a-resumed-frame-returns-to-what-resumed-it) (a feature request) | `SteppingTest.aStepOutOfAFrameResumedFromTheHeapStopsInThePrompt` (Scheme) | none: docs/usage.md says to step into from the prompt |
 | [A context exit's stack trace is the Java stack's](#a-context-exits-stack-trace-is-the-java-stacks) (a feature request) | `UpstreamExitStackTraceTest` | none: design.md D8 says an exit's trace leaves out a prompt's pending frames, and `EmbeddingTest.exitsAreLocatedAtTheProgramsCall` asserts each mode's trace, without them under torture |
 
@@ -1879,4 +1881,147 @@ The continuation root could reconcile the stack operands as it does the locals, 
 bytecode at the resume location expects, or a quickened instruction's slow path could, when it
 finds a stack operand whose tag doesn't match although the value fits, repair the frame and go on
 without invalidating the compiled code.
+````
+
+## A return-type profile set after its callee's compilation
+
+**Found in** M14-12, by the fuzzer's compile mode (tests/fuzz/README.md,
+"Campaigns"), on 25.6.5.1. **Test:** `UpstreamUncheckedReturnProfileTest`.
+
+**Upstream status** (checked 2026-12-07): still present on `master`
+(8644eaea7767), whose `OptimizedCallTarget.profileReturnValue`,
+`specializeReturnProfile` and `injectReturnValueProfile` are 25.6.5.1's;
+unreported (no issue or pull request found). The nearest is
+[oracle/graal#12478](https://github.com/oracle/graal/pull/12478) (GR-71109,
+in 25.6), which gives a target that throws with its profile unset an
+invalid one, so that the native image's direct calls find it initialized;
+a return is still profiled only in the interpreter. The issue text is ready
+to file.
+
+Truffle speculates on a call target's return type. The first value a call
+returns in the interpreter sets the target's return-type profile to its
+class, and a caller compiled afterwards casts what the target returns to
+that class (`injectReturnValueProfile`: an exact, non-null unsafe cast). The
+target's own code keeps the cast sound: when it returns a value of another
+class, it invalidates the profile's assumption, and with it the callers'
+code. But code compiled while the profile is unset doesn't profile at all
+(`profileReturnValue`: "we only profile return values in the interpreter as
+we don't want to deoptimize for immediate compiles"), and the profile is a
+compilation-final field, so that code never will. A call that was running in
+the interpreter before that compilation still sets the profile when it
+returns, and nothing invalidates the code.
+
+- **Expected:** a compiled caller's code treats what the target returns as
+  what it is: either the target's code checks the profile, or a profile set
+  after the target's compilation invalidates that code.
+- **Actual:** the target's compiled code returns values of another class,
+  and a caller compiled after the profile was set takes them for the
+  profile's class: its `instanceof` folds, and a field read or a virtual
+  call on the value would be on the wrong class. In the test, with
+  `CompileImmediately`, a callee's first call leaves its compiled code
+  (`transferToInterpreterAndInvalidate`), calls the callee again, which
+  compiles it with the profile unset, and returns an `A` in the interpreter,
+  which sets the profile; the callee's other calls return a `B`. A caller
+  compiled afterwards, which doesn't inline the callee, answers that the `B`
+  it got is an `A`. With `engine.ReturnTypeSpeculation=false` (the control
+  case), it answers that it isn't.
+- **In Scheme:** a target is compiled with its profile unset when it is
+  compiled before any of its calls has returned in the interpreter, which
+  compiling immediately does to every target, and a call already running in
+  the interpreter is one whose compiled code deoptimized. In the fuzzer's
+  program (seed 1003, program 410), a `guard`'s prompt
+  (`%call-with-prompt`) went on in the interpreter, a `guard` inside it
+  compiled `%call-with-prompt` again, and the prompt then returned
+  `call/cc`'s capture, which passed through it: the profile became
+  `Capture`. A later `guard`'s `()` was then taken for a capture at a call
+  site compiled afterwards, which suspended its frame into that capture,
+  long completed: an internal error, "a capture's segments were added to
+  after it was completed". A temporary check at every call site (not
+  committed) found profiles out of date in every program compiled
+  immediately, but compiled code's `instanceof` on a call's value
+  disagreeing with its class only in that program: not over 40 of
+  ecraven's programs, in the JIT or compiled immediately.
+- **Our workaround:** the compile modes run without return-type speculation
+  (`-Dpolyglot.engine.ReturnTypeSpeculation=false`: `bazel/junit.bzl`,
+  `Launch.COMPILE_VM_ARGS` in tests/driver, `harness.COMPILE_VM_ARGS`;
+  design.md "Calls and tail calls", "A return-type profile set after its
+  callee's compilation"). In the JIT a target is compiled after hundreds of
+  calls, of which those that returned in the interpreter set its profile
+  first, and a first descent isn't compiled (M9-01); natively, installing a
+  target's code initializes an unset profile to an invalid one
+  (`SubstrateOptimizedCallTarget.onCodeInstalled`). `ReturnProfileTest` runs
+  the fuzzer's program, reduced, in each mode.
+
+### Issue text
+
+````markdown
+**Title:** A return-type profile set after its call target was compiled is never checked by that code, so a compiled caller's cast is unsound
+
+**Version:** Truffle 25.6.5.1 (GraalVM CE 25.6.5.1, JDK 25.0.5.1); unchanged on `master` (8644eaea7767)
+
+`OptimizedCallTarget.profileReturnValue` doesn't profile in compiled code while the return profile
+is uninitialized ("we only profile return values in the interpreter as we don't want to
+deoptimize for immediate compiles"), and `returnProfile` is `@CompilationFinal`: code compiled
+before any call returned in the interpreter never checks the profile. A call that was already
+running in the interpreter when the target was compiled (one whose compiled code deoptimized, then
+called the target again, which compiled it) sets the profile when it returns
+(`specializeReturnProfile` from `null`), and nothing invalidates the target's code. A caller
+compiled after that casts the target's result to the profile's class (`injectReturnValueProfile`:
+`unsafeCast(result, type, true, true, true)`) while the target's compiled code returns values of
+another class unchecked: the caller's `instanceof` folds the wrong way, and its reads of the value
+assume the wrong class.
+
+Reproducer (options: `engine.CompileImmediately=true`, `engine.BackgroundCompilation=false`,
+`compiler.Inlining=false`, so the call isn't inlined):
+
+```java
+static final class A {}
+static final class B {}
+
+static final class CalleeRoot extends RootNode {
+    @CompilationFinal private boolean called;
+    @Child private DirectCallNode self;
+
+    CalleeRoot(TruffleLanguage<?> language) {
+        super(language);
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        if (!called) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
+            called = true;
+            self = insert(DirectCallNode.create(getCallTarget()));
+            self.call();    // compiles the callee again: the profile is still uninitialized
+            return new A(); // returns in the interpreter: the profile becomes A
+        }
+        return new B();     // compiled: never profiled
+    }
+}
+
+static final class CallerRoot extends RootNode {
+    @Child private DirectCallNode call;
+
+    CallerRoot(TruffleLanguage<?> language, CallTarget callee) {
+        super(language);
+        this.call = DirectCallNode.create(callee);
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        Object value = call.call();
+        return new Object[]{value instanceof A, value};
+    }
+}
+
+CallTarget callee = new CalleeRoot(language).getCallTarget();
+callee.call();   // an A
+Object[] result = (Object[]) new CallerRoot(language, callee).getCallTarget().call();
+// result[1] is a B, and result[0] is true: the compiled caller cast it to A.
+// With engine.ReturnTypeSpeculation=false, result[0] is false.
+```
+
+Setting the profile from uninitialized could invalidate the target's installed code (or the
+compiled code could check an uninitialized profile with an assumption of its own), so that code
+compiled before the profile existed doesn't outlive it.
 ````

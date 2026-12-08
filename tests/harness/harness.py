@@ -25,6 +25,10 @@ COMPILE_VM_ARGS = [
     # No on-stack replacement: with synchronous compilation, Truffle 25.6's OSR deadlocks when it
     # splits a call in the loop (docs/upstream.md, UpstreamOsrSplitDeadlockTest).
     '-Dpolyglot.engine.OSR=false',
+    # No return-type speculation: a target compiled before any call of it returned in the
+    # interpreter never checks its profile, which such a call can still set (docs/upstream.md,
+    # UpstreamUncheckedReturnProfileTest).
+    '-Dpolyglot.engine.ReturnTypeSpeculation=false',
 ]
 # Interpreter only.
 INTERPRETER_VM_ARGS = [
