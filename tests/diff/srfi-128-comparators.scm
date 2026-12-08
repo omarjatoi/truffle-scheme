@@ -4,8 +4,8 @@
 ;; (srfi 128) has too. No hash value is written, as each implementation hashes its own way: only
 ;; whether hashes are equal where the comparators call values the same, and their type.
 ;;
-;; Not compared: where chibi-scheme 0.12 departs from SRFI 128 (design.md D19), which SrfiHashTest
-;; checks of ours.
+;; Not compared: where chibi-scheme 0.12 departs from SRFI 128 (design.md D19), which
+;; tests/srfi-ours/128/departures.scm checks of ours.
 ;; - Its number-hash, default-hash and so real-comparator's and default-comparator's hashes, of
 ;;   = numbers of different exactness: (number-hash 2) and (number-hash 2.0) differ, and so do
 ;;   (default-hash '(1)) and (default-hash '(1.0)). SRFI 128: a hash function "returns the same

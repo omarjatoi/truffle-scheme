@@ -1,0 +1,3 @@
+# SRFI 128: ours, for what tests/diff/srfi-128-comparators.scm cannot compare with chibi-scheme
+# (tests/srfi-ours/README.md).
+file	departures.scm	r7rs-program	11

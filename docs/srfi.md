@@ -143,9 +143,12 @@ Don't edit it by hand.
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
+| SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 12 | 12 | 0 |
+| SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
+| SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **462** | **462** | **0** |
+| **Total** | | **663** | **663** | **0** |
 <!-- srfi-tests:end -->
 
 ## The survey
