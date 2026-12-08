@@ -51,7 +51,7 @@ the same in Python, for the native launcher and `r7rs -- test --srfi`.
 |---|---|
 | `r7rs-program` | itself |
 | `chibi-test` | `drivers/chibi-test.scm N`: imports `(srfi N test)`, the file, and calls `run-tests`; `tests/lib` has the `(chibi test)` and `(chibi)` shims |
-| `r6rs-program` | `drivers/r6rs-program.scm FILE`: reads it as data, `#!r6rs` a comment, `(rnrs ...)` as `tests/lib`'s `(tests rnrs)`, version references dropped, and evaluates its body as one body |
+| `r6rs-program` | `drivers/r6rs-program.scm FILE`: reads it as data, `#!r6rs` a comment and brackets parentheses, `(rnrs ...)` as `tests/lib`'s `(tests rnrs)`, version references dropped, a SRFI library's R6RS name as the R7RS one the SRFI gives it (SRFI 227's `(srfi :227 opt-lambda definitions)`), and evaluates its body as one body |
 | `r7rs-library`, `r6rs-library`, `included`, `data` | not run: a test imports, includes or reads them |
 
 A kind no driver runs (a file written for an implementation's top level,

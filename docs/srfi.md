@@ -148,9 +148,11 @@ Don't edit it by hand.
 | SRFI 27 | `conftest.scm` (r7rs-program), `mrg32k3a.scm` (r7rs-program) | 68 | 68 | 0 |
 | SRFI 31 | `rec.scm` (r7rs-program) | 14 | 14 | 0 |
 | SRFI 43 | `vectors.scm` (r7rs-program) | 117 | 117 | 0 |
+| SRFI 51 | `rest-values.scm` (r7rs-program) | 59 | 59 | 0 |
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
 | SRFI 69 | `test.sld` (chibi-test) | 85 | 85 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
+| SRFI 86 | `mu-and-nu.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 95 | `chibi.scm` (r7rs-program), `sort.scm` (r7rs-program), `merge.scm` (r7rs-program) | 84 | 84 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
@@ -171,17 +173,19 @@ Don't edit it by hand.
 | SRFI 162 | `chibi-tests.scm` (r7rs-program) | 155 | 155 | 0 |
 | SRFI 175 | `srfi/tests.scm` (r7rs-program), `srfi/examples.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 4797 | 4797 | 0 |
 | SRFI 188 | `srfi/188/test.sld` (chibi-test) | 11 | 11 | 0 |
+| SRFI 197 | `pipeline-operators.scm` (r7rs-program), `examples.scm` (r7rs-program) | 67 | 67 | 0 |
 | SRFI 206 | `auxiliary-syntax.scm` (r7rs-program) | 16 | 16 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
 | SRFI 212 | `aliases.scm` (r7rs-program) | 12 | 12 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
 | SRFI 223 | `test.scm` (r7rs-program), `bisection.scm` (r7rs-program) | 52 | 52 | 0 |
+| SRFI 227 | `tests.sps` (r6rs-program), `examples.scm` (r7rs-program) | 37 | 37 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 232 | `curried.scm` (r7rs-program) | 25 | 25 | 0 |
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **9536** | **9535** | **1** |
+| **Total** | | **9745** | **9744** | **1** |
 <!-- srfi-tests:end -->
 
 ## The survey
