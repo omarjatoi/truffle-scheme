@@ -433,9 +433,9 @@ public class PrimitiveRegistryTest {
                     %srfi-14-string-of -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
                     %srfi-14-next -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
                     %srfi-14-standard -- (srfi 14)'s, of the index of a standard set, which (srfi 14) gives (SrfiStrTest)
-                    %srfi-129-char-title-case? -- (srfi 129)'s char-title-case?, whose name its messages give (SrfiStrTest)
-                    %srfi-129-char-titlecase -- (srfi 129)'s char-titlecase, whose name its messages give (SrfiStrTest)
-                    %srfi-129-string-titlecase -- (srfi 129)'s string-titlecase, whose name its messages give (SrfiStrTest)
+                    %srfi-129-char-title-case? (char-title-case? #\\a)
+                    %srfi-129-char-titlecase (char-titlecase #\\a)
+                    %srfi-129-string-titlecase (string-titlecase "a")
                     """;
 
     /**
