@@ -8495,6 +8495,58 @@ build on the same value):
   equality is Scheme's (numbers by `=`, the values of registered
   comparators by theirs), so it is a table with a user's equivalence.
 
+**Random sources** (M15-35: SRFI 27, and 194's generators over it):
+
+- *A record of (srfi 27)'s own, over a state Java steps.* A random source
+  is a record type the library defines, so `random-source?` holds for
+  nothing else (SRFI 27: "distinct from all other types of objects"); it
+  prints as records do, `#<record random-source>`, is `equal?` only to
+  itself, and is an opaque record to interop: no new runtime value, printer
+  case or native-image class. It holds its state, a fresh vector of six
+  fixnums (`long[]` storage) never handed out: MRG32k3a's x10, x11, x12,
+  x20, x21 and x22. Java primitives (SrfiNumPrimitives,
+  `%srfi-27-mrg32k3a-...`) make one from six integers and step it: the next
+  integer below a range of up to m1 (2^32 - 209) by the rejection method,
+  and the next real, (x + 1)/(m1 + 1) as a flonum, in `long` arithmetic,
+  as the Scheme-only sample (`mrg32k3a-a.scm`) computes them, so the values
+  are the sample's. The rest is the sample's Scheme (`mrg32k3a.scm`):
+  ranges past m1 and reals finer than 1/(m1 + 1) from several draws, the
+  state's external form, a list `(lecuyer-mrg32k3a x10 x11 x12 x20 x21
+  x22)` that `write` and `read` carry, and `random-source-pseudo-randomize!`'s
+  matrix powers. *Rejected:* a value type of the runtime's, as SRFI 125's
+  tables are: it would change the runtime, the printer and `equal?` for an
+  object that has nothing to show but its identity.
+- *Continuations.* A source is a heap object, as a vector is: a
+  continuation captured between two draws and resumed draws the source's
+  next value, not again the one drawn after the capture, and the frames
+  copied on a resume (rule 3) hold the same source. Drawing the same values
+  again is what `random-source-state-ref` and `random-source-state-set!` are
+  for.
+- *Per context.* `default-random-source` is a definition of (srfi 27),
+  whose body runs in each context that imports it ("Where they live, and
+  when they load"), so no two contexts share one, and each starts in the
+  sample's initial state, as every `(make-random-source)` does: a program
+  that doesn't randomize draws the same values in every run.
+- *Entropy.* `random-source-randomize!` gives the source a new state, each
+  of its six numbers uniform below its modulus and neither triple all
+  zeros, drawn from a `java.security.SecureRandom` made at the call: the
+  operating system's entropy source. Not through `TruffleLanguage.Env`,
+  which has no source of entropy: like the clock `current-jiffy` reads, it
+  is no file or stream a program names, so D10's I/O rule doesn't reach
+  it, and a context denied I/O can still randomize. Made at the call, never
+  kept in a static field: the builtins are initialized when the native
+  image is built (D17), and a generator made then would be seeded then, the
+  same in every run (native-image refuses a `SecureRandom` in the image
+  heap). *Rejected:* the sample's 16-bit generator seeded from the clock,
+  which SRFI 27 calls "good enough for most applications with the notable
+  exception of security related programs", and which randomizes two runs
+  started in the same tick alike; reading `/dev/urandom` as a
+  `TruffleFile`, which fails in a context without file access and on
+  Windows.
+- *An exact unit.* SRFI 27 makes `(random-source-make-reals s unit)`'s
+  numbers "of the same numerical type as unit": an exact unit gives exact
+  rationals, where the sample gives flonums for every unit.
+
 **Decisions a task needs first**, each in a design PR of its own
 (AGENTS.md "Read first"):
 
