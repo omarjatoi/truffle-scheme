@@ -5299,6 +5299,42 @@ Each entry: the decision, why, and what was rejected.
     - With assertions on, an interrupt that lands at a Bytecode DSL root's
       return fails an assertion in Truffle (docs/upstream.md); the launcher
       runs without them.
+- **Scripts (M15-04).** A file whose first line names the launcher
+  (`#!/usr/bin/env scheme`, or its path) and that has the executable bit
+  runs as a program: the kernel runs the launcher with the file's path and
+  the arguments after it, as `scheme file arg...` would, so `command-line`
+  is the same. Nothing in the launcher changes; the reader skips the line.
+  R7RS has no such line: `#!` starts a directive, and §2.1 defines two,
+  `#!fold-case` and `#!no-fold-case`. SRFI 22 is not applicable (D21), but
+  this is its useful part.
+  - **What is skipped:** the first line of program text, when the text
+    starts with `#!/` or `#! ` (a space), up to the line's end (`\n` or
+    `\r`), as a line comment. Only there: anywhere else, and at the start
+    with anything else after the `#!`, `#!` starts a directive as before,
+    so a `#!fold-case` first line folds case, and `#!foo`, or `#!/...` on
+    the second line, is still an unknown directive (a syntax error in
+    program text, D8). The reader modes' directives (M15-73's
+    `#!curly-infix`, M15-74's) are names, never skipped.
+  - **Program text, not data.** The rule is the reader's, for text read as
+    code (`Reader.forSource`, which the expander reads every source with):
+    the file the launcher runs, a file `load` reads, a library's file and
+    the files it `include`s, a REPL input, and a source an embedder
+    evaluates. So a loaded file or a library can start with the line too,
+    and run on its own as a script. `read` on a port doesn't skip it: data
+    is read as R7RS writes it, and a port's `#!/` is a read error, as
+    before.
+  - **Locations:** the line is skipped, not removed, so the next one is
+    line 2, and an error there is located at line 2 (D13: a section is an
+    offset into the source's text).
+  - **Others.** SRFI 22's grammar has `#!` and a space; the common rule adds
+    `#!/`, which is what a kernel's `#!` line starts with. Chez Scheme
+    ignores a script's first line when it starts with `#!` and a space or
+    `/`, as we do; Gauche, a line that starts so at the beginning of a file
+    or of any port (`read` too). chibi-scheme 0.12 (checked) and CHICKEN
+    take `#!` followed by whitespace or `/` as a line comment anywhere, in
+    every reader. A script's first line therefore reads the same in chibi
+    and here (a `tests/diff` program); text with `#!/` elsewhere, or read
+    from a port, differs, and stays an error here, as R7RS's syntax has it.
 - **The evaluation thread.** The launcher creates, uses and closes its
   context on a thread of its own with a 256 MB Java stack
   (`EvaluationThread`), and the launcher's thread waits for it and takes
