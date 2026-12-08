@@ -34,6 +34,9 @@
 ;;;   two #f for each), and regexp-match-count counts the submatches by their rules, as
 ;;;   regexp-match-submatch numbers them. bog and eog test the characters on either side of
 ;;;   their position (grapheme-boundary?).
+;;; - The compiler's state is a record, and each compound pattern's rule a procedure of its own,
+;;;   found by the pattern's head in sre-rules (see regexp, below), rather than one procedure with a
+;;;   case: the same patterns, compiled to the same states.
 ;;; - The grapheme pattern's control characters are boundary.scm's (Grapheme_Cluster_Break
 ;;;   Control), not the `control` char-set, and its second Hangul syllable sequence starts with
 ;;;   an LV syllable, as TR29's "L* (V+ | LV V* | LVT) T*" does, not with a V.
@@ -515,8 +518,16 @@
 ;; Advance epsilons together - if the State is newly added to the
 ;; group and is an epsilon state, recursively add the transition.
 
+;; Here the epsilon transitions are followed with a stack of the searchers still to advance,
+;; next1's before next2's as chibi's recursion follows them, so that the JIT doesn't inline a
+;; recursion into itself.
 (define (posse-advance! new seen state sr str i start end)
-  (let advance! ((sr sr))
+  (let lp ((stack (list sr)))
+    (if (pair? stack)
+        (lp (searcher-advance! (car stack) (cdr stack) new seen state str i start end)))))
+
+;; Advances sr, and returns stack with the searchers its epsilon transitions lead to on top.
+(define (searcher-advance! sr stack new seen state str i start end)
     (let ((st (searcher-state sr)))
       ;; Update match data.
       (cond
@@ -542,9 +553,10 @@
         (cond
          ((searcher>=? sr (regexp-state-accept state))
           (regexp-state-accept-set! state sr)
-          (regexp-state-string-set! state str))))
+          (regexp-state-string-set! state str)))
+        stack)
        ((posse-ref seen sr)
-        => (lambda (sr-prev) (searcher-merge! sr-prev sr)))
+        => (lambda (sr-prev) (searcher-merge! sr-prev sr) stack))
        ((epsilon-state? st)
         (let ((ch (and (string-cursor<? i end) (string-cursor-ref str i))))
           ;; Epsilon transition.  If there is a procedure matcher,
@@ -554,22 +566,24 @@
             (posse-add! seen sr)
             (let* ((next1 (state-next1 st))
                    (next2 (state-next2 st))
-                   (matches (and next2 (searcher-matches sr))))
+                   (stack (if next2
+                              (cons (make-searcher next2 (copy-regexp-match (searcher-matches sr)))
+                                    stack)
+                              stack)))
               (cond
                (next1
                 (searcher-state-set! sr next1)
-                (advance! (make-searcher next1 (copy-regexp-match (searcher-matches sr))))))
-              (cond
-               (next2
-                (let ((sr2 (make-searcher next2 (copy-regexp-match matches))))
-                  (advance! sr2)))))))))
+                (cons (make-searcher next1 (copy-regexp-match (searcher-matches sr))) stack))
+               (else stack))))
+           (else stack))))
        ;; Non-special, non-epsilon searcher, add to posse.
        ((posse-ref new sr)
         ;; Merge regexp-match for existing searcher.
-        => (lambda (sr-prev) (searcher-merge! sr-prev sr)))
+        => (lambda (sr-prev) (searcher-merge! sr-prev sr) stack))
        (else
         ;; Add new searcher.
-        (posse-add! new sr))))))
+        (posse-add! new sr)
+        stack))))
 
 ;;> Advances the search until an optimal match is found or the end of the string
 ;;> is reached, and returns the resulting regexp state.
@@ -955,274 +969,303 @@
 
 ;;> Compile an \var{sre} into a regexp.
 
-(define (regexp sre . o)
-  (define current-index 2)
-  (define current-match 0)
-  (define current-id 0)
-  (define match-names '())
-  (define match-rules (list (cons 0 1)))
-  (define non-greedy-indexes '())
-  (define (next-id)
-    (let ((res current-id)) (set! current-id (+ current-id 1)) res))
-  (define (make-submatch-state sre flags next index)
-    (let* ((n3 (make-epsilon-state next (next-id)))
-           (n2 (->rx sre flags n3))
-           (n1 (make-epsilon-state n2 (next-id)))
-           (non-greedy? (non-greedy-sre? sre)))
-      (state-match-set! n1 index)
-      (state-match-rule-set! n1 'left)
-      (state-match-set! n3 (+ index 1))
-      (state-match-rule-set! n3 (if non-greedy? 'non-greedy-left 'right))
-      (if non-greedy?
-          (set! non-greedy-indexes (cons (+ index 1) non-greedy-indexes)))
-      n1))
-  (define (->rx sre flags next)
-    (cond
-     ;; The base cases chars and strings match literally.
-     ((char? sre)
-      (make-char-state sre flags next (next-id)))
-     ((char-set? sre)
-      (make-char-state sre flags next (next-id)))
-     ((string? sre)
-      (->rx (cons 'seq (string->list sre)) flags next))
-     ((and (symbol? sre) (lookup-char-set sre flags))
-      => (lambda (cset) (make-char-state cset ~none next (next-id))))
-     ((symbol? sre)
-      (case sre
-        ((epsilon) next)
-        ((bos) (make-char-state match/bos flags next (next-id)))
-        ((eos) (make-char-state match/eos flags next (next-id)))
-        ((bol) (make-char-state match/bol flags next (next-id)))
-        ((eol) (make-char-state match/eol flags next (next-id)))
-        ((bow) (make-char-state match/bow flags next (next-id)))
-        ((eow) (make-char-state match/eow flags next (next-id)))
-        ((nwb) (make-char-state match/nwb flags next (next-id)))
-        ((bog eog)
-         (if (flag-set? flags ~ascii?)
-             next
-             (make-char-state (if (eq? sre 'bog) match/bog match/eog) flags next (next-id))))
-        ((grapheme)
-         (if (flag-set? flags ~ascii?)
-             (->rx 'any flags next)
-             (->rx
-          `(or (: (* ,char-set:hangul-l) (+ ,char-set:hangul-v)
-                  (* ,char-set:hangul-t))
-               (: (* ,char-set:hangul-l) ,char-set:hangul-lv
-                  (* ,char-set:hangul-v) (* ,char-set:hangul-t))
-               (: (* ,char-set:hangul-l) ,char-set:hangul-lvt
-                  (* ,char-set:hangul-t))
-               (+ ,char-set:hangul-l)
-               (+ ,char-set:hangul-t)
-               (= 2 ,char-set:regional-indicator)
-               (: "\r\n")
-               (: (~ ,char-set:grapheme-control ("\r\n"))
-                  (* ,char-set:extend-or-spacing-mark))
-               (or ,char-set:grapheme-control ("\r\n")))
-          flags
-          next)))
-        ((word) (->rx '(word+ any) flags next))
-        (else (error "unknown sre" sre))))
-     ((pair? sre)
-      (case (car sre)
-        ((seq :)
-         ;; Sequencing.  An empty sequence jumps directly to next,
-         ;; otherwise we join the first element to the sequence formed
-         ;; of the remaining elements followed by next.
-         (if (null? (cdr sre))
-             next
-             ;; Make a dummy intermediate to join the states so that
-             ;; we can generate n1 first, preserving the submatch order.
-             (let* ((n2 (make-epsilon-state #f (next-id)))
-                    (n1 (->rx (cadr sre) flags n2))
-                    (n3 (->rx (cons 'seq (cddr sre)) flags next)))
-               (state-next1-set! n2 n3)
-               n1)))
-        ((or |\||)
-         ;; Alternation.  An empty alternation always fails.
-         ;; Otherwise we fork between any of the alternations, each
-         ;; continuing to next.
-         (cond
-          ((null? (cdr sre))
-           #f)
-          ((char-set-sre? sre)
-           (make-char-state (sre->char-set sre) flags next (next-id)))
-          ((null? (cddr sre))
-           (->rx (cadr sre) flags next))
-          (else
-           (let* ((n1 (->rx (cadr sre) flags next))
-                  (n2 (->rx (cons 'or (cddr sre)) flags next)))
-             (make-fork-state n1 n2 (next-id))))))
-        ((? optional ?? non-greedy-optional)
-         ;; Optionality.  Either match the body or fork to the next
-         ;; state directly.
-         (make-fork-state (->rx (cons 'seq (cdr sre)) flags next)
-                          next (next-id)))
-        ((* zero-or-more *? non-greedy-zero-or-more)
-         ;; Repetition.  Introduce two fork states which can jump from
-         ;; the end of the loop to the beginning and from the
-         ;; beginning to the end (to skip the first iteration).
-         (let* ((n2 (make-fork-state next #f (next-id)))
-                (n1 (make-fork-state (->rx (cons 'seq (cdr sre)) flags n2)
-                                     n2 (next-id))))
-           (state-next2-set! n2 n1)
-           n1))
-        ((+ one-or-more)
-         ;; One-or-more repetition.  Same as above but the first
-         ;; transition is required so the rx is simpler - we only
-         ;; need one fork from the end of the loop to the beginning.
-         (let* ((n2 (make-fork-state next #f (next-id)))
-                (n1 (->rx (cons 'seq (cdr sre)) flags n2)))
-           (state-next2-set! n2 n1)
-           n1))
-        ((= exactly)
-         ;; Exact repetition.
-         (->rx (sre-expand-reps (cadr sre) (cadr sre) (cons 'seq (cddr sre)))
-               flags next))
-        ((>= at-least)
-         ;; n-or-more repetition.
-         (->rx (sre-expand-reps (cadr sre) #f (cons 'seq (cddr sre)))
-               flags next))
-        ((** repeated **? non-greedy-repeated)
-         ;; n-to-m repetition.
-         (->rx (sre-expand-reps (cadr sre) (car (cddr sre))
-                                (cons 'seq (cdr (cddr sre))))
-               flags next))
-        ((-> => submatch-named)
-         ;; Named submatches just record the name for the current
-         ;; match and rewrite as a non-named submatch.
-         (cond
-          ((flag-set? flags ~nocapture?)
-           (->rx (cons 'seq (cddr sre)) flags next))
-          (else
-           (set! match-names
-                 (cons (cons (cadr sre) (+ 1 current-match)) match-names))
-           (->rx (cons 'submatch (cddr sre)) flags next))))
-        ((*-> *=> submatch-named-list)
-         (cond
-          ((flag-set? flags ~nocapture?)
-           (->rx (cons 'seq (cddr sre)) flags next))
-          (else
-           (set! match-names (cons (cons (cadr sre) current-match) match-names))
-           (->rx (cons 'submatch-list (cddr sre)) flags next))))
-        (($ submatch)
-         ;; A submatch wraps next with an epsilon transition before
-         ;; next, setting the start and end index on the result and
-         ;; wrapped next respectively.
-         (cond
-          ((flag-set? flags ~nocapture?)
-           (->rx (cons 'seq (cdr sre)) flags next))
-          (else
-           (let ((num current-match)
-                 (index current-index))
-             (set! current-match (+ current-match 1))
-             (set! current-index (+ current-index 2))
-             (set! match-rules `((,index . ,(+ index 1)) ,@match-rules))
-             (make-submatch-state (cons 'seq (cdr sre)) flags next index)))))
-        ((*$ submatch-list)
-         ;; A submatch-list wraps a range of submatch results into a
-         ;; single match value.
-         (cond
-          ((flag-set? flags ~nocapture?)
-           (->rx (cons 'seq (cdr sre)) flags next))
-          (else
-           (let* ((num current-match)
-                  (index current-index))
-             (set! current-match (+ current-match 1))
-             (set! current-index (+ current-index 1))
-             (set! match-rules `(,index ,@match-rules))
-             (let* ((n2 (make-epsilon-state next (next-id)))
-                    (n1 (->rx (cons 'submatch (cdr sre)) flags n2)))
-               (state-match-set! n2 (list index num current-match))
-               (state-match-rule-set! n2 'list)
-               n1)))))
-        ((~ - & / complement difference and char-range char-set)
-         (make-char-state (sre->char-set sre flags) ~none next (next-id)))
-        ((word)
-         (->rx `(: bow ,@(cdr sre) eow) flags next))
-        ((word+)
-         (->rx `(word (+ ,(if (equal? '(any) (cdr sre))
-                              'word-constituent
-                              (char-set-intersection
-                               char-set:word-constituent
-                               (sre->char-set `(or ,@(cdr sre)) flags)))))
+;; Here the compiler's state, which chibi's regexp keeps in its own variables, is a record its
+;; procedures share, and each compound pattern's rule is a procedure of its own, found in
+;; sre-rules by the pattern's head and called by ->rx (chibi's ->rx is one procedure, a case on
+;; the head): a procedure the JIT compiles is then one rule, not every rule a program's patterns
+;; have used so far, recompiled whole each time one more is first used.
+(define-record-type Rx-Builder
+  (make-rx-builder index match id names rules non-greedy)
+  rx-builder?
+  (index rxb-index rxb-index-set!)
+  (match rxb-match rxb-match-set!)
+  (id rxb-id rxb-id-set!)
+  (names rxb-names rxb-names-set!)
+  (rules rxb-rules rxb-rules-set!)
+  (non-greedy rxb-non-greedy rxb-non-greedy-set!))
+
+(define (next-id b)
+  (let ((res (rxb-id b))) (rxb-id-set! b (+ res 1)) res))
+
+(define (make-submatch-state b sre flags next index)
+  (let* ((n3 (make-epsilon-state next (next-id b)))
+         (n2 (->rx b sre flags n3))
+         (n1 (make-epsilon-state n2 (next-id b)))
+         (non-greedy? (non-greedy-sre? sre)))
+    (state-match-set! n1 index)
+    (state-match-rule-set! n1 'left)
+    (state-match-set! n3 (+ index 1))
+    (state-match-rule-set! n3 (if non-greedy? 'non-greedy-left 'right))
+    (if non-greedy?
+        (rxb-non-greedy-set! b (cons (+ index 1) (rxb-non-greedy b))))
+    n1))
+
+;; One call, of the rule sre-rule picks: ->rx stays small, and its one call site, which calls
+;; every rule, is not inlined into the rules that call ->rx.
+(define (->rx b sre flags next)
+  ((sre-rule sre) b sre flags next))
+
+(define (sre-rule sre)
+  (cond
+   ((or (char? sre) (char-set? sre)) char->rx)
+   ((string? sre) string->rx)
+   ((symbol? sre) symbol->rx)
+   ((and (pair? sre) (symbol? (car sre)) (assq (car sre) sre-rules)) => cdr)
+   ((and (pair? sre) (string? (car sre))) char-set->rx)
+   (else unknown->rx)))
+
+;; The base cases chars and strings match literally.
+(define (char->rx b sre flags next)
+  (make-char-state sre flags next (next-id b)))
+
+(define (string->rx b sre flags next)
+  (->rx b (cons 'seq (string->list sre)) flags next))
+
+(define (unknown->rx b sre flags next)
+  (error "unknown sre" sre))
+
+(define (symbol->rx b sre flags next)
+  (let ((cset (lookup-char-set sre flags)))
+    (if cset
+        (make-char-state cset ~none next (next-id b))
+        (symbol-pattern->rx b sre flags next))))
+
+(define (symbol-pattern->rx b sre flags next)
+  (case sre
+    ((epsilon) next)
+    ((bos) (make-char-state match/bos flags next (next-id b)))
+    ((eos) (make-char-state match/eos flags next (next-id b)))
+    ((bol) (make-char-state match/bol flags next (next-id b)))
+    ((eol) (make-char-state match/eol flags next (next-id b)))
+    ((bow) (make-char-state match/bow flags next (next-id b)))
+    ((eow) (make-char-state match/eow flags next (next-id b)))
+    ((nwb) (make-char-state match/nwb flags next (next-id b)))
+    ((bog eog)
+     (if (flag-set? flags ~ascii?)
+         next
+         (make-char-state (if (eq? sre 'bog) match/bog match/eog) flags next (next-id b))))
+    ((grapheme)
+     (if (flag-set? flags ~ascii?)
+         (->rx b 'any flags next)
+         (->rx b
+               `(or (: (* ,char-set:hangul-l) (+ ,char-set:hangul-v)
+                       (* ,char-set:hangul-t))
+                    (: (* ,char-set:hangul-l) ,char-set:hangul-lv
+                       (* ,char-set:hangul-v) (* ,char-set:hangul-t))
+                    (: (* ,char-set:hangul-l) ,char-set:hangul-lvt
+                       (* ,char-set:hangul-t))
+                    (+ ,char-set:hangul-l)
+                    (+ ,char-set:hangul-t)
+                    (= 2 ,char-set:regional-indicator)
+                    (: "\r\n")
+                    (: (~ ,char-set:grapheme-control ("\r\n"))
+                       (* ,char-set:extend-or-spacing-mark))
+                    (or ,char-set:grapheme-control ("\r\n")))
                flags
-               next))
-        ;; TODO: The look-around assertions are O(n^d) where d is the
-        ;; nesting depth of the assertions, i.e. quadratic for one
-        ;; look-ahead, cubic for a look-behind inside a look-ahead,
-        ;; etc.  We could consider instead advancing the look-aheads
-        ;; together from the current position (and advancing the
-        ;; look-behinds from the beginning) and checking if the
-        ;; corresponding state matches.  The trick is the look-aheads
-        ;; don't necessarily have the same length - we have to keep
-        ;; advancing until they resolve and keep or prune the
-        ;; corresponding non-look-ahead states accordingly.
-        ((look-ahead)
-         (make-char-state (match/look-ahead (cdr sre)) flags next (next-id)))
-        ((look-behind)
-         (make-char-state (match/look-behind (cdr sre)) flags next (next-id)))
-        ((neg-look-ahead)
-         (make-char-state (match/neg-look-ahead (cdr sre)) flags next (next-id)))
-        ((neg-look-behind)
-         (make-char-state (match/neg-look-behind (cdr sre)) flags next (next-id)))
-        ((w/case)
-         (->rx `(: ,@(cdr sre)) (flag-clear flags ~ci?) next))
-        ((w/nocase)
-         (->rx `(: ,@(cdr sre)) (flag-join flags ~ci?) next))
-        ((w/unicode)
-         (->rx `(: ,@(cdr sre)) (flag-clear flags ~ascii?) next))
-        ((w/ascii)
-         (->rx `(: ,@(cdr sre)) (flag-join flags ~ascii?) next))
-        ((w/nocapture)
-         (->rx `(: ,@(cdr sre)) (flag-join flags ~nocapture?) next))
-        (else
-         (if (string? (car sre))
-             (make-char-state (sre->char-set sre flags) ~none next (next-id))
-             (error "unknown sre" sre)))))))
+               next)))
+    ((word) (->rx b '(word+ any) flags next))
+    (else (error "unknown sre" sre))))
+
+;; Sequencing.  An empty sequence jumps directly to next,
+;; otherwise we join the first element to the sequence formed
+;; of the remaining elements followed by next.
+(define (seq->rx b sre flags next)
+  (if (null? (cdr sre))
+      next
+      ;; Make a dummy intermediate to join the states so that
+      ;; we can generate n1 first, preserving the submatch order.
+      (let* ((n2 (make-epsilon-state #f (next-id b)))
+             (n1 (->rx b (cadr sre) flags n2))
+             (n3 (->rx b (cons 'seq (cddr sre)) flags next)))
+        (state-next1-set! n2 n3)
+        n1)))
+
+;; Alternation.  An empty alternation always fails.
+;; Otherwise we fork between any of the alternations, each
+;; continuing to next.
+(define (or->rx b sre flags next)
+  (cond
+   ((null? (cdr sre))
+    #f)
+   ((char-set-sre? sre)
+    (make-char-state (sre->char-set sre) flags next (next-id b)))
+   ((null? (cddr sre))
+    (->rx b (cadr sre) flags next))
+   (else
+    (let* ((n1 (->rx b (cadr sre) flags next))
+           (n2 (->rx b (cons 'or (cddr sre)) flags next)))
+      (make-fork-state n1 n2 (next-id b))))))
+
+;; Optionality.  Either match the body or fork to the next
+;; state directly.
+(define (optional->rx b sre flags next)
+  (make-fork-state (->rx b (cons 'seq (cdr sre)) flags next)
+                   next (next-id b)))
+
+;; Repetition.  Introduce two fork states which can jump from
+;; the end of the loop to the beginning and from the
+;; beginning to the end (to skip the first iteration).
+(define (zero-or-more->rx b sre flags next)
+  (let* ((n2 (make-fork-state next #f (next-id b)))
+         (n1 (make-fork-state (->rx b (cons 'seq (cdr sre)) flags n2)
+                              n2 (next-id b))))
+    (state-next2-set! n2 n1)
+    n1))
+
+;; One-or-more repetition.  Same as above but the first
+;; transition is required so the rx is simpler - we only
+;; need one fork from the end of the loop to the beginning.
+(define (one-or-more->rx b sre flags next)
+  (let* ((n2 (make-fork-state next #f (next-id b)))
+         (n1 (->rx b (cons 'seq (cdr sre)) flags n2)))
+    (state-next2-set! n2 n1)
+    n1))
+
+;; Exact repetition.
+(define (exactly->rx b sre flags next)
+  (->rx b (sre-expand-reps (cadr sre) (cadr sre) (cons 'seq (cddr sre)))
+        flags next))
+
+;; n-or-more repetition.
+(define (at-least->rx b sre flags next)
+  (->rx b (sre-expand-reps (cadr sre) #f (cons 'seq (cddr sre)))
+        flags next))
+
+;; n-to-m repetition.
+(define (repeated->rx b sre flags next)
+  (->rx b (sre-expand-reps (cadr sre) (car (cddr sre))
+                           (cons 'seq (cdr (cddr sre))))
+        flags next))
+
+;; Named submatches just record the name for the current
+;; match and rewrite as a non-named submatch.
+(define (submatch-named->rx b sre flags next)
+  (cond
+   ((flag-set? flags ~nocapture?)
+    (->rx b (cons 'seq (cddr sre)) flags next))
+   (else
+    (rxb-names-set! b (cons (cons (cadr sre) (+ 1 (rxb-match b))) (rxb-names b)))
+    (->rx b (cons 'submatch (cddr sre)) flags next))))
+
+(define (submatch-named-list->rx b sre flags next)
+  (cond
+   ((flag-set? flags ~nocapture?)
+    (->rx b (cons 'seq (cddr sre)) flags next))
+   (else
+    (rxb-names-set! b (cons (cons (cadr sre) (rxb-match b)) (rxb-names b)))
+    (->rx b (cons 'submatch-list (cddr sre)) flags next))))
+
+;; A submatch wraps next with an epsilon transition before
+;; next, setting the start and end index on the result and
+;; wrapped next respectively.
+(define (submatch->rx b sre flags next)
+  (cond
+   ((flag-set? flags ~nocapture?)
+    (->rx b (cons 'seq (cdr sre)) flags next))
+   (else
+    (let ((index (rxb-index b)))
+      (rxb-match-set! b (+ (rxb-match b) 1))
+      (rxb-index-set! b (+ index 2))
+      (rxb-rules-set! b `((,index . ,(+ index 1)) ,@(rxb-rules b)))
+      (make-submatch-state b (cons 'seq (cdr sre)) flags next index)))))
+
+;; A submatch-list wraps a range of submatch results into a
+;; single match value.
+(define (submatch-list->rx b sre flags next)
+  (cond
+   ((flag-set? flags ~nocapture?)
+    (->rx b (cons 'seq (cdr sre)) flags next))
+   (else
+    (let* ((num (rxb-match b))
+           (index (rxb-index b)))
+      (rxb-match-set! b (+ num 1))
+      (rxb-index-set! b (+ index 1))
+      (rxb-rules-set! b `(,index ,@(rxb-rules b)))
+      (let* ((n2 (make-epsilon-state next (next-id b)))
+             (n1 (->rx b (cons 'submatch (cdr sre)) flags n2)))
+        (state-match-set! n2 (list index num (rxb-match b)))
+        (state-match-rule-set! n2 'list)
+        n1)))))
+
+(define (char-set->rx b sre flags next)
+  (make-char-state (sre->char-set sre flags) ~none next (next-id b)))
+
+(define (word->rx b sre flags next)
+  (->rx b `(: bow ,@(cdr sre) eow) flags next))
+
+(define (word+->rx b sre flags next)
+  (->rx b `(word (+ ,(if (equal? '(any) (cdr sre))
+                         'word-constituent
+                         (char-set-intersection
+                          char-set:word-constituent
+                          (sre->char-set `(or ,@(cdr sre)) flags)))))
+        flags
+        next))
+
+;; TODO: The look-around assertions are O(n^d) where d is the
+;; nesting depth of the assertions, i.e. quadratic for one
+;; look-ahead, cubic for a look-behind inside a look-ahead,
+;; etc.  We could consider instead advancing the look-aheads
+;; together from the current position (and advancing the
+;; look-behinds from the beginning) and checking if the
+;; corresponding state matches.  The trick is the look-aheads
+;; don't necessarily have the same length - we have to keep
+;; advancing until they resolve and keep or prune the
+;; corresponding non-look-ahead states accordingly.
+(define (look-around->rx make-matcher)
+  (lambda (b sre flags next)
+    (make-char-state (make-matcher (cdr sre)) flags next (next-id b))))
+
+(define (with-flags->rx update flag)
+  (lambda (b sre flags next)
+    (->rx b `(: ,@(cdr sre)) (update flags flag) next)))
+
+;; Each compound pattern's head, and its rule.
+(define sre-rules
+  (let ((rules
+         (list (cons '(seq :) seq->rx)
+               (cons (list 'or (string->symbol "|")) or->rx)
+               (cons '(? optional ?? non-greedy-optional) optional->rx)
+               (cons '(* zero-or-more *? non-greedy-zero-or-more) zero-or-more->rx)
+               (cons '(+ one-or-more) one-or-more->rx)
+               (cons '(= exactly) exactly->rx)
+               (cons '(>= at-least) at-least->rx)
+               (cons '(** repeated **? non-greedy-repeated) repeated->rx)
+               (cons '(-> => submatch-named) submatch-named->rx)
+               (cons '(*-> *=> submatch-named-list) submatch-named-list->rx)
+               (cons '($ submatch) submatch->rx)
+               (cons '(*$ submatch-list) submatch-list->rx)
+               (cons '(~ - & / complement difference and char-range char-set) char-set->rx)
+               (cons '(word) word->rx)
+               (cons '(word+) word+->rx)
+               (cons '(look-ahead) (look-around->rx match/look-ahead))
+               (cons '(look-behind) (look-around->rx match/look-behind))
+               (cons '(neg-look-ahead) (look-around->rx match/neg-look-ahead))
+               (cons '(neg-look-behind) (look-around->rx match/neg-look-behind))
+               (cons '(w/case) (with-flags->rx flag-clear ~ci?))
+               (cons '(w/nocase) (with-flags->rx flag-join ~ci?))
+               (cons '(w/unicode) (with-flags->rx flag-clear ~ascii?))
+               (cons '(w/ascii) (with-flags->rx flag-join ~ascii?))
+               (cons '(w/nocapture) (with-flags->rx flag-join ~nocapture?)))))
+    (let lp ((rules rules) (res '()))
+      (if (null? rules)
+          (reverse res)
+          (lp (cdr rules)
+              (let lp2 ((heads (caar rules)) (res res))
+                (if (null? heads)
+                    res
+                    (lp2 (cdr heads) (cons (cons (car heads) (cdar rules)) res)))))))))
+
+(define (regexp sre . o)
   (let ((flags (parse-flags (and (pair? o) (car o)))))
     (if (regexp? sre)
         sre
-        (let ((start (make-submatch-state
-                      sre flags (make-accept-state (next-id)) 0)))
-          ;; (define (state->list st)
-          ;;   (let ((seen (make-hash-table eq?))
-          ;;         (count 0))
-          ;;     (reverse
-          ;;      (let lp ((st st) (res '()))
-          ;;        (cond
-          ;;         ((not (state? st)) res)
-          ;;         ((hash-table-ref/default seen st #f) res)
-          ;;         (else
-          ;;          (hash-table-set! seen st count)
-          ;;          (let ((orig-count count))
-          ;;            (set! count (+ count 1))
-          ;;            (let* ((next1 (lp (state-next1 st) '()))
-          ;;                   (next2 (lp (state-next2 st) '()))
-          ;;                   (this (append
-          ;;                          (list (state-id st) ;;orig-count
-          ;;                                (cond
-          ;;                                 ((epsilon-state? st)
-          ;;                                  (if (state-chars st) '? '-))
-          ;;                                 ((and (char-set? (state-chars st))
-          ;;                                       (< (char-set-size (state-chars st)) 5))
-          ;;                                  (char-set->string (state-chars st)))
-          ;;                                 ((char? (state-chars st))
-          ;;                                  (string (state-chars st)))
-          ;;                                 (else '+))
-          ;;                                (cond
-          ;;                                 ((state-next1 st) => state-id)
-          ;;                                 (else #f)))
-          ;;                          (if (state-next2 st)
-          ;;                              (list (state-id (state-next2 st)))
-          ;;                              '())
-          ;;                          (if (state-match st)
-          ;;                              (list (list 'm (state-match st)))
-          ;;                              '()))))
-          ;;              (append next2 next1 (cons this res))))))))))
-          ;;(for-each (lambda (x) (write x) (newline)) (state->list start))
-          (make-rx start current-match current-index non-greedy-indexes
-                   (list->vector (reverse match-rules)) match-names sre
-                   current-id)))))
+        (let* ((b (make-rx-builder 2 0 0 '() (list (cons 0 1)) '()))
+               (start (make-submatch-state
+                       b sre flags (make-accept-state (next-id b)) 0)))
+          (make-rx start (rxb-match b) (rxb-index b) (rxb-non-greedy b)
+                   (list->vector (reverse (rxb-rules b))) (rxb-names b) sre
+                   (rxb-id b))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Utilities

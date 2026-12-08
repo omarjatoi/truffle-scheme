@@ -3121,7 +3121,7 @@ list below missed it.
   - Changes the runtime's `SString` only if the flag needs a primitive
     there.
   - **Done when** the bar.
-- [ ] **M15-43 · Regular expressions: SRFI 115 and 264**
+- [x] **M15-43 · Regular expressions: SRFI 115 and 264**
   - Depends on M15-40. 115: chibi's `(chibi regexp)` (BSD-3), ported, over
     14's char-sets; 264's string syntax over 115. Tests: their repositories'
     for 115 and 264.
