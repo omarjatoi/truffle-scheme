@@ -195,6 +195,7 @@ Don't edit it by hand.
 | SRFI 195 | `multiple-value-boxes.scm` (r7rs-program) | 31 | 31 | 0 |
 | SRFI 197 | `pipeline-operators.scm` (r7rs-program), `examples.scm` (r7rs-program) | 67 | 67 | 0 |
 | SRFI 206 | `auxiliary-syntax.scm` (r7rs-program) | 16 | 16 | 0 |
+| SRFI 210 | `srfi/210/test.sld` (chibi-test), `multiple-values.scm` (r7rs-program) | 122 | 122 | 0 |
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
 | SRFI 212 | `aliases.scm` (r7rs-program) | 12 | 12 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
@@ -206,7 +207,7 @@ Don't edit it by hand.
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **16311** | **16308** | **3** |
+| **Total** | | **16433** | **16430** | **3** |
 <!-- srfi-tests:end -->
 
 ## The survey

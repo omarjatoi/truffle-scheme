@@ -1,0 +1,4 @@
+# SRFI 210: its repository's test, srfi/210/test.sld, whose SRFI 64 summary chibi-scheme, which has
+# no (srfi 210), never counted; and ours (tests/srfi-ours/README.md).
+tests	srfi/210/test.sld	22
+file	multiple-values.scm	r7rs-program	100
