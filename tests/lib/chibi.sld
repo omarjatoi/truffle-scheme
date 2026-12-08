@@ -3,8 +3,9 @@
 ;; chibi-scheme's (chibi) is its core environment, which chibi's own SRFI tests
 ;; (lib/srfi/<N>/test.sld, vendored as tests/srfi/<N>/test.sld) import beside
 ;; (chibi test). This one is every R7RS-small standard library's bindings, which
-;; is what those tests use of it so far. A test that needs one of chibi's own
-;; extensions gets it added here, in portable R7RS, by the task that vendors it.
+;; is what those tests use of it so far, with the few of chibi's own procedures
+;; below. A test that needs one of chibi's own extensions gets it added here, in
+;; portable R7RS, by the task that vendors it.
 
 (define-library (chibi)
   (import (scheme base) (scheme case-lambda) (scheme char) (scheme complex) (scheme cxr)
@@ -61,4 +62,15 @@
           interaction-environment current-jiffy current-second jiffies-per-second
           display write write-shared write-simple
           ;; chibi's R5RS names, which SRFI 1's test uses.
-          exact->inexact inexact->exact))
+          exact->inexact inexact->exact
+          ;; chibi's exceptions, as far as SRFI 69's test makes one and reads its kind.
+          make-exception exception-kind)
+  (begin
+    (define-record-type exception
+      (make-exception kind message irritants procedure source)
+      exception?
+      (kind exception-kind)
+      (message exception-message)
+      (irritants exception-irritants)
+      (procedure exception-procedure)
+      (source exception-source))))

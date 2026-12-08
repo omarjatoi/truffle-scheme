@@ -416,6 +416,33 @@ public class PrimitiveRegistryTest {
                     %srfi-128-number-hash (number-hash 1 100)
                     %srfi-128-default-hash (default-hash (any '(1 "a")) 100 '())
                     %srfi-128-default-hash-leaves -- (srfi 128)'s default-hash's, of any object
+                    %srfi-125-make -- (srfi 125)'s, whose callers check its arguments (SrfiHashTest)
+                    %srfi-125-hash-table? -- (srfi 125)'s hash-table?, of any object
+                    %srfi-125-user? -- (srfi 125)'s, of any object
+                    %srfi-125-builtin-ref -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-builtin-set! -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-builtin-add! -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-builtin-delete! -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-candidates -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-stored-ref -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-stored-set! -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-stored-delete! -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table-size -- (srfi 125)'s hash-table-size, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table-mutable? -- (srfi 125)'s hash-table-mutable?, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table-clear! -- (srfi 125)'s hash-table-clear!, whose name its messages give (SrfiHashTest)
+                    %srfi-125-copy -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-entries -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table-keys -- (srfi 125)'s hash-table-keys, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table-values -- (srfi 125)'s hash-table-values, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table->alist -- (srfi 125)'s hash-table->alist, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-table-pop! -- (srfi 125)'s hash-table-pop!, whose name its messages give (SrfiHashTest)
+                    %srfi-125-equality -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-function -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-type-test -- (srfi 125)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-125-hash-by-identity -- (srfi 125)'s hash-by-identity, whose name its messages give (SrfiHashTest)
+                    %srfi-125-eqv-hash -- (srfi 125)'s, of any object
+                    %srfi-125-equal-hash -- (srfi 125)'s, of any object
+                    %srfi-69-hash -- (srfi 69)'s hash, of any object
                     %srfi-14-adjoin -- (srfi 14)'s, whose messages name the procedure its first argument gives (SrfiStrTest)
                     %srfi-14-delete -- (srfi 14)'s, whose messages name the procedure its first argument gives (SrfiStrTest)
                     %srfi-14-string -- (srfi 14)'s, of a char-set's bits, which (srfi 14) checks first (SrfiStrTest)
