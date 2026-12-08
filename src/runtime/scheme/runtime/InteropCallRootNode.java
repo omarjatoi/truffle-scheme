@@ -56,8 +56,9 @@ final class InteropCallRootNode extends RootNode {
         }
         StackBudget.enterRoot(context);
         try {
+            DynEnv promptEnv = context.getDynamicEnv();
             Object first = driver.callWithProcedure(arguments[0], arguments);
-            return driver.run(frame, Capture.ROOT_TAG, first, null, context);
+            return driver.run(frame, Capture.ROOT_TAG, first, null, promptEnv, context);
         } catch (SchemeError e) {
             return driver.leave(frame, e, caller, context);
         } finally {
