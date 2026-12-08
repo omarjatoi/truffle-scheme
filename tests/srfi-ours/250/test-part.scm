@@ -25,7 +25,9 @@
 
 (define adding-and-deleting "Stress tests: adding and deleting")
 
-;; Each part's paths, in the test's order.
+;; Each part's paths, in the test's order. The stress tests run few procedures, many times; the
+;; other groups run many, a few times each, and compiled at once, their compiling takes the time:
+;; together, they took over ConformanceRunner's 120 s on the executors.
 (define parts
   `((("Stress tests: building" "incremental building up to 1000000 entries"))
     (("Stress tests: building" "adding with pre-determined capacity of 1000000 entries")
@@ -45,13 +47,16 @@
      ("Avoid basic implementation errors")
      ("Constructors")
      ("Predicates")
-     ("Accessors")
-     ("Mutators")
-     ("The whole hash table")
-     ("Low-level iteration")
-     ("Mapping and folding")
-     ("Copying and conversion")
-     ("Hash tables as sets"))))
+     ("Accessors"))
+    (("Mutators" "Hash-table-set!") ("Mutators" "Hash-table-delete!"))
+    (("Mutators" "Hash-table-intern!")
+     ("Mutators" "Hash-table-update!")
+     ("Mutators" "Hash-table-update!/default")
+     ("Mutators" "Hash-table-pop!")
+     ("Mutators" "Hash-table-clear!"))
+    (("The whole hash table") ("Low-level iteration"))
+    (("Mapping and folding"))
+    (("Copying and conversion") ("Hash tables as sets"))))
 
 (define (read-forms file)
   (call-with-input-file file
