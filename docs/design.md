@@ -2757,6 +2757,26 @@ Each entry: the decision, why, and what was rejected.
   everything it passes on, so its scope sets, and the time to open each
   piece of syntax, grew with the number of steps. (Corrected by M15-56's
   design: until then every body macro use got one, which D3 didn't say.)
+- **Scope sets** (`scheme.reader.ScopeSet`) are immutable, ordered by
+  scope id, and reach a compound form's parts lazily (`Syntax.open`). A
+  set of up to 64 scopes is a sorted array; a bigger one is a big-endian
+  Patricia trie on the ids (Okasaki and Gill 1998), persistent, so a set
+  made from another shares all but the path it changed, as Racket's
+  expander's sets (intmaps) do. Each size has one representation and a
+  trie one shape per set, so equality compares them as they are. Why: each
+  level of a nested binding form adds a scope to everything inside it, so
+  an identifier at depth d has d scopes, and a sorted array per set, copied
+  a level at a time, made nested `let-syntax` (R7RS's, not only SRFI
+  147's) cost memory quadratic in the depth: 20,000 levels ran out of an
+  8 GB heap, and now need 73 MB and 1.8 s (`//tests:space_let_syntax_deep`
+  runs them under 256 MB). Measured on this machine (interleaved A/B, 1-min
+  load 5-9 from other agents' work): 5,000 nested levels 1.81 s and 498 MB
+  of heap before, 0.10 s and 17 MB after; SRFI 148's and 130's tests,
+  expansion-heavy, and expanding the prelude without its image unchanged
+  in time (148's in a warm engine 162 ms before, 165 ms after; cold runs
+  within 2%) and in the smallest heap they run in (9 MB, 9 MB, 5-6 MB).
+  *Rejected:* tries for every size: 148's tests needed 12 MB instead of 9,
+  most sets having a few scopes, which a trie spends a node each on.
 - **Template extensions (SRFI 149, plan.md M15-56).** R7RS's `syntax-rules`
   here has had them since M3-03: a pattern variable followed in a template
   by more ellipses than in its pattern, and an ellipsis after a template

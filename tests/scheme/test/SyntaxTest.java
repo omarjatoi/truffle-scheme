@@ -108,9 +108,9 @@ public class SyntaxTest {
     }
 
     /**
-     * Scope sets as persistent tries (design.md D3, "Scope sets"): every operation agrees with a
-     * sorted set of the scopes' indices, on random sets of scopes made in a random order, and a set
-     * made from another shares it where nothing changed.
+     * Scope sets, arrays and persistent tries (design.md D3, "Scope sets"): every operation agrees
+     * with a sorted set of the scopes' indices, on random sets of scopes, small and big, made in a
+     * random order, and a set made from another is that one where nothing changed.
      */
     @Test
     public void scopeSetsAgreeWithSortedSets() {
@@ -125,12 +125,12 @@ public class SyntaxTest {
             ScopeSet x = ScopeSet.EMPTY;
             ScopeSet y = ScopeSet.EMPTY;
             int spread = 1 + random.nextInt(all.size());
-            for (int n = random.nextInt(40); n > 0; n--) {
+            for (int n = random.nextInt(160); n > 0; n--) {
                 int i = random.nextInt(spread);
                 a.add(i);
                 x = x.add(all.get(i));
             }
-            for (int n = random.nextInt(40); n > 0; n--) {
+            for (int n = random.nextInt(160); n > 0; n--) {
                 int i = random.nextInt(spread);
                 b.add(i);
                 y = y.add(all.get(i));
@@ -155,7 +155,10 @@ public class SyntaxTest {
             assertTrue(x.isSubsetOf(x.union(y)));
             assertEquals(a.equals(b), x.equals(y));
             assertSame(x, x.union(x.minus(y)));
-            assertSame(x.union(y), x.union(y).union(x));
+            ScopeSet xy = x.union(y);
+            assertSame(xy, xy.union(x));
+            assertSame(xy, xy.union(y));
+            assertEquals(xy, y.union(xy));
             int i = random.nextInt(spread);
             TreeSet<Integer> removed = new TreeSet<>(a);
             removed.remove(i);
