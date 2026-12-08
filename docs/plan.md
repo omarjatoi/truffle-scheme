@@ -3249,7 +3249,11 @@ it).
 - [ ] **M15-57 · Groups of definitions in bodies: SRFI 251**
   - Depends on M15-56. D21: D14 scopes a body's definitions over the whole
     body, 251 each group over what follows. `(srfi 251)`'s own body forms,
-    or D14 changed: the decision first, in a PR of its own. Tests: ours.
+    or D14 changed: the decision first, in a PR of its own. Decided (D14,
+    "Groups of definitions"): D14's bodies are 251's, a group that defines
+    again what an earlier group defined gets 251's nested scope (until
+    then a duplicate definition), the visibility rule isn't enforced, and
+    `(srfi 251)` exports nothing. Tests: ours.
   - Changes the expander.
   - **Done when** the decision is recorded; the bar; the suites and
     `tests/spec` unchanged.
