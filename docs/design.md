@@ -2845,7 +2845,7 @@ Each entry: the decision, why, and what was rejected.
     gain in conformance (R7RS leaves an error's behaviour open, as D18's
     own "accepted" rows do).
 
-### D4. Delimited capture internally; `guard` uses a prompt
+### D4. Delimited capture internally; `guard` uses a prompt; SRFI 226 and 248 on them
 
 - The runtime supports prompts with tags. A capture stops at the nearest
   prompt with a matching tag.
@@ -2865,8 +2865,218 @@ Each entry: the decision, why, and what was rejected.
 - Why: the §7.3 reference `guard` captures a full continuation on every
   entry, which is too slow. A prompt gives exact R7RS semantics at a cost
   proportional to the distance between `raise` and `guard`.
-- Prompts are not exposed to Scheme code in v1. SRFI 226 exposes them
-  (D21), after a decision of its own.
+- Prompts were not exposed to Scheme code in v1. SRFI 226 exposes them
+  (D21), as below.
+
+**SRFI 226 and 248 (M15-58).** 226's prompts, continuations and marks are
+this runtime's, made visible; 248 follows from them. M15-59 and M15-60
+implement what follows; the sample implementation (R6RS, Chez Scheme's
+`syntax-case`) is a reference, not a port.
+
+- *Prompts are D4's.* A 226 prompt tag is a tag `%call-with-prompt` takes:
+  `make-continuation-prompt-tag` makes a fresh one, and the default tag is
+  one constant. `call-with-continuation-prompt` is `%call-with-prompt` with
+  an abort handler, which the prompt's driver keeps, and its `PromptMarker`
+  once flattened. The program's root prompt, each REPL form's, the
+  initial continuation's (`call-in-initial-continuation`) and a 226
+  promise's are default-tag prompts.
+- *`call/cc` is delimited by the default prompt.* A FULL capture stops at the
+  nearest default-tag prompt, as a DELIMITED one stops at its tag. An R7RS
+  program installs no default prompt but its root's, so nothing it sees
+  changes.
+- *Non-composable continuations* (`call/cc`,
+  `call-with-non-composable-continuation`) are today's FULL continuations.
+  Invoking one replaces the frames up to its prompt with copies of its own
+  (rule 3), where 226 keeps the frames the two continuations share: the
+  same values, after-thunks and marks either way (`%rewind` already finds
+  the winders' common ancestor), so only frame identity, which no program
+  sees, differs.
+- *Composable continuations* (`call-with-composable-continuation`, `shift`,
+  248's handlers' `k`) are a DELIMITED capture that doesn't abort: the
+  driver takes the segments up to the tag's prompt and puts them back as
+  pending, as FULL does, then calls the receiver. Applying one aborts
+  nothing: its segments go on top of the applier's pending ones, from
+  copies, so an application in tail position is a tail call. Two things a
+  FULL continuation doesn't need:
+  - *A relative dynamic environment.* What was installed between the prompt
+    and the capture (winders, and frames' marks, below) is replayed onto
+    the applier's: the before-thunks run (`%rewind` from the applier's
+    winders to them on top), and the mark frames are pushed again over the
+    applier's. A FULL continuation's environment stays absolute.
+  - *Fresh frame identities.* A composable continuation may be applied
+    within its own extent, so two copies of one frame can be in one
+    continuation. Each frame an application resumes gets a fresh arguments
+    array (after the prologue it holds only the closure), so marks' owners,
+    below, and tools' `isSameFrame` (D13, "Ending a guard's frames for
+    tools") tell the two apart. Tools see such a frame as a new activation,
+    as an application of the continuation is.
+- *Continuation marks live in the dynamic environment, keyed by frame.* A
+  continuation frame, in 226's terms, is a frame waiting at a non-tail call
+  site with the tail calls made from it (a trampoline's loop, "Calls and
+  tail calls"), or a prompt's driver waiting on its pending head. Its
+  identity is the arguments array of the waiting frame (the "owner"):
+  every copy of a frame shares it ("Copying a frame"), so a frame resumed
+  from a copy, under torture or a re-entered continuation, is still the
+  frame that set its marks. A driver's own calls are owned by its pending
+  head's frame, or by its own frame when nothing is pending.
+  - *Representation.* `DynEnv` becomes a persistent chain: a frame that
+    has marks has a node of its own, `{owner, marks, winders,
+    parameterization, handlers, below}`, its marks a short association
+    list. The current parameterization and handler stack stay fields, read
+    in O(1); `call-with-immediate-continuation-mark` reads the top node if
+    its owner is the current frame; `current-continuation-marks` walks the
+    nodes down to the nearest default-tag prompt's (O(frames with marks),
+    which is what 226's `continuation-mark-set->list` returns anyway).
+    Every capture records `DynEnv`, so it records its frames' marks, and
+    nodes are immutable (rule 3: a shared segment's marks are shared too).
+  - *Setting one.* `with-continuation-mark` is a tail call of the primitive
+    `%mark-frame key value thunk`, which returns a request whose element 0
+    is a sentinel, not a procedure: only a trampoline, the one making the
+    current frame's tail calls, ever sees it (a specialization of its
+    `TailCalls`, ahead of the others). If the top node is the frame's own,
+    it replaces the key's mark and goes on with the thunk in the same loop,
+    so a tail loop that sets a mark in every iteration keeps one node (rule
+    5 with marks, a `tests/space/` case in M15-59). Otherwise it pushes a
+    node and runs the thunk and its tail calls in a loop of its own, which
+    pops the node when a value comes back.
+  - *Popping one.* When a value comes back to the frame: in that loop, or,
+    for a frame that suspended, when the driver resumes its segment (the
+    node whose owner is the resumed frame's goes). A capture pops nothing:
+    the frame suspends with its node in the `DynEnv` the capture records.
+    An error leaving the frame (D8's (g)) is raised at its call site with
+    the node in place (the handler sees the raise's marks) and pops it if
+    the handler returns. Catchers restore an absolute `DynEnv`, as now.
+  - *How the torture modes cover them.* Every non-tail call made inside a
+    marked frame's extent suspends that frame with its node, so the pop on
+    resume runs at every such call: from copies, twice, under shared
+    torture (the node shared, never changed), and in place under owned
+    torture; a deep recursion that marks every frame spills, and resumes
+    the same way (rule 4). M15-59 adds marks to `tests/spec` and runs
+    226's tests in every mode, as every suite does.
+  - *What a program that sets no mark may pay: nothing* (the bar M15-59
+    is held to: first runs and steady state, JIT and native, interleaved,
+    no slower, continuation-heavy programs included). By design, calls,
+    tail calls and returns are as before: the request's specialization is
+    inactive until a mark is set (a DSL state bit compiled code folds), the
+    foreign-call specialization gains a guard on its own path only, and
+    each frame's owner is an argument (`frame.getArguments()`) the
+    trampoline already has; a driver resuming a segment tests the top node
+    for null. The prototype meets this for programs that capture nothing,
+    and not yet for those that capture or escape a lot (below): closing
+    that gap is part of M15-59.
+  - *Rejected:* a mark position counter bumped by every non-tail call
+    (Racket BC's `cont_mark_pos`): a cost on every call (M9-02's stack-use
+    counter alone made `fib` 1.06 times slower until its inlined check
+    went); marks in frame slots, found by walking Truffle's stack
+    (`iterateFrames`): every parameter read O(depth), a caller's frame
+    can't be written without deoptimizing it, and spilled frames aren't on
+    the stack; a flag on the segment that set marks (a driver must also
+    own nodes for frames it holds as stand-ins, which an owner covers).
+- *Parameterizations and handlers are marks, and R7RS's forms are 226's.*
+  226 makes the parameterization and the exception handler stack marks, so
+  they are the node's fields. `parameterize`'s and
+  `with-exception-handler`'s bodies, and `raise-continuable`'s handler
+  call, become tail contexts (226); R7RS's forms are the same procedures
+  and syntax, and nothing R7RS can observe changes but the space their
+  bodies' tail calls take. `make-parameter` is R7RS's and 226's; a
+  `(srfi 39)` parameter is the same object.
+- *`guard` keeps D4's capture, without its internal prompt.* 226's
+  `guard` puts its body in tail context and aborts to "the continuation of
+  the guard expression or the most recent default prompt, whichever comes
+  first"; for a program with no default prompt but its root's, that is
+  R7RS's `guard`. `%guard` installs its handler and a delimiter (a fresh
+  tag, and the environment to restore) as marks on the guard's frame, and
+  tail-calls the body; the handler's capture is a DELIMITED capture to the
+  delimiter or the nearest default prompt, which the trampoline or driver
+  holding the delimiter ends as a driver ends one to its prompt. The cost
+  stays proportional to the distance between `raise` and `guard`, the Java
+  stack stays constant, and if no clause matches, the frames are
+  reinstated with the handler removed and `raise-continuable` raised in
+  them, as now. M15-60's bar: M13-09's caught-raise loop and a
+  `parameterize` loop no slower, JIT and native.
+- *`dynamic-wind` is the same procedure;* winders stay a `DynEnv` field
+  that only `%rewind` changes ("Dynamic environment"). 226's
+  `unwind-protect` and `call-with-continuation-barrier` are prelude
+  procedures over it and a barrier mark.
+- *Promises: one type, two `delay`s.* 226's promise body runs in an initial
+  continuation with the `delay`'s parameterization, an exception in it is
+  raised again as `&uncaught-exception` in each `force`, and its
+  `make-promise` wraps a promise; R7RS requires the body to run in
+  `force`'s dynamic environment and `make-promise` of a promise to return
+  it, and 226 says it breaks compatibility on purpose. R7RS is the target,
+  so `(scheme lazy)`'s `delay`, `delay-force` and `make-promise` keep
+  R7RS's semantics, and `(srfi 226 promise)`'s `delay` and `make-promise`
+  have 226's; both make the one promise type, which carries how its body
+  runs, so `promise?` and `force` are shared, and `(srfi 45)`'s too.
+- *SRFI 248.* `raise`, `raise-continuable` and `with-exception-handler`
+  are R7RS's, re-exported. `with-unwind-handler handler thunk` installs a
+  handler and a delimiter on its frame, as `guard` does; on a raise, the
+  handler captures to the delimiter (D4's capture), aborts, and calls
+  `handler` with the raised object and `k`, in the continuation and
+  dynamic environment of the `with-unwind-handler` call. `k` is the
+  composable continuation of the captured frames, wrapped so that applying
+  it installs the `with-unwind-handler` again around them (248's
+  continuation "up to and including" its call, a deep handler).
+  `empty-continuation?` is true of a `k` with no frames: a
+  `raise-continuable` in the thunk's tail context, whose handler call is a
+  tail call. 248's `guard` with a continuation variable is `(srfi 248)`'s
+  own syntax; its one-variable form is R7RS's.
+- *Conditions.* 226's condition types (`&continuation`,
+  `&uncaught-exception`, `&parameterization`, `&continuation-marks`,
+  `&exception-handler-stack`) are SRFI 35 condition types (M15-51); the
+  R6RS parents they name come from there too.
+- *Which task.* M15-59: `(srfi 226 prompt)`, `(srfi 226 continuation)`,
+  `(srfi 226 shift-reset)`, `(srfi 226 inspection)` and
+  `(srfi 226 continuation-mark)` (226's R7RS names, D21), on the runtime
+  above. M15-60: `(srfi 226 parameter)`, `(srfi 226 fluid)`,
+  `(srfi 226 call-in-initial-continuation)`, `(srfi 226 promise)`,
+  `(srfi 226 exception)` and `(srfi 226 condition)`, R7RS's
+  `parameterize`, `with-exception-handler` and `guard` moved onto marks,
+  `(srfi 248)`, and the composite `(srfi 226)`.
+- *Left to the threads group (M16).* `(srfi 226 thread)`,
+  `(srfi 226 thread-local)`, `(srfi 226 interrupt)` and
+  `(srfi 226 time)` (its time objects are SRFI 18's, whose timeouts are
+  their only use), and `make-thread-parameter` and `define-thread-fluid`.
+  Threads give each thread its own current `DynEnv` (a Truffle
+  `ContextThreadLocal`); a thread starts with a default prompt and the
+  parameterization of its creator, as a 226 promise does. Until then
+  `(srfi 226)` exports every name but these, and `(srfi 226 parameter)`
+  and `(srfi 226 fluid)` all but the thread ones.
+- *The prototype* (branch `M15-58-marks-prototype`, not merged): `DynEnv`'s
+  node chain, owners, `%mark-frame` and `%immediate-mark` as above, enough
+  for `with-continuation-mark`, `call-with-immediate-continuation-mark`
+  and a mark list. Its checks pass interpreted, compiled immediately and
+  under both tortures and natively: the marks a frame sets, replaced in
+  tail position, kept per frame across non-tail calls, a 100,000-iteration
+  tail loop that marks every iteration with one node, a 200,000-deep
+  marked recursion (it spills), and a continuation re-entered three times
+  inside two marked frames. Every existing test passes but
+  `PrimitiveRegistryTest`'s list of each primitive's error calls, which
+  its new primitives aren't in.
+  - *Measured.* Frozen copies of `main` (at #364) and of the prototype,
+    an Apple M3 Max shared with other agents, each run a process of 8
+    iterations of ecraven's harness with bench-check's inputs (and 10 of
+    four dynamic-environment loops of ours: `parameterize`, a caught
+    `raise` every seventh `guard`, `dynamic-wind`, a `call/cc` generator),
+    the first iteration and the median of the last six, medians over
+    interleaved rounds, every run started and ended below a 1-minute load
+    of 10. Five rounds of 15 programs (load 4.4-8.9): `fib`, `tak`,
+    `takl`, `cpstak`, `deriv`, `browse`, `mazefun`, `peval`, `string`,
+    and the `parameterize` and `dynamic-wind` loops within noise, JIT
+    (steady state 0.986-1.016 of `main`'s) and native (0.975-1.016,
+    `peval` 1.059 in one set and 1.014 in the next). Programs that capture
+    or escape did not: steady state, JIT and native, `fibc` 1.14 and 1.09,
+    `ctak` 1.04 and 1.05, the `guard` loop 1.09 and 1.01. Six rounds with
+    an A/A copy of `main` (load 4.9-8.5, one run that ended over 10 left
+    out): the copy's steady states 0.94-1.03 of `main`'s (geometric mean
+    0.989 JIT, 0.996 native), and the prototype again `fibc` 1.15 and 1.09, `ctak` 1.03 and 1.05,
+    `guard` 1.06 and 1.02, whether or not the driver tests for marks
+    before finding the resumed frame's owner. A third copy without the
+    request's specialization (five rounds, JIT) was as slow (`fibc` 1.16,
+    `ctak` 1.06, `guard` 1.06): the cost is not in the specialization but
+    in the owner threaded through the drivers' and `%call/ec`'s calls and
+    `DynEnv`'s extra field, which M15-59 measures apart before it builds on
+    them.
 
 ### D5. Java builtins never call Scheme
 
@@ -8960,11 +9170,13 @@ build on the same value):
 **Decisions a task needs first**, each in a design PR of its own
 (AGENTS.md "Read first"):
 
-- *Control (SRFI 226).* D4's prompts become Scheme's: continuation marks on
-  frames (and on tail calls, which 226 makes observable), `call/cc`
-  delimited by the default prompt, and R7RS's `parameterize`,
-  `dynamic-wind`, `guard` and promises the same objects as 226's. 248
-  follows it.
+- *Control (SRFI 226).* Decided (M15-58): D4, "SRFI 226 and 248". D4's
+  prompts become Scheme's: continuation marks in the dynamic environment,
+  keyed by the frame that sets them (and kept by its tail calls, which 226
+  makes observable), `call/cc` delimited by the default prompt, R7RS's
+  `parameterize`, `dynamic-wind` and `guard` the same as 226's, promises one
+  type with R7RS's `delay` and 226's each keeping its own semantics, and
+  248 on the same capture as `guard`.
 - *Custom ports (SRFI 181).* Its ports call Scheme procedures, so how
   `read-char` and the rest reach them under rule 1.
 - *Bodies (SRFI 251).* D14 scopes a body's definitions over the whole

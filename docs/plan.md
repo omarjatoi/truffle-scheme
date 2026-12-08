@@ -3331,7 +3331,7 @@ it).
 
 **Control (CTL).**
 
-- [ ] **M15-58 · The control decision: SRFI 226 and 248** *(early)*
+- [x] **M15-58 · The control decision: SRFI 226 and 248** *(early)*
   - D21, "Decisions a task needs first": D4's prompts become Scheme's.
     Continuation marks on frames, and on tail calls (which 226 makes
     observable, so rule 5's constant space with marks); `call/cc` delimited
@@ -3345,10 +3345,11 @@ it).
     what marks cost a program that sets none (the bar M15-59 is held to),
     and how the torture modes cover marks; no code changes.
 - [ ] **M15-59 · Prompts, composable continuations and marks: SRFI 226's core**
-  - Depends on M15-58, M15-03 and M15-07. Prompts and prompt tags,
-    composable and non-composable continuations, `shift` and `reset`,
-    continuation marks, as M15-58 decides; the libraries under the names 226
-    gives them. Tests: its repository's.
+  - Depends on M15-58, M15-03, M15-07 and M15-51 (its condition types).
+    Prompts and prompt tags, composable and non-composable continuations,
+    `shift` and `reset`, continuation marks, as design.md D4 ("SRFI 226 and
+    248") decides: `(srfi 226 prompt)`, `continuation`, `shift-reset`,
+    `inspection` and `continuation-mark`. Tests: its repository's.
   - Changes the runtime's continuations (`PromptDriver`, `Capture`,
     `DynEnv`) and the control area's prelude.
   - **Done when** the bar, for these libraries; every torture mode passes; a
@@ -3358,11 +3359,15 @@ it).
 - [ ] **M15-60 · The rest of SRFI 226, and 248**
   - Depends on M15-59. 226's parameterizations, fluids, initial
     continuations, promises, exceptions and conditions, R7RS's
-    `parameterize`, `guard` and promises being the same objects; 248's
-    minimal delimited continuations. Tests: 226's and 248's repositories'.
+    `parameterize`, `with-exception-handler` and `guard` moved onto marks
+    and promises one type, as design.md D4 decides; 248's minimal delimited
+    continuations; the composite `(srfi 226)`, without the thread names
+    D4 leaves to M16. Tests: 226's and 248's repositories'.
   - Changes the runtime's continuations and the control area's prelude.
   - **Done when** the bar, for every 226 library but M16's, and 248's; every
-    torture mode passes; the suites unchanged in every mode.
+    torture mode passes; the suites unchanged in every mode; M13-09's
+    caught-raise loop and a `parameterize` loop no slower, JIT and native
+    (interleaved).
 
 **Ports, the OS and time (IO).**
 
