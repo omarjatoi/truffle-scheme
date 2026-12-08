@@ -60,9 +60,10 @@
 (test-error (make-ilist -1))
 
 ;; Longer ilists: the conversions loop, and the library's recursions go as deep as the ilist is
-;; long. A million deep, under //tests:space's limits, is tests/space/srfi-116-deep.scm's, run
-;; interpreted and with the JIT: compiled at once, a recursion deep enough to move to the heap failed
-;; one run in three on the executors (PR M15-10, "Follow-ups").
+;; long, deep enough to move to the heap. A million deep, under //tests:space's limits, is
+;; tests/space/srfi-116-deep.scm's. Compiled at once, these recursions failed 2 runs in 6 on the
+;; executors until the compile modes allowed a deopt one repeat (M15-10; docs/upstream.md, "A deopt
+;; in an inlined level of a recursion, with synchronous compilation").
 (define n 100000)
 (define (iota-list n) (let loop ((i (- n 1)) (acc '())) (if (< i 0) acc (loop (- i 1) (cons i acc)))))
 (define long (list->ilist (iota-list n)))

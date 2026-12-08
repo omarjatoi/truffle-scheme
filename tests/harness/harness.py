@@ -29,6 +29,10 @@ COMPILE_VM_ARGS = [
     # interpreter never checks its profile, which such a call can still set (docs/upstream.md,
     # UpstreamUncheckedReturnProfileTest).
     '-Dpolyglot.engine.ReturnTypeSpeculation=false',
+    # A deopt may repeat once: a recursion that deopts at a level it inlined is compiled again,
+    # synchronously, into the same graph before its interpreter reaches the profile
+    # (docs/upstream.md, UpstreamRecursiveDeoptCycleTest).
+    '-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1',
 ]
 # Interpreter only.
 INTERPRETER_VM_ARGS = [

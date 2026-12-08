@@ -23,15 +23,15 @@ import com.oracle.truffle.api.nodes.RootNode;
 /**
  * Truffle 25.6 bug: with synchronous compilation at a target's first call, Graal's deopt-cycle
  * detection fails a recursive target that leaves compiled code once, in a level of itself it
- * inlined (docs/upstream.md, "A deopt in an inlined recursive call, with synchronous
+ * inlined (docs/upstream.md, "A deopt in an inlined level of a recursion, with synchronous
  * compilation"). Nothing the inner level ran before it left had a side effect, so the interpreter
  * goes on from the outer level's state before its call, and makes that call again. The target's
  * code is invalid, so {@code CompileImmediately} compiles it again, synchronously, before the
  * interpreter has reached what made it leave: the graph is the same, and so is its deopt, which
  * the detection takes for a cycle ("Deopt taken too many times"). The interpreter would have set
- * the profile at the next level. SRFI 116's departures.scm failed so, 1 run in 3, in the compile
- * mode on the executors: a deep recursion's spill check, reached first at an inlined level (M15-10).
- * Our workaround: the compile modes allow a deopt one repeat
+ * the profile at the next level. SRFI 116's departures.scm failed so, 2 runs in 6, in the compile
+ * mode on the executors: a deep recursion's spill check, reached first at an inlined level
+ * (M15-10). Our workaround: the compile modes allow a deopt one repeat
  * ({@code compiler.DeoptCycleDetectionAllowedRepeats=1}).
  *
  * <p>{@code count(n, leave)} is {@code n}, non-tail-recursively, and leaves compiled code the first

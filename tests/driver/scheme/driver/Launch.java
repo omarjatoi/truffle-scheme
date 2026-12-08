@@ -28,7 +28,10 @@ final class Launch {
      * synchronous compilation, Truffle 25.6's OSR deadlocks when it splits a call in the loop
      * (docs/upstream.md, UpstreamOsrSplitDeadlockTest). No return-type speculation: a target
      * compiled before any call of it returned in the interpreter never checks its profile, which
-     * such a call can still set (docs/upstream.md, UpstreamUncheckedReturnProfileTest).
+     * such a call can still set (docs/upstream.md, UpstreamUncheckedReturnProfileTest). A deopt
+     * may repeat once: a recursion that deopts at a level it inlined is compiled again,
+     * synchronously, into the same graph before its interpreter reaches the profile (docs/upstream.md,
+     * UpstreamRecursiveDeoptCycleTest).
      */
     static final List<String> COMPILE_VM_ARGS = List.of(
                     "-Dpolyglot.engine.AllowExperimentalOptions=true",
@@ -36,7 +39,8 @@ final class Launch {
                     "-Dpolyglot.engine.BackgroundCompilation=false",
                     "-Dpolyglot.engine.CompilationFailureAction=Throw",
                     "-Dpolyglot.engine.OSR=false",
-                    "-Dpolyglot.engine.ReturnTypeSpeculation=false");
+                    "-Dpolyglot.engine.ReturnTypeSpeculation=false",
+                    "-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1");
     /**
      * The compile and torture modes' assertions: Java's, and Truffle's expensive ones, which since
      * GraalVM 25.6 only {@code truffle.DetailedAssertions} turns on (GR-80770): among them, that a

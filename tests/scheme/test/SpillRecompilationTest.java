@@ -13,18 +13,20 @@ import org.junit.Assume;
 import org.junit.Test;
 
 /**
- * M15-10: a deep recursion compiled at once, which spills to the heap, isn't compiled again and
- * again the same way (design.md "Continuations", "The spill check's profiles"). A call site's spill
- * check is behind a branch profile that compiled code leaves, invalidating itself, the first time
- * the check is reached. Where the procedure had inlined itself, that left code of the inner level,
- * with nothing it had written since the outer level's call, so the interpreter went on from that
- * call: it called the procedure again, which {@code CompileImmediately} compiled again at once,
- * with the profile still not entered, before the interpreter ever reached the check. Each level
- * past the stack's limit did it again, until Graal gave up on the procedure ("Deopt taken too many
- * times", SRFI 116's departures.scm, 1 run in 3 on the executors). Compiled code now enters the
- * profile behind a boundary first.
+ * M15-10: a deep recursion compiled at once isn't failed by Graal's deopt-cycle detection when it
+ * leaves its compiled code at a level it inlined (design.md "A deopt in an inlined level of a
+ * recursion, compiled at once, is taken for a cycle"). A recursion meets a call site's spill check
+ * first at its depth limit, and its base case at its bottom, wherever those levels fall in its
+ * compiled code. Where nothing the inner level ran had a side effect, the interpreter went on from
+ * the outer level's call, which {@code CompileImmediately} compiled again at once, into the same
+ * graph, before the interpreter had reached the profile: the detection took that for a cycle
+ * ("Deopt taken too many times", SRFI 116's departures.scm, 2 runs in 6 on the executors;
+ * docs/upstream.md, "A deopt in an inlined level of a recursion, with synchronous compilation").
+ * The compile modes allow a deopt one repeat.
  *
- * <p>Graal's deopt-cycle detection starts after 3 of a target's compilations, not 15.
+ * <p>The context has the compile modes' options, and the detection starts at a target's 3rd
+ * compilation, not its 15th. Without {@code compiler.DeoptCycleDetectionAllowedRepeats=1},
+ * {@code count} failed at its base case.
  */
 public class SpillRecompilationTest {
 
@@ -37,7 +39,7 @@ public class SpillRecompilationTest {
             Context.Builder builder = Context.newBuilder(SCHEME).allowExperimentalOptions(true).option("log.file", log.toString()).out(new ByteArrayOutputStream());
             builder.option("engine.Compilation", "true").option("engine.CompileImmediately", "true").option("engine.BackgroundCompilation", "false");
             builder.option("engine.OSR", "false").option("engine.ReturnTypeSpeculation", "false");
-            builder.option("compiler.DeoptCycleDetectionThreshold", "3");
+            builder.option("compiler.DeoptCycleDetectionThreshold", "3").option("compiler.DeoptCycleDetectionAllowedRepeats", "1");
             builder.option("engine.TraceCompilation", "true");
             Context context;
             try {
