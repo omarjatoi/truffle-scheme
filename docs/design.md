@@ -862,8 +862,8 @@ follow it or deviate, with the decision below that says why.
   - Not covered: an operand already on the operand stack (the procedure of a
     call that runs) stays there until the call returns.
 
-- **An argument profile only compiled code meets can cycle, and isn't
-  worked around (M14-12).** Truffle profiles the argument types of a call
+- **An argument profile only compiled code meets can cycle, and the
+  compile modes run without argument type speculation (M14-12, M15-10).** Truffle profiles the argument types of a call
   that isn't inlined in its callee (`OptimizedCallTarget.profileArguments`):
   compiled code that passes a type the profile hasn't seen transfers to the
   interpreter, which widens the profile when it makes the call again. In
@@ -899,11 +899,39 @@ follow it or deviate, with the decision below that says why.
   in compiled code: in the JIT, 200,000 iterations of the same procedure
   compile without a failure, the interpreter having seen both types first. Not
   a wrong result: the root stays interpreted after the bailout.
-  - *Not worked around.* The levers are engine-wide (no argument type
-    speculation; no recursive inlining, which made `tak` 1.2 times slower,
-    "Continuations" below), or a call out of compiled code before every call.
-    Program 5930's batch no longer reaches it on `main` (6 reruns of its 10
-    programs). Not reduced to Truffle alone, so not in docs/upstream.md.
+  - *Not worked around in M14-12.* The levers are engine-wide (no argument
+    type speculation; no recursive inlining, which made `tak` 1.2 times
+    slower, "Continuations" below), or a call out of compiled code before
+    every call. Program 5930's batch no longer reached it (6 reruns of its 10
+    programs), and it hadn't been reduced to Truffle alone.
+  - *The compile modes run without argument type speculation (M15-10)*
+    (`engine.ArgumentTypeSpeculation=false`, beside `engine.OSR=false`,
+    `engine.ReturnTypeSpeculation=false` and
+    `compiler.DeoptCycleDetectionAllowedRepeats=1`). A test reached it: SRFI
+    153's `oset-tests.scm` (#419), compiled at once, aborted after 73 of its
+    tests every run, Graal giving up on the `(chibi test)` shim's `run-test`,
+    at the argument check of a call inlined into it through a trampoline's
+    tail call (`OptimizedCallTarget.areArgumentTypesValid`), and still did
+    with a deopt allowed one repeat ("A deopt in an inlined level of a
+    recursion", below: this trap repeats without end). Without argument type speculation it ran to its
+    end, 124 of 131 (the two left out are #419's, waiting on the
+    maintainer). It is now reduced to Truffle alone (docs/upstream.md, "An
+    argument type only compiled code passes"): two targets that inline each
+    other, with recursive inlining off, and one passing the other a type
+    first met in compiled code; each compilation of the first takes the same
+    trap, as the interpreter's call runs the second's compiled code, where
+    the first is inlined and its arguments aren't profiled. What the compile
+    modes test, every target's compiled code, doesn't need the speculation;
+    the JIT modes keep it, and so do the launchers, where a target is
+    compiled after its calls have run in the interpreter, which profiles
+    the types first.
+  - *Rejected.* Argument type speculation off in the launchers too: it is
+    what lets a target's compiled code take its arguments' types for
+    granted, and the JIT hasn't reached the cycle (above: the interpreter
+    sees the types first). No recursive
+    inlining in the compile modes: it would stop them compiling the code
+    the JIT runs, and an inlining budget ends inlining the same way. A call
+    out of compiled code before every call: a cost on every call.
 
 - **A return-type profile set after its callee's compilation (M14-12).**
   Truffle casts what a non-inlined call returns to the class its target's
