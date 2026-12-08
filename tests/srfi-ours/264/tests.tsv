@@ -1,0 +1,16 @@
+# SRFI 264: its repository's srfi-264-test.scm, counted by (srfi 64), which chibi-scheme can't run
+# (it has no (srfi 264)), run in ten parts (test-part.scm says how), 2751 tests in all, the whole
+# file's; and ours: what that file doesn't call, and the document's examples.
+tests	srfi-264-test.scm	2751
+parts	srfi-264-test.scm	srfi-264-test-1.scm	srfi-264-test-2.scm	srfi-264-test-3.scm	srfi-264-test-4.scm	srfi-264-test-5.scm	srfi-264-test-6.scm	srfi-264-test-7.scm	srfi-264-test-8.scm	srfi-264-test-9.scm	srfi-264-test-10.scm
+file	srfi-264-test-1.scm	r7rs-program	275
+file	srfi-264-test-2.scm	r7rs-program	275
+file	srfi-264-test-3.scm	r7rs-program	275
+file	srfi-264-test-4.scm	r7rs-program	275
+file	srfi-264-test-5.scm	r7rs-program	275
+file	srfi-264-test-6.scm	r7rs-program	275
+file	srfi-264-test-7.scm	r7rs-program	275
+file	srfi-264-test-8.scm	r7rs-program	275
+file	srfi-264-test-9.scm	r7rs-program	275
+file	srfi-264-test-10.scm	r7rs-program	276
+file	api.scm	r7rs-program	39
