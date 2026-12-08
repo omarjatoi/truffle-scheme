@@ -2867,7 +2867,7 @@ list below missed it.
   - **Done when** the bar; a program that imports `(srfi 101)` and `(scheme
     base)` without `except` gets a syntax error that names a binding they
     both export.
-- [ ] **M15-11 · Sorting and deques: SRFI 132, 95 and 134**
+- [x] **M15-11 · Sorting and deques: SRFI 132, 95 and 134**
   - Depends on M15-09. 132: the sample's merge and quick sorts in Scheme
     (the comparison is a user procedure, rule 1); 95: `sort` and `merge`
     with its own argument order, over 132's merge sort; 134: immutable

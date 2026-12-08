@@ -1,0 +1,51 @@
+;; SRFI 95's tests of ours, beside chibi-scheme's (chibi.scm) and merge.scm's: sort and sort! on
+;; lists, vectors and strings (chibi's sort rejects a string, where SRFI 95's "Accepts a list or
+;; array (including vectors and strings)"; tests/diff/srfi-95-sorting.scm's header), with keys.
+(import (scheme base) (scheme char) (chibi test) (srfi 95))
+
+(test-begin "srfi-95: sort and sort!, ours")
+
+;; sort keeps the sequence's type, leaves its argument alone, and calls key once per element.
+(let ((v (vector 3 1 2)))
+  (test "sort vector new" '#(1 2 3) (sort v <))
+  (test "sort vector unchanged" '#(3 1 2) v))
+(let ((l (list 3 1 2)))
+  (test "sort list new" '(1 2 3) (sort l <))
+  (test "sort list unchanged" '(3 1 2) l))
+(test "sort string" "abcd" (sort "dbca" char<?))
+(test "sort string default" "abcd" (sort "dbca"))
+(test "sort string key" "AbCd" (sort "dCbA" char<? char-downcase))
+(test "sort vector key" '#((1 . a) (2 . b) (2 . c) (3 . d))
+  (sort (vector '(2 . b) '(3 . d) '(1 . a) '(2 . c)) < car))
+(let ((calls 0))
+  (sort '(5 3 9 1 7 2) < (lambda (x) (set! calls (+ calls 1)) (- x)))
+  (test "sort key once per element" 6 calls))
+(let ((calls 0))
+  (sort (vector 5 3 9 1 7 2) < (lambda (x) (set! calls (+ calls 1)) (- x)))
+  (test "sort vector key once per element" 6 calls))
+
+;; sort! sorts in place and returns its argument; a list's first pair stays first.
+(let* ((l (list 3 1 2)) (r (sort! l <)))
+  (test "sort! list" '(1 2 3) r)
+  (test "sort! list same head" #t (eq? l r)))
+(let* ((l (list 1 2 3)) (r (sort! l >)))
+  (test "sort! list reversed" '(3 2 1) r)
+  (test "sort! list reversed same head" #t (eq? l r)))
+(let* ((l (list 2 1)) (r (sort! l <)))
+  (test "sort! list two" '(1 2) r)
+  (test "sort! list two same head" #t (eq? l r)))
+(let* ((l (list '(2 . b) '(1 . a) '(2 . c) '(0 . z))) (r (sort! l < car)))
+  (test "sort! list key stable" '((0 . z) (1 . a) (2 . b) (2 . c)) r)
+  (test "sort! list key same head" #t (eq? l r)))
+(let* ((v (vector 5 4 3 2 1)) (r (sort! v <)))
+  (test "sort! vector" '#(1 2 3 4 5) v)
+  (test "sort! vector returned" #t (eq? v r)))
+(let ((v (vector "bb" "a" "ccc")))
+  (sort! v < string-length)
+  (test "sort! vector key" '#("a" "bb" "ccc") v))
+(let ((s (string #\c #\a #\b)))
+  (sort! s char<?)
+  (test "sort! string" "abc" s))
+(test "sort! empty" '() (sort! '() <))
+
+(test-end)
