@@ -2701,7 +2701,7 @@ list below missed it.
     from the project (the `library` log); the native launcher imports `(srfi
     16)` from its image's resources (a native block of docs/usage.md, or a
     case of `//tests:launcher_vm_native`).
-- [ ] **M15-02 · `vendor-srfi`: the SRFIs' own tests, vendored** *(early)*
+- [x] **M15-02 · `vendor-srfi`: the SRFIs' own tests, vendored** *(early)*
   - D21, "Testing": `bazel run //:r7rs -- vendor-srfi <N>...`, beside
     `vendor-chibi` and `vendor-larceny` (tests/harness/vendor.py), copies a
     SRFI's tests into `tests/srfi/<N>/`: from

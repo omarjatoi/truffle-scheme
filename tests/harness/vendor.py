@@ -597,7 +597,7 @@ def _vendor_srfi(number, parsed, out_root, work):
                 f'# is); chibi (a test run under chibi-scheme {_chibi_version()}: tests passed, tests run, counted by).\n')
         for row in [('source', source.origin, source.location, source.revision)] + rows:
             f.write('\t'.join(row) + '\n')
-    log(f'SRFI {number}: wrote {len(contents)} files to {out_dir}, from {what}')
+    log(f'SRFI {number}: wrote {len(contents)} files to {os.path.relpath(out_dir)}, from {what}')
 
 
 def r7rs_vendor_srfi(args):

@@ -139,6 +139,7 @@ bazel run //:r7rs -- test --compile       # Graal JIT, compile immediately (also
 bazel run //:r7rs -- status               # regenerate the status block in docs/plan.md
 bazel run //:r7rs -- conformance-report   # the conformance tests' last results, a table per suite
 bazel run //:r7rs -- diff path/to/file.scm   # run under chibi and under us; compare stdout + exit status
+bazel run //:r7rs -- vendor-srfi 244 16   # re-vendor SRFIs' own tests at their pinned commits (the first time: --files; tests/srfi/README.md)
 bazel run //:r7rs -- fuzz --seed 7 --count 2000   # random programs vs chibi (--mode interp,compile,torture,...; all but interp with those assertions; native: bazel-bin/scheme-native or --native FILE); minimises mismatches (tests/fuzz/README.md)
 bazel test //tests/fuzz:fuzz_smoke        # a fixed seed's 300 random programs, interpreted, vs chibi
 bazel test //tests/fuzz:fuzz_smoke_native # the same programs through the native launcher (manual, as the native tests are)
@@ -206,10 +207,11 @@ Benchmarks, the threshold check and the native image are local commands.
 
 ## Never
 
-- Edit anything under `tests/r7rs/` or `tests/r7rs-larceny/` (except the
-  `## Exceptions` table in `tests/r7rs-larceny/README.md`, which lists tests
-  that expect a result where R7RS says "it is an error"; adding a row needs
-  the R7RS text that says so), change or delete an existing case in
+- Edit anything under `tests/r7rs/`, `tests/r7rs-larceny/` or `tests/srfi/`
+  (except the `## Exceptions` tables in `tests/r7rs-larceny/README.md` and
+  `tests/srfi/README.md`, which list tests that expect a result where R7RS,
+  or the SRFI, says "it is an error"; adding a row needs the text that says
+  so; `bazel run //:r7rs -- vendor-srfi` alone writes `tests/srfi/<N>/`), change or delete an existing case in
   `tests/spec/`, or edit the status block in `docs/plan.md` by hand. `bazel run //:r7rs -- status` regenerates the block, and
   `bazel test //...` fails if it's stale, so commit the regenerated block with your change. If a test looks wrong, explain why in the
   PR and stop.
@@ -327,6 +329,7 @@ src/launcher/              host-side embedding: the `scheme` launcher, the confo
 src/isolate/               the polyglot isolate library as an engine resource (//:scheme_isolate, ISOLATED and UNTRUSTED)
 tests/r7rs/                chibi suite, vendored, read-only (see its README)
 tests/r7rs-larceny/        Larceny's R7RS suite, vendored, read-only (see its README)
+tests/srfi/                each SRFI's own tests, vendored, read-only (see its README)
 bench/r7rs-ecraven/        ecraven's R7RS benchmarks, vendored, read-only (see its README)
 bench/r7rs-larceny/        Larceny's R7RS benchmarks, vendored, read-only (see its README)
 bench/postlude.scm         our postlude for them; bench/README.md: running, failures
