@@ -2558,6 +2558,38 @@ measurements don't run on this machine while a benchmark measures.
     them (`nix profile install`); the packages' GraalVM is the one
     `bazel/graalvm.bzl` pins, checked by a lint test (today only a comment
     says the sha256s agree); no CI step or release pipeline is added.
+- [x] **M14-14 · What got slower over M13**
+  - M13's exit (#355) re-ran the ten programs furthest from M12's report
+    three times on one build, and these held against M12's exit: `read1`'s
+    JIT first iteration 1.50 (bimodal), `mperm`'s 1.28, `scheme`'s JIT
+    steady state 1.18 and native first iteration 1.13, `paraffins`' native
+    steady state 1.38 (noisy), `maze`'s and `quicksort`'s native steady
+    states 1.16 and 1.15; `startup`'s threshold rose 6%, under a rising
+    load; `chudnovsky` and `compiler`'s JIT steady state weren't re-run.
+  - **Done when** each is confirmed or not by an interleaved A/B of M12's
+    exit (`d27ae0d`) against `main`, JIT and native launcher, with an A/A
+    pair and the load stated; each that holds is bisected over the merges
+    between them with copies of each build, interleaved; each cause is
+    fixed, with the program measured before and after, or recorded with
+    its evidence (bench/README.md, design.md where a decision traded it,
+    the M17 task it belongs to); `bench-check` passes.
+  - Done (bench/README.md "What got slower over M13"; 8 rounds at a
+    1-minute load of 3.8-9.8, the bisect's 6 at 1.4-9.4): held, `mperm`
+    (JIT first 1.27, steady 1.20; native 1.06), `scheme`'s native first
+    iteration (1.14) and `quicksort`'s native steady state (1.10); not,
+    `read1` (bimodal in every build, 0.16 or 0.24 s), `startup` (1.01, the
+    load), `paraffins`, `maze`, `chudnovsky`, `compiler`'s JIT steady state
+    and `scheme`'s. `mperm` on the JVM is M13-04's request check (#314):
+    its computation 1.04, the rest its full collections falling elsewhere
+    (the five iterations' total 0.97); an exact-class check was measured
+    and not kept (`fibc` 1.04), left to M17-06, and recorded in design.md
+    "Calls Truffle doesn't inline". `scheme`'s native first iteration is
+    GraalVM 25.6's splitting change (#316: more splits, split copies
+    invalidated in its warm-up), left to M17-02; `mperm` natively is 25.6
+    too, a collector's program (M17-08); both in D11 "GraalVM 25.6".
+    `quicksort`'s native steady state moves with each native image, part
+    of it #314's check; `compiler`'s native steady state 1.03, spread over
+    several merges. No code changed, so no threshold was re-measured.
 
 **Exit:** the JIT launcher's peak memory (a median of 954 MB in M12's
 report, against the native launcher's 189) is measured where it goes, and

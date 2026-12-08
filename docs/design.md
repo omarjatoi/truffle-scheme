@@ -388,6 +388,16 @@ follow it or deviate, with the decision below that says why.
     `cpstak` 82.5 / 76.6 / 76.6, `deriv` 1.9 / 2.1 / 2.0. `cpstak`'s are the
     arrays and closures that cross its trampoline loop's back edge (M12-05),
     which none of these touches.
+  - *Its cost* (M14-14, bench/README.md "What got slower over M13"): every
+    trampoline now asks each call's result `instanceof Object[]` before
+    `instanceof TailCall`, a check of any reference array where the other is
+    one class compare. `mperm`'s computation is 1.04 times as long (on the
+    JVM, with a young generation that never fills), and at `-Xmx2g` its
+    full collections fall elsewhere: first iteration 1.27, steady state
+    1.20, the five iterations' total 0.97. Checking the exact class instead
+    gave `mperm`'s computation back, but cost `fibc`'s JIT steady state 1.04
+    and `sboyer`'s native first iteration 1.03, so it isn't kept; M17-06
+    has the calls it is on.
 - **Calls that name the callee's root class: measured and not kept
   (M13-10).** Truffle 25.6 (GR-72833) adds
   `DirectCallNode.call(Class<? extends RootNode>, int, Object[])`,
@@ -4552,6 +4562,14 @@ Each entry: the decision, why, and what was rejected.
     moves nothing beyond the noise of single runs, `fibc` (0.90) and
     `ctak` (0.95) on the JVM being the largest consistent changes, and the
     splitting change costs no case. bench/thresholds.json stays as it is.
+    Two costs outside bench-check's programs were found later (M14-14,
+    bench/README.md "What got slower over M13"): natively, `scheme`'s first
+    iteration is 1.14 times as long, from the splitting change (112 split
+    call targets instead of 69, 12 split copies of its interpreter's call
+    closure invalidated during the warm-up, 159 first-tier compilations
+    instead of 134; its steady state and the JVM's first iteration
+    unchanged), left to M17-02; and `mperm`'s every iteration 1.06, a
+    program that natively spends its time collecting, left to M17-08.
 - **Platforms and C and C++ toolchains (decided in M10-01).** C and C++ are
   built with Bazel's own rules and toolchains, and which machine runs an
   action is a property of the execution platform it lands on, not of tags on

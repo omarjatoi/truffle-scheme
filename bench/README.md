@@ -560,6 +560,127 @@ of the rounds:
   and 408 (M12-05's 0.401 → 0.414 s and 0.261 → 0.267 on the JVM were 2
   processes each).
 
+## What got slower over M13
+
+M13's exit (#355, plan.md M14-14) re-ran the ten programs furthest from
+M12's report three times on one build, and these held against M12's exit:
+`read1`'s JIT first iteration 1.50 (bimodal: 0.163, 0.240, 0.241 s),
+`mperm`'s 1.28, `scheme`'s JIT steady state 1.18 and native first
+iteration 1.13, `paraffins`' native steady state 1.38 (noisy), `maze`'s and
+`quicksort`'s native steady states 1.16 and 1.15, and `startup`'s
+threshold 6% higher; `chudnovsky` and `compiler`'s JIT steady state weren't
+re-run.
+
+How it was measured: each build is a copy out of `bazel-out` of the JDK,
+the module path's jars and the native launcher (`scheme-native` and
+`libschemevm.dylib`), built from the commit's own source. A JIT run is the
+report's command line, built by that commit's own harness
+(`Runtime.launcher`: its JVM options, `-Xmx2g`, the GC log, no AOT cache);
+a native run is the report's (`--vm.Xmx2g --vm.XX:+PrintGC`). Each run is
+a fresh process of 5 iterations at the report's counts (`--scale 0.1`):
+"first" is the first iteration, "steady" the best of the other four.
+`startup` is one wall time of bench-check's hello-world a run. The builds
+ran interleaved, in a rotating order, with A/A pairs (two copies of a
+build in each round); each run waited for a 1-minute load of 10 or less,
+and a run whose load at its start or end was above 10 is left out. Medians
+over the rounds.
+
+First, M12's exit (`d27ae0d`, #304) against `main` (`f6a38c8`), 8 rounds
+at a 1-minute load of 3.8-9.8 (1 run left out), `main` / M12's exit, with
+the A/A pairs' ratio in brackets:
+
+| Program, column | `main` / M12 | Held? |
+|---|--:|---|
+| `mperm` JIT first / steady | **1.27 / 1.20** (1.00 / 1.00) | yes |
+| `mperm` native first / steady | **1.06 / 1.06** (1.00 / 1.01) | yes |
+| `scheme` native first | **1.14** (1.00) | yes |
+| `quicksort` native steady | **1.10** (0.99) | yes |
+| `compiler` native steady | 1.04 (1.00) | a little |
+| `scheme` JIT steady | 0.97 (0.99) | no |
+| `compiler` JIT steady | 0.94 (0.92) | no |
+| `maze` native steady | 1.03 (0.97) | no |
+| `paraffins` native steady | 0.51-0.62 (0.83) | no: `main` is faster, and both are noisy |
+| `chudnovsky` JIT / native steady | 1.00 / 0.92 (0.99 / 1.00) | no (native faster: M13-06) |
+| `read1` JIT first | 0.98 (1.22) | no: bimodal in every build |
+| `startup` | 1.01 (1.00) | no |
+
+`read1`'s first iteration is about 0.16 s or about 0.24 s, in every build:
+M12's exit took the slow one in 3 of 16 runs and `main` in 2 of 16, and a
+slow first iteration comes with a fast third (0.068 s against 0.090). M13's
+re-runs had met the slow one twice. `startup` (267.6 against 269.1 ms) was
+the load, as M13's exit suspected.
+
+Then every merge between them that changed `src/`, `bazel/`, the build
+files or the launcher's JVM options (19 builds and the two ends; Bazel
+9.3.3's, #346, and M14-13's, #345, gave jars identical to the merge
+before, `main` is #357's build, and the tests-only #321, #326, #350 and
+#359 were left out), 6 rounds at 1.4-9.4
+(3 runs left out). #334, #333 and #335 have no native launcher: their
+native image doesn't build, which #337 fixed. Then 10 rounds of the
+steps' neighbours, with A/A pairs, at 1.8-8.8. In ms:
+
+| Build | `mperm` JIT first | `mperm` JIT steady | `mperm` native first | `scheme` native first | `quicksort` native steady | `compiler` native steady |
+|---|--:|--:|--:|--:|--:|--:|
+| `d27ae0d` (#304, M12's exit) | 481.5 | 319.1 | 2242.5 | 1103.2 | 88.2 | 471.0 |
+| the same, A/A | 484.2 | 322.9 | 2246.4 | 997.4 | 90.2 | 465.9 |
+| `928c821` (#311) | 481.9 | 320.8 | 2245.7 | 1006.8 | 89.6 | 468.2 |
+| `c4bcf4b` (#314, M13-04) | **616.5** | **383.5** | 2258.9 | 1017.3 | 95.0 | 476.2 |
+| `92cac7a` (#316, GraalVM 25.6) | 607.6 | 380.5 | **2408.4** | **1159.5** | 97.8 | 477.5 |
+| `9bb7276` (#347, M13's last) | 609.8 | 380.2 | 2386.4 | 1115.0 | 97.1 | 482.9 |
+| `f6a38c8` (`main`) | 611.5 | 381.0 | 2209.4 | 1131.7 | 95.8 | 485.3 |
+| neighbours: `928c821`, A/A | 482.9, 491.1 | 317.5, 319.6 | 2244.8, 2244.3 | 998.6, 1010.5 | 89.8, 91.1 | |
+| neighbours: `c4bcf4b` | 604.1 | 380.9 | 2251.6 | 976.1 | 94.2 | |
+| neighbours: `92cac7a`, A/A | 609.3, 609.4 | 384.2, 370.0 | 2385.6, 2377.6 | 1144.0, 1143.8 | 97.1, 97.6 | |
+
+- `mperm` on the JVM: M13-04's tail-call request (#314, design.md "Calls
+  Truffle doesn't inline"), and only it. Its two halves on `928c821`, 6
+  rounds at 2.4-3.6: the request as its argument array 600.6 / 378.6 ms
+  (first / steady), the box that keeps a fixnum 485.9 / 329.5, `928c821`
+  472.3 / 317.3. Without the half's `MakeTailCall` (a `TailCall` always,
+  every consumer as in #314), it is as slow (606.8 / 383.7): the cost is in
+  the consumers, `TailCall.argumentsOf`'s `instanceof Object[]` on every
+  call's result, a check of any reference array where `instanceof
+  TailCall` was one class compare; it makes `P`'s last-tier code 9% larger
+  (10,784 → 11,780 bytes) with the same inlining. But most of the 1.27 is
+  the collector's: `mperm` keeps up to 0.45 GB alive and spends 2.5 s of
+  its 3.4 in 8 pauses at `-Xmx2g`, and #314 moved where its full
+  collections fall. The five iterations' total is 0.97 times what it was
+  (3.45 → 3.33 s in the neighbours' rounds; iterations 3 and 5 faster,
+  1 and 4 slower). With a young generation that never fills
+  (`-Xmx24g -Xmn20g`), 8 rounds at 2.4-3.2, the computation alone is 1.04
+  (steady 197.3 → 206.4 ms, the A/A pair 206.4, 206.4; first 270.3 →
+  285.4). Measured and not kept: `argumentsOf` checking the exact class
+  (`getClass() == Object[].class`, every request array being a
+  `MakeTailCall`'s), on `main`, 6 rounds with A/A pairs at 1.4-9.7: the
+  computation back to 200.6 ms, and `quicksort`'s native steady state 0.91
+  to 0.94, but `fibc`'s JIT steady state 1.04 to 1.05 (A/A 1.00) and
+  `sboyer`'s native first iteration 1.03 to 1.04, and at `-Xmx2g` it moved
+  `mperm`'s full collections into every iteration (steady 691.5 ms, the
+  total 1.07 times `main`'s). Left to M17-06, whose calls this check is on;
+  how much a collection's placement decides `mperm`'s two numbers is
+  M17-13's (the report's noise).
+- `mperm` natively: GraalVM 25.6 (#316), 1.06 on every iteration (the
+  total 7.79 → 8.25 s), and no step of ours. Natively too it is the
+  collector's program (M17-08, which lists it).
+- `scheme`'s native first iteration: GraalVM 25.6 (#316), 1.14 (about
+  1,000 → 1,140 ms), its steady state unchanged. The splitting change
+  (GR-79412, design.md D11 "GraalVM 25.6"): in a run with
+  `--engine.TraceCompilation`, 112 split call targets instead of 69, 12 of
+  them, copies of `gen-combination-2`'s closure (the interpreter's
+  two-argument call, `scheme.scm` line 795), invalidated during its warm-up
+  where 25.5 invalidated none, and 159 first-tier compilations instead of
+  134. On the JVM, with more compiler threads, the first iteration didn't
+  change (1.00). Left to M17-02 (splits that double a compilation).
+- `quicksort`'s native steady state: no one step. The builds' medians are
+  88-98 ms and move with each native image, `928c821` 90 and `c4bcf4b` 94
+  next to each other, and the exact-class check above took `main` from 100
+  to 91-94: part of it is #314's check, as `mperm`'s is (M17-06).
+- `compiler`'s native steady state: 1.03, spread over several merges
+  (466-471 ms to M13-04, 476-478 at #314 and #316, 479-486 after), none a
+  step past the A/A pair.
+
+No code changed, so no threshold was re-measured.
+
 ## `compiler`, `matrix` and `dynamic`
 
 M12's report had these three among the slowest in the steady state (×fastest: `compiler`
