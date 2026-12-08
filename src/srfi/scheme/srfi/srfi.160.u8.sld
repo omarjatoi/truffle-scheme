@@ -4,8 +4,10 @@
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are R7RS's bytevector procedures, re-exported where they mean the same (a
 ;; u8vector is a bytevector), else Java primitives (SrfiVecPrimitives); the rest is
-;; 160/at-impl.scm, which each type's library includes over its own procedures, renamed on
-;; import to the %hvector names it uses and on export to the type's.
+;; 160/at-impl.scm, which each type's library includes over its own procedures, bound to
+;; the %hvector names it uses, and whose definitions it exports renamed to the type's. The
+;; primitives are imported and exported under their own names, the ones their messages give
+;; (D21, "Primitives' names and files"), the binding (srfi 160 base) exports.
 (define-library (srfi 160 u8)
   (import (scheme base)
           (scheme case-lambda)
@@ -30,12 +32,12 @@
           (rename (only (r7rs %primitives)
                         %srfi-160-u8vector->list %srfi-160-list->u8vector %srfi-160-u8vector-fill!
                         %srfi-160-u8vector->vector %srfi-160-vector->u8vector %srfi-160-u8?)
-                  (%srfi-160-u8vector->list %hvector->list)
-                  (%srfi-160-list->u8vector list->%hvector)
-                  (%srfi-160-u8vector-fill! %hvector-fill!)
-                  (%srfi-160-u8vector->vector %hvector->vector)
-                  (%srfi-160-vector->u8vector vector->%hvector)
-                  (%srfi-160-u8? %h?)))
+                  (%srfi-160-u8vector->list u8vector->list)
+                  (%srfi-160-list->u8vector list->u8vector)
+                  (%srfi-160-u8vector-fill! u8vector-fill!)
+                  (%srfi-160-u8vector->vector u8vector->vector)
+                  (%srfi-160-vector->u8vector vector->u8vector)
+                  (%srfi-160-u8? u8?)))
   ;; Constructors
   (export
    (rename make-%hvector make-u8vector)
@@ -49,7 +51,7 @@
    (rename %hvector-append-subvectors u8vector-append-subvectors))
   ;; Predicates
   (export
-   (rename %h? u8?)
+   u8?
    (rename %hvector? u8vector?)
    (rename %hvector-empty? u8vector-empty?)
    (rename %hvector= u8vector=))
@@ -90,7 +92,7 @@
   (export
    (rename %hvector-set! u8vector-set!)
    (rename %hvector-swap! u8vector-swap!)
-   (rename %hvector-fill! u8vector-fill!)
+   u8vector-fill!
    (rename %hvector-reverse! u8vector-reverse!)
    (rename %hvector-copy! u8vector-copy!)
    (rename %hvector-reverse-copy! u8vector-reverse-copy!)
@@ -98,15 +100,22 @@
    (rename %hvector-unfold-right! u8vector-unfold-right!))
   ;; Conversion
   (export
-   (rename %hvector->list u8vector->list)
-   (rename list->%hvector list->u8vector)
+   u8vector->list
+   list->u8vector
    (rename reverse-%hvector->list reverse-u8vector->list)
    (rename reverse-list->%hvector reverse-list->u8vector)
-   (rename %hvector->vector u8vector->vector)
-   (rename vector->%hvector vector->u8vector))
+   u8vector->vector
+   vector->u8vector)
   ;; Misc
   (export
    (rename make-%hvector-generator make-u8vector-generator)
    (rename %hvector-comparator u8vector-comparator)
    (rename write-%hvector write-u8vector))
+  (begin
+    (define %hvector->list u8vector->list)
+    (define list->%hvector list->u8vector)
+    (define %hvector-fill! u8vector-fill!)
+    (define %hvector->vector u8vector->vector)
+    (define vector->%hvector vector->u8vector)
+    (define %h? u8?))
   (include "160/at-impl.scm"))

@@ -97,7 +97,7 @@ public class SrfiVecTest {
         assertEquals("#u64(18446744073709551615 9223372036854775808 0)", write("(u64vector 18446744073709551615 9223372036854775808 0)"));
         assertEquals("#s64(-9223372036854775808)", write("(s64vector -9223372036854775808)"));
         assertEquals("#f32(0.10000000149011612 +inf.0 -0.0 +nan.0)", write("(f32vector 0.1 1e40 -0.0 +nan.0)"));
-        assertEquals("#f64(0.1 1e+300)", write("(f64vector 0.1 1e300)"));
+        assertEquals("#f64(0.1 1.0e+300)", write("(f64vector 0.1 1e300)"));
         assertEquals("#c64(1.0+0.0i 0.10000000149011612-2.0i)", write("(c64vector 1.0 0.1-2.0i)"));
         assertEquals("#c128(1.0+0.0i 0.1-2.0i)", write("(c128vector 1.0 0.1-2.0i)"));
         assertEquals("#u8(1 255)", write("(u8vector 1 255)"));
@@ -123,7 +123,7 @@ public class SrfiVecTest {
                         "(equal? (u8vector 1) (bytevector 1)))"));
         // Elements as eqv? compares them: flonums by their bits.
         assertEquals("(#t #f #t #f)", write("(list (equal? (f64vector +nan.0) (f64vector +nan.0)) (equal? (f64vector 0.0) (f64vector -0.0)) " +
-                        "(equal? (f32vector +nan.0) (f32vector +nan.0)) (equal? (c64vector 0.0) (c64vector -0.0))))"));
+                        "(equal? (f32vector +nan.0) (f32vector +nan.0)) (equal? (c64vector 0.0) (c64vector -0.0)))"));
         // Inside other structure, and a long one.
         assertEquals("#t", write("(equal? (list (vector (s16vector 1 2)) (f32vector 1.5)) (list (vector (s16vector 1 2)) (f32vector 1.5)))"));
         assertEquals("(#t #f)", write("(let ((a (make-u64vector 100000 18446744073709551615)) (b (make-u64vector 100000 18446744073709551615))) " +
@@ -241,7 +241,8 @@ public class SrfiVecTest {
     @Test
     public void interopSeesAnArrayOfNumbers() {
         try (Context context = Context.newBuilder(SCHEME).build()) {
-            Value v = context.eval(SCHEME, "(import (scheme base) (srfi 160 s16) (srfi 160 u64) (srfi 160 f32)) (s16vector 1 -2 3)");
+            String imports = "(import (scheme base) (srfi 160 s16) (srfi 160 u64) (srfi 160 f32))\n";
+            Value v = context.eval(SCHEME, imports + "(s16vector 1 -2 3)");
             assertTrue(v.hasArrayElements());
             assertEquals(3, v.getArraySize());
             assertEquals(-2, v.getArrayElement(1).asInt());
@@ -252,9 +253,9 @@ public class SrfiVecTest {
             assertThrows(RuntimeException.class, () -> v.setArrayElement(0, 1.5));
             assertEquals(7, v.getArrayElement(0).asInt());
             assertEquals("#s16(7 -2 3)", v.toString());
-            Value u = context.eval(SCHEME, "(u64vector 18446744073709551615)");
+            Value u = context.eval(SCHEME, imports + "(u64vector 18446744073709551615)");
             assertEquals("18446744073709551615", u.getArrayElement(0).asBigInteger().toString());
-            Value f = context.eval(SCHEME, "(f32vector 1.5)");
+            Value f = context.eval(SCHEME, imports + "(f32vector 1.5)");
             assertEquals(1.5, f.getArrayElement(0).asDouble(), 0);
             f.setArrayElement(0, 0.25);
             assertEquals(0.25, f.getArrayElement(0).asDouble(), 0);

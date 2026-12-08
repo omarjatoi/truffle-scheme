@@ -3,8 +3,10 @@
 ;; the SRFI 160 repository (commit f75ac22b3b83, under the SRFI's MIT licence, which
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are Java primitives (SrfiVecPrimitives); the rest is
-;; 160/at-impl.scm, which each type's library includes over its own procedures, renamed on
-;; import to the %hvector names it uses and on export to the type's.
+;; 160/at-impl.scm, which each type's library includes over its own procedures, bound to
+;; the %hvector names it uses, and whose definitions it exports renamed to the type's. The
+;; primitives are imported and exported under their own names, the ones their messages give
+;; (D21, "Primitives' names and files"), the binding (srfi 160 base) exports.
 (define-library (srfi 160 c64)
   (import (scheme base)
           (scheme case-lambda)
@@ -19,42 +21,42 @@
                         %srfi-160-c64vector->list %srfi-160-list->c64vector %srfi-160-c64vector-copy
                         %srfi-160-c64vector-copy! %srfi-160-c64vector-fill! %srfi-160-c64vector-append
                         %srfi-160-c64vector->vector %srfi-160-vector->c64vector %srfi-160-c64?)
-                  (%srfi-160-make-c64vector make-%hvector)
-                  (%srfi-160-c64vector %hvector)
-                  (%srfi-160-c64vector? %hvector?)
-                  (%srfi-160-c64vector-length %hvector-length)
-                  (%srfi-160-c64vector-ref %hvector-ref)
-                  (%srfi-160-c64vector-set! %hvector-set!)
-                  (%srfi-160-c64vector->list %hvector->list)
-                  (%srfi-160-list->c64vector list->%hvector)
-                  (%srfi-160-c64vector-copy %hvector-copy)
-                  (%srfi-160-c64vector-copy! %hvector-copy!)
-                  (%srfi-160-c64vector-fill! %hvector-fill!)
-                  (%srfi-160-c64vector-append %hvector-append)
-                  (%srfi-160-c64vector->vector %hvector->vector)
-                  (%srfi-160-vector->c64vector vector->%hvector)
-                  (%srfi-160-c64? %h?)))
+                  (%srfi-160-make-c64vector make-c64vector)
+                  (%srfi-160-c64vector c64vector)
+                  (%srfi-160-c64vector? c64vector?)
+                  (%srfi-160-c64vector-length c64vector-length)
+                  (%srfi-160-c64vector-ref c64vector-ref)
+                  (%srfi-160-c64vector-set! c64vector-set!)
+                  (%srfi-160-c64vector->list c64vector->list)
+                  (%srfi-160-list->c64vector list->c64vector)
+                  (%srfi-160-c64vector-copy c64vector-copy)
+                  (%srfi-160-c64vector-copy! c64vector-copy!)
+                  (%srfi-160-c64vector-fill! c64vector-fill!)
+                  (%srfi-160-c64vector-append c64vector-append)
+                  (%srfi-160-c64vector->vector c64vector->vector)
+                  (%srfi-160-vector->c64vector vector->c64vector)
+                  (%srfi-160-c64? c64?)))
   ;; Constructors
   (export
-   (rename make-%hvector make-c64vector)
-   (rename %hvector c64vector)
+   make-c64vector
+   c64vector
    (rename %hvector-unfold c64vector-unfold)
    (rename %hvector-unfold-right c64vector-unfold-right)
-   (rename %hvector-copy c64vector-copy)
+   c64vector-copy
    (rename %hvector-reverse-copy c64vector-reverse-copy)
-   (rename %hvector-append c64vector-append)
+   c64vector-append
    (rename %hvector-concatenate c64vector-concatenate)
    (rename %hvector-append-subvectors c64vector-append-subvectors))
   ;; Predicates
   (export
-   (rename %h? c64?)
-   (rename %hvector? c64vector?)
+   c64?
+   c64vector?
    (rename %hvector-empty? c64vector-empty?)
    (rename %hvector= c64vector=))
   ;; Selectors
   (export
-   (rename %hvector-ref c64vector-ref)
-   (rename %hvector-length c64vector-length))
+   c64vector-ref
+   c64vector-length)
   ;; Iteration
   (export
    (rename %hvector-take c64vector-take)
@@ -86,25 +88,41 @@
    (rename %hvector-remove c64vector-remove))
   ;; Mutators
   (export
-   (rename %hvector-set! c64vector-set!)
+   c64vector-set!
    (rename %hvector-swap! c64vector-swap!)
-   (rename %hvector-fill! c64vector-fill!)
+   c64vector-fill!
    (rename %hvector-reverse! c64vector-reverse!)
-   (rename %hvector-copy! c64vector-copy!)
+   c64vector-copy!
    (rename %hvector-reverse-copy! c64vector-reverse-copy!)
    (rename %hvector-unfold! c64vector-unfold!)
    (rename %hvector-unfold-right! c64vector-unfold-right!))
   ;; Conversion
   (export
-   (rename %hvector->list c64vector->list)
-   (rename list->%hvector list->c64vector)
+   c64vector->list
+   list->c64vector
    (rename reverse-%hvector->list reverse-c64vector->list)
    (rename reverse-list->%hvector reverse-list->c64vector)
-   (rename %hvector->vector c64vector->vector)
-   (rename vector->%hvector vector->c64vector))
+   c64vector->vector
+   vector->c64vector)
   ;; Misc
   (export
    (rename make-%hvector-generator make-c64vector-generator)
    (rename %hvector-comparator c64vector-comparator)
    (rename write-%hvector write-c64vector))
+  (begin
+    (define make-%hvector make-c64vector)
+    (define %hvector c64vector)
+    (define %hvector? c64vector?)
+    (define %hvector-length c64vector-length)
+    (define %hvector-ref c64vector-ref)
+    (define %hvector-set! c64vector-set!)
+    (define %hvector->list c64vector->list)
+    (define list->%hvector list->c64vector)
+    (define %hvector-copy c64vector-copy)
+    (define %hvector-copy! c64vector-copy!)
+    (define %hvector-fill! c64vector-fill!)
+    (define %hvector-append c64vector-append)
+    (define %hvector->vector c64vector->vector)
+    (define vector->%hvector vector->c64vector)
+    (define %h? c64?))
   (include "160/at-impl.scm"))

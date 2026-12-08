@@ -3,8 +3,10 @@
 ;; the SRFI 160 repository (commit f75ac22b3b83, under the SRFI's MIT licence, which
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are Java primitives (SrfiVecPrimitives); the rest is
-;; 160/at-impl.scm, which each type's library includes over its own procedures, renamed on
-;; import to the %hvector names it uses and on export to the type's.
+;; 160/at-impl.scm, which each type's library includes over its own procedures, bound to
+;; the %hvector names it uses, and whose definitions it exports renamed to the type's. The
+;; primitives are imported and exported under their own names, the ones their messages give
+;; (D21, "Primitives' names and files"), the binding (srfi 160 base) exports.
 (define-library (srfi 160 u32)
   (import (scheme base)
           (scheme case-lambda)
@@ -19,42 +21,42 @@
                         %srfi-160-u32vector->list %srfi-160-list->u32vector %srfi-160-u32vector-copy
                         %srfi-160-u32vector-copy! %srfi-160-u32vector-fill! %srfi-160-u32vector-append
                         %srfi-160-u32vector->vector %srfi-160-vector->u32vector %srfi-160-u32?)
-                  (%srfi-160-make-u32vector make-%hvector)
-                  (%srfi-160-u32vector %hvector)
-                  (%srfi-160-u32vector? %hvector?)
-                  (%srfi-160-u32vector-length %hvector-length)
-                  (%srfi-160-u32vector-ref %hvector-ref)
-                  (%srfi-160-u32vector-set! %hvector-set!)
-                  (%srfi-160-u32vector->list %hvector->list)
-                  (%srfi-160-list->u32vector list->%hvector)
-                  (%srfi-160-u32vector-copy %hvector-copy)
-                  (%srfi-160-u32vector-copy! %hvector-copy!)
-                  (%srfi-160-u32vector-fill! %hvector-fill!)
-                  (%srfi-160-u32vector-append %hvector-append)
-                  (%srfi-160-u32vector->vector %hvector->vector)
-                  (%srfi-160-vector->u32vector vector->%hvector)
-                  (%srfi-160-u32? %h?)))
+                  (%srfi-160-make-u32vector make-u32vector)
+                  (%srfi-160-u32vector u32vector)
+                  (%srfi-160-u32vector? u32vector?)
+                  (%srfi-160-u32vector-length u32vector-length)
+                  (%srfi-160-u32vector-ref u32vector-ref)
+                  (%srfi-160-u32vector-set! u32vector-set!)
+                  (%srfi-160-u32vector->list u32vector->list)
+                  (%srfi-160-list->u32vector list->u32vector)
+                  (%srfi-160-u32vector-copy u32vector-copy)
+                  (%srfi-160-u32vector-copy! u32vector-copy!)
+                  (%srfi-160-u32vector-fill! u32vector-fill!)
+                  (%srfi-160-u32vector-append u32vector-append)
+                  (%srfi-160-u32vector->vector u32vector->vector)
+                  (%srfi-160-vector->u32vector vector->u32vector)
+                  (%srfi-160-u32? u32?)))
   ;; Constructors
   (export
-   (rename make-%hvector make-u32vector)
-   (rename %hvector u32vector)
+   make-u32vector
+   u32vector
    (rename %hvector-unfold u32vector-unfold)
    (rename %hvector-unfold-right u32vector-unfold-right)
-   (rename %hvector-copy u32vector-copy)
+   u32vector-copy
    (rename %hvector-reverse-copy u32vector-reverse-copy)
-   (rename %hvector-append u32vector-append)
+   u32vector-append
    (rename %hvector-concatenate u32vector-concatenate)
    (rename %hvector-append-subvectors u32vector-append-subvectors))
   ;; Predicates
   (export
-   (rename %h? u32?)
-   (rename %hvector? u32vector?)
+   u32?
+   u32vector?
    (rename %hvector-empty? u32vector-empty?)
    (rename %hvector= u32vector=))
   ;; Selectors
   (export
-   (rename %hvector-ref u32vector-ref)
-   (rename %hvector-length u32vector-length))
+   u32vector-ref
+   u32vector-length)
   ;; Iteration
   (export
    (rename %hvector-take u32vector-take)
@@ -86,25 +88,41 @@
    (rename %hvector-remove u32vector-remove))
   ;; Mutators
   (export
-   (rename %hvector-set! u32vector-set!)
+   u32vector-set!
    (rename %hvector-swap! u32vector-swap!)
-   (rename %hvector-fill! u32vector-fill!)
+   u32vector-fill!
    (rename %hvector-reverse! u32vector-reverse!)
-   (rename %hvector-copy! u32vector-copy!)
+   u32vector-copy!
    (rename %hvector-reverse-copy! u32vector-reverse-copy!)
    (rename %hvector-unfold! u32vector-unfold!)
    (rename %hvector-unfold-right! u32vector-unfold-right!))
   ;; Conversion
   (export
-   (rename %hvector->list u32vector->list)
-   (rename list->%hvector list->u32vector)
+   u32vector->list
+   list->u32vector
    (rename reverse-%hvector->list reverse-u32vector->list)
    (rename reverse-list->%hvector reverse-list->u32vector)
-   (rename %hvector->vector u32vector->vector)
-   (rename vector->%hvector vector->u32vector))
+   u32vector->vector
+   vector->u32vector)
   ;; Misc
   (export
    (rename make-%hvector-generator make-u32vector-generator)
    (rename %hvector-comparator u32vector-comparator)
    (rename write-%hvector write-u32vector))
+  (begin
+    (define make-%hvector make-u32vector)
+    (define %hvector u32vector)
+    (define %hvector? u32vector?)
+    (define %hvector-length u32vector-length)
+    (define %hvector-ref u32vector-ref)
+    (define %hvector-set! u32vector-set!)
+    (define %hvector->list u32vector->list)
+    (define list->%hvector list->u32vector)
+    (define %hvector-copy u32vector-copy)
+    (define %hvector-copy! u32vector-copy!)
+    (define %hvector-fill! u32vector-fill!)
+    (define %hvector-append u32vector-append)
+    (define %hvector->vector u32vector->vector)
+    (define vector->%hvector vector->u32vector)
+    (define %h? u32?))
   (include "160/at-impl.scm"))

@@ -3,8 +3,10 @@
 ;; the SRFI 160 repository (commit f75ac22b3b83, under the SRFI's MIT licence, which
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are Java primitives (SrfiVecPrimitives); the rest is
-;; 160/at-impl.scm, which each type's library includes over its own procedures, renamed on
-;; import to the %hvector names it uses and on export to the type's.
+;; 160/at-impl.scm, which each type's library includes over its own procedures, bound to
+;; the %hvector names it uses, and whose definitions it exports renamed to the type's. The
+;; primitives are imported and exported under their own names, the ones their messages give
+;; (D21, "Primitives' names and files"), the binding (srfi 160 base) exports.
 (define-library (srfi 160 u16)
   (import (scheme base)
           (scheme case-lambda)
@@ -19,42 +21,42 @@
                         %srfi-160-u16vector->list %srfi-160-list->u16vector %srfi-160-u16vector-copy
                         %srfi-160-u16vector-copy! %srfi-160-u16vector-fill! %srfi-160-u16vector-append
                         %srfi-160-u16vector->vector %srfi-160-vector->u16vector %srfi-160-u16?)
-                  (%srfi-160-make-u16vector make-%hvector)
-                  (%srfi-160-u16vector %hvector)
-                  (%srfi-160-u16vector? %hvector?)
-                  (%srfi-160-u16vector-length %hvector-length)
-                  (%srfi-160-u16vector-ref %hvector-ref)
-                  (%srfi-160-u16vector-set! %hvector-set!)
-                  (%srfi-160-u16vector->list %hvector->list)
-                  (%srfi-160-list->u16vector list->%hvector)
-                  (%srfi-160-u16vector-copy %hvector-copy)
-                  (%srfi-160-u16vector-copy! %hvector-copy!)
-                  (%srfi-160-u16vector-fill! %hvector-fill!)
-                  (%srfi-160-u16vector-append %hvector-append)
-                  (%srfi-160-u16vector->vector %hvector->vector)
-                  (%srfi-160-vector->u16vector vector->%hvector)
-                  (%srfi-160-u16? %h?)))
+                  (%srfi-160-make-u16vector make-u16vector)
+                  (%srfi-160-u16vector u16vector)
+                  (%srfi-160-u16vector? u16vector?)
+                  (%srfi-160-u16vector-length u16vector-length)
+                  (%srfi-160-u16vector-ref u16vector-ref)
+                  (%srfi-160-u16vector-set! u16vector-set!)
+                  (%srfi-160-u16vector->list u16vector->list)
+                  (%srfi-160-list->u16vector list->u16vector)
+                  (%srfi-160-u16vector-copy u16vector-copy)
+                  (%srfi-160-u16vector-copy! u16vector-copy!)
+                  (%srfi-160-u16vector-fill! u16vector-fill!)
+                  (%srfi-160-u16vector-append u16vector-append)
+                  (%srfi-160-u16vector->vector u16vector->vector)
+                  (%srfi-160-vector->u16vector vector->u16vector)
+                  (%srfi-160-u16? u16?)))
   ;; Constructors
   (export
-   (rename make-%hvector make-u16vector)
-   (rename %hvector u16vector)
+   make-u16vector
+   u16vector
    (rename %hvector-unfold u16vector-unfold)
    (rename %hvector-unfold-right u16vector-unfold-right)
-   (rename %hvector-copy u16vector-copy)
+   u16vector-copy
    (rename %hvector-reverse-copy u16vector-reverse-copy)
-   (rename %hvector-append u16vector-append)
+   u16vector-append
    (rename %hvector-concatenate u16vector-concatenate)
    (rename %hvector-append-subvectors u16vector-append-subvectors))
   ;; Predicates
   (export
-   (rename %h? u16?)
-   (rename %hvector? u16vector?)
+   u16?
+   u16vector?
    (rename %hvector-empty? u16vector-empty?)
    (rename %hvector= u16vector=))
   ;; Selectors
   (export
-   (rename %hvector-ref u16vector-ref)
-   (rename %hvector-length u16vector-length))
+   u16vector-ref
+   u16vector-length)
   ;; Iteration
   (export
    (rename %hvector-take u16vector-take)
@@ -86,25 +88,41 @@
    (rename %hvector-remove u16vector-remove))
   ;; Mutators
   (export
-   (rename %hvector-set! u16vector-set!)
+   u16vector-set!
    (rename %hvector-swap! u16vector-swap!)
-   (rename %hvector-fill! u16vector-fill!)
+   u16vector-fill!
    (rename %hvector-reverse! u16vector-reverse!)
-   (rename %hvector-copy! u16vector-copy!)
+   u16vector-copy!
    (rename %hvector-reverse-copy! u16vector-reverse-copy!)
    (rename %hvector-unfold! u16vector-unfold!)
    (rename %hvector-unfold-right! u16vector-unfold-right!))
   ;; Conversion
   (export
-   (rename %hvector->list u16vector->list)
-   (rename list->%hvector list->u16vector)
+   u16vector->list
+   list->u16vector
    (rename reverse-%hvector->list reverse-u16vector->list)
    (rename reverse-list->%hvector reverse-list->u16vector)
-   (rename %hvector->vector u16vector->vector)
-   (rename vector->%hvector vector->u16vector))
+   u16vector->vector
+   vector->u16vector)
   ;; Misc
   (export
    (rename make-%hvector-generator make-u16vector-generator)
    (rename %hvector-comparator u16vector-comparator)
    (rename write-%hvector write-u16vector))
+  (begin
+    (define make-%hvector make-u16vector)
+    (define %hvector u16vector)
+    (define %hvector? u16vector?)
+    (define %hvector-length u16vector-length)
+    (define %hvector-ref u16vector-ref)
+    (define %hvector-set! u16vector-set!)
+    (define %hvector->list u16vector->list)
+    (define list->%hvector list->u16vector)
+    (define %hvector-copy u16vector-copy)
+    (define %hvector-copy! u16vector-copy!)
+    (define %hvector-fill! u16vector-fill!)
+    (define %hvector-append u16vector-append)
+    (define %hvector->vector u16vector->vector)
+    (define vector->%hvector vector->u16vector)
+    (define %h? u16?))
   (include "160/at-impl.scm"))

@@ -3,8 +3,10 @@
 ;; the SRFI 160 repository (commit f75ac22b3b83, under the SRFI's MIT licence, which
 ;; 160/at-impl.scm keeps). Its make, constructor, predicates, length, ref, set!, conversions
 ;; and bulk copies are Java primitives (SrfiVecPrimitives); the rest is
-;; 160/at-impl.scm, which each type's library includes over its own procedures, renamed on
-;; import to the %hvector names it uses and on export to the type's.
+;; 160/at-impl.scm, which each type's library includes over its own procedures, bound to
+;; the %hvector names it uses, and whose definitions it exports renamed to the type's. The
+;; primitives are imported and exported under their own names, the ones their messages give
+;; (D21, "Primitives' names and files"), the binding (srfi 160 base) exports.
 (define-library (srfi 160 c128)
   (import (scheme base)
           (scheme case-lambda)
@@ -19,42 +21,42 @@
                         %srfi-160-c128vector->list %srfi-160-list->c128vector %srfi-160-c128vector-copy
                         %srfi-160-c128vector-copy! %srfi-160-c128vector-fill! %srfi-160-c128vector-append
                         %srfi-160-c128vector->vector %srfi-160-vector->c128vector %srfi-160-c128?)
-                  (%srfi-160-make-c128vector make-%hvector)
-                  (%srfi-160-c128vector %hvector)
-                  (%srfi-160-c128vector? %hvector?)
-                  (%srfi-160-c128vector-length %hvector-length)
-                  (%srfi-160-c128vector-ref %hvector-ref)
-                  (%srfi-160-c128vector-set! %hvector-set!)
-                  (%srfi-160-c128vector->list %hvector->list)
-                  (%srfi-160-list->c128vector list->%hvector)
-                  (%srfi-160-c128vector-copy %hvector-copy)
-                  (%srfi-160-c128vector-copy! %hvector-copy!)
-                  (%srfi-160-c128vector-fill! %hvector-fill!)
-                  (%srfi-160-c128vector-append %hvector-append)
-                  (%srfi-160-c128vector->vector %hvector->vector)
-                  (%srfi-160-vector->c128vector vector->%hvector)
-                  (%srfi-160-c128? %h?)))
+                  (%srfi-160-make-c128vector make-c128vector)
+                  (%srfi-160-c128vector c128vector)
+                  (%srfi-160-c128vector? c128vector?)
+                  (%srfi-160-c128vector-length c128vector-length)
+                  (%srfi-160-c128vector-ref c128vector-ref)
+                  (%srfi-160-c128vector-set! c128vector-set!)
+                  (%srfi-160-c128vector->list c128vector->list)
+                  (%srfi-160-list->c128vector list->c128vector)
+                  (%srfi-160-c128vector-copy c128vector-copy)
+                  (%srfi-160-c128vector-copy! c128vector-copy!)
+                  (%srfi-160-c128vector-fill! c128vector-fill!)
+                  (%srfi-160-c128vector-append c128vector-append)
+                  (%srfi-160-c128vector->vector c128vector->vector)
+                  (%srfi-160-vector->c128vector vector->c128vector)
+                  (%srfi-160-c128? c128?)))
   ;; Constructors
   (export
-   (rename make-%hvector make-c128vector)
-   (rename %hvector c128vector)
+   make-c128vector
+   c128vector
    (rename %hvector-unfold c128vector-unfold)
    (rename %hvector-unfold-right c128vector-unfold-right)
-   (rename %hvector-copy c128vector-copy)
+   c128vector-copy
    (rename %hvector-reverse-copy c128vector-reverse-copy)
-   (rename %hvector-append c128vector-append)
+   c128vector-append
    (rename %hvector-concatenate c128vector-concatenate)
    (rename %hvector-append-subvectors c128vector-append-subvectors))
   ;; Predicates
   (export
-   (rename %h? c128?)
-   (rename %hvector? c128vector?)
+   c128?
+   c128vector?
    (rename %hvector-empty? c128vector-empty?)
    (rename %hvector= c128vector=))
   ;; Selectors
   (export
-   (rename %hvector-ref c128vector-ref)
-   (rename %hvector-length c128vector-length))
+   c128vector-ref
+   c128vector-length)
   ;; Iteration
   (export
    (rename %hvector-take c128vector-take)
@@ -86,25 +88,41 @@
    (rename %hvector-remove c128vector-remove))
   ;; Mutators
   (export
-   (rename %hvector-set! c128vector-set!)
+   c128vector-set!
    (rename %hvector-swap! c128vector-swap!)
-   (rename %hvector-fill! c128vector-fill!)
+   c128vector-fill!
    (rename %hvector-reverse! c128vector-reverse!)
-   (rename %hvector-copy! c128vector-copy!)
+   c128vector-copy!
    (rename %hvector-reverse-copy! c128vector-reverse-copy!)
    (rename %hvector-unfold! c128vector-unfold!)
    (rename %hvector-unfold-right! c128vector-unfold-right!))
   ;; Conversion
   (export
-   (rename %hvector->list c128vector->list)
-   (rename list->%hvector list->c128vector)
+   c128vector->list
+   list->c128vector
    (rename reverse-%hvector->list reverse-c128vector->list)
    (rename reverse-list->%hvector reverse-list->c128vector)
-   (rename %hvector->vector c128vector->vector)
-   (rename vector->%hvector vector->c128vector))
+   c128vector->vector
+   vector->c128vector)
   ;; Misc
   (export
    (rename make-%hvector-generator make-c128vector-generator)
    (rename %hvector-comparator c128vector-comparator)
    (rename write-%hvector write-c128vector))
+  (begin
+    (define make-%hvector make-c128vector)
+    (define %hvector c128vector)
+    (define %hvector? c128vector?)
+    (define %hvector-length c128vector-length)
+    (define %hvector-ref c128vector-ref)
+    (define %hvector-set! c128vector-set!)
+    (define %hvector->list c128vector->list)
+    (define list->%hvector list->c128vector)
+    (define %hvector-copy c128vector-copy)
+    (define %hvector-copy! c128vector-copy!)
+    (define %hvector-fill! c128vector-fill!)
+    (define %hvector-append c128vector-append)
+    (define %hvector->vector c128vector->vector)
+    (define vector->%hvector vector->c128vector)
+    (define %h? c128?))
   (include "160/at-impl.scm"))
