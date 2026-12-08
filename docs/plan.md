@@ -3234,10 +3234,14 @@ it).
 - [ ] **M15-56 · Custom transformers and template extensions: SRFI 147, 148 and 149**
   - Depends on M15-55. 147: a transformer spec may be a keyword, or a macro
     use that expands into one, in `define-syntax`, `let-syntax` and
-    `letrec-syntax`; 148's eager `syntax-rules` (the sample, over 147); 149:
-    a `syntax-rules` with more ellipses in templates, which `(srfi 149)`
-    exports, the base one keeping D18's syntax errors. Tests: their
-    repositories' for 147 and 148; ours for 149.
+    `letrec-syntax` (D3, "Custom macro transformers"); 148's eager
+    `syntax-rules` (the sample, over 147), whose test imports `(srfi 2)`,
+    so after M15-13; 149: a `syntax-rules` with more ellipses in templates,
+    which (scheme base)'s already is, so `(srfi 149)` re-exports it (D3,
+    "Template extensions"; corrected by M15-56's design, which found that
+    the base one never raised syntax errors for them). Tests: their
+    repositories' for 147 and 148; ours for 149, and a differential test of
+    its templates under (scheme base).
   - Changes the expander.
   - **Done when** the bar.
 - [ ] **M15-57 · Groups of definitions in bodies: SRFI 251**
