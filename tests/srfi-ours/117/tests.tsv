@@ -1,2 +1,4 @@
-# SRFI 117: its repository's test, which includes no import of its own, run by ours (tests/srfi-ours/README.md).
+# SRFI 117: its repository's test, which has no import of its own, run by ours; and ours, for what
+# tests/diff/srfi-117-list-queues.scm cannot compare with chibi (tests/srfi-ours/README.md).
 file	list-queues.scm	r7rs-program	34
+file	departures.scm	r7rs-program	12

@@ -1,0 +1,3 @@
+# SRFI 1: chibi-scheme's test.sld is vendored (tests/srfi/1/); this is ours, for what tests/diff/srfi-1-lists.scm
+# cannot compare with chibi (tests/srfi-ours/README.md).
+file	departures.scm	r7rs-program	17
