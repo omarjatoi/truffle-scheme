@@ -68,9 +68,10 @@
 (test #t (let ((h (lambda (x) 0))) (eq? h (hash-table-hash-function (make-hash-table equal? h)))))
 (test #t (let ((h (hash-table-hash-function (make-hash-table eqv?)))) (= (h 1/2) (h (/ 2 4)))))
 (test #t (let ((h (hash-table-hash-function (make-hash-table string-ci=?)))) (= (h "ABC") (h "abc"))))
-;; A capacity, and thread-safe, are taken; a weak table is SRFI 126's.
+;; A capacity, and thread-safe, are taken, and weak-keys and weak-values make a weak table, SRFI
+;; 126's; an ephemeral one is an error (design.md D21, "Hash tables").
 (test 0 (hash-table-size (make-hash-table eq? 1000 'thread-safe)))
-(test-error (make-hash-table eq? 'weak-keys))
+(test 1 (let ((ht (make-hash-table eq? 'weak-keys 10))) (hash-table-set! ht 'a 1) (hash-table-size ht)))
 (test-error (make-hash-table equal-comparator 'ephemeral-values))
 ;; Errors.
 (test-error (hash-table-ref (make-hash-table eq?) 'a))

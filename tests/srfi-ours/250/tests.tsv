@@ -1,0 +1,24 @@
+# SRFI 250: its repository's test, an R7RS program over the (chibi test) shim, which includes
+# test-srfi-250.scm, run in eighteen parts of ours that select its test groups as they run
+# (test-part.scm says how; tests/srfi-ours/README.md). chibi-scheme has no (srfi 250), so
+# vendored.tsv has no count: 21,967,641 is the whole program's, run once, every check passing.
+tests	test-on-r7rs.scm	21967641
+parts	test-on-r7rs.scm	test-1.scm	test-2.scm	test-3.scm	test-4.scm	test-5.scm	test-6.scm	test-7.scm	test-8.scm	test-9.scm	test-10.scm	test-11.scm	test-12.scm	test-13.scm	test-14.scm	test-15.scm	test-16.scm	test-17.scm	test-18.scm
+file	test-1.scm	r7rs-program	2045453
+file	test-2.scm	r7rs-program	2092906
+file	test-3.scm	r7rs-program	1564151
+file	test-4.scm	r7rs-program	2016000
+file	test-5.scm	r7rs-program	1510500
+file	test-6.scm	r7rs-program	1510500
+file	test-7.scm	r7rs-program	1513500
+file	test-8.scm	r7rs-program	1513500
+file	test-9.scm	r7rs-program	2013000
+file	test-10.scm	r7rs-program	2013000
+file	test-11.scm	r7rs-program	2019000
+file	test-12.scm	r7rs-program	2019000
+file	test-13.scm	r7rs-program	90127
+file	test-14.scm	r7rs-program	6810
+file	test-15.scm	r7rs-program	6449
+file	test-16.scm	r7rs-program	33224
+file	test-17.scm	r7rs-program	446
+file	test-18.scm	r7rs-program	75

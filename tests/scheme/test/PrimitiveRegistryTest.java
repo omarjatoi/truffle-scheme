@@ -443,6 +443,26 @@ public class PrimitiveRegistryTest {
                     %srfi-125-eqv-hash -- (srfi 125)'s, of any object
                     %srfi-125-equal-hash -- (srfi 125)'s, of any object
                     %srfi-69-hash -- (srfi 69)'s hash, of any object
+                    %srfi-126-hashtable-weakness -- (srfi 126)'s hashtable-weakness, whose name its messages give (SrfiHashTest)
+                    %srfi-126-hashtable-keys -- (srfi 126)'s hashtable-keys, whose name its messages give (SrfiHashTest)
+                    %srfi-126-hashtable-values -- (srfi 126)'s hashtable-values, whose name its messages give (SrfiHashTest)
+                    %srfi-126-hashtable-entries -- (srfi 126)'s hashtable-entries, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-keys -- (srfi 250)'s hash-table-keys, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-values -- (srfi 250)'s hash-table-values, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-entries -- (srfi 250)'s hash-table-entries, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table->alist -- (srfi 250)'s hash-table->alist, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-pop! -- (srfi 250)'s hash-table-pop!, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-first -- (srfi 250)'s hash-table-cursor-first, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-last -- (srfi 250)'s hash-table-cursor-last, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-next -- (srfi 250)'s hash-table-cursor-next, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-previous -- (srfi 250)'s hash-table-cursor-previous, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-key -- (srfi 250)'s hash-table-cursor-key, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-value -- (srfi 250)'s hash-table-cursor-value, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-key+value -- (srfi 250)'s hash-table-cursor-key+value, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-value-set! -- (srfi 250)'s hash-table-cursor-value-set!, whose name its messages give (SrfiHashTest)
+                    %srfi-250-hash-table-cursor-at-end? -- (srfi 250)'s hash-table-cursor-at-end?, whose name its messages give (SrfiHashTest)
+                    %srfi-250-builtin-cursor -- (srfi 250)'s, whose name its messages give (SrfiHashTest)
+                    %srfi-250-stored-cursor -- (srfi 250)'s, whose name its messages give (SrfiHashTest)
                     %srfi-111-box -- (srfi 111)'s box, of any objects
                     %srfi-111-box? -- (srfi 111)'s box?, of any object
                     %srfi-111-unbox (unbox (%srfi-111-box 1))
