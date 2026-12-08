@@ -1,0 +1,4 @@
+# SRFI 156: its repository's test-156.scm (tests/srfi/156/), the sample and its examples, whose
+# examples run against (srfi 156) through predicate-combiners.scm; and ours (tests/srfi-ours/README.md).
+file	predicate-combiners.scm	r7rs-program	56
+file	placeholders.scm	r7rs-program	16

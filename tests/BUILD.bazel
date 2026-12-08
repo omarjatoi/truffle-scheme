@@ -287,6 +287,19 @@ space_test(
     module = "//:launcher_module",
 )
 
+# The small syntax SRFIs (plan.md M15-13): a million iterations through each macro's tail position
+# (and-let*'s body and last claw, receive's body, cut's and cute's call, rec's procedure, is's
+# predicate, a curried procedure's body), in constant space; compiled at once and under both kinds
+# of torture too.
+[space_test(
+    name = "space_srfi_%s_tail" % n,
+    src = "space/srfi-%s-tail.scm" % n,
+    expect = "1000000",
+    limits = "-Xss256k -Xmx32m",
+    module = "//:launcher_module",
+    all_modes = True,
+) for n in ["2", "8", "26", "31", "156", "232"]]
+
 test_suite(
     name = "space",
     tests = [
@@ -294,9 +307,15 @@ test_suite(
         ":space_deep_mixed_1m",
         ":space_deep_recursion_1m",
         ":space_loop_10m",
+        ":space_srfi_132_sort",
+        ":space_srfi_156_tail",
         ":space_srfi_158_coroutine_1m",
         ":space_srfi_1_deep",
-        ":space_srfi_132_sort",
+        ":space_srfi_232_tail",
+        ":space_srfi_26_tail",
+        ":space_srfi_2_tail",
+        ":space_srfi_31_tail",
+        ":space_srfi_8_tail",
         ":space_tail_lazy_loop",
         ":space_tail_lazy_mutual",
         ":space_tail_lazy_paths",

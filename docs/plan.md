@@ -2883,7 +2883,7 @@ list below missed it.
 
 **Syntax libraries (SYN).**
 
-- [ ] **M15-13 · Small syntax: SRFI 8, 2, 26, 31, 145, 156, 236 and 232**
+- [x] **M15-13 · Small syntax: SRFI 8, 2, 26, 31, 145, 156, 236 and 232**
   - Depends on M15-03 and M15-07. `receive`, `and-let*`, `cut` and `cute`,
     `rec`, `assume` (always checked, as 145 permits), `is` and `isnt`,
     `independently`, `curried`: `syntax-rules`, each from its sample. Tests:

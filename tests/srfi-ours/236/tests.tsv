@@ -1,0 +1,3 @@
+# SRFI 236: its repository's srfi-236-tests.scm (tests/srfi/236/), a SRFI 78 program chibi-scheme
+# can't count, as it has no (srfi 236) (tests/srfi-ours/README.md).
+tests	srfi-236-tests.scm	5
