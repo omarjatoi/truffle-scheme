@@ -1,0 +1,4 @@
+# SRFI 133: its repository's test, which has no import of its own, run by ours; and ours, for what
+# tests/diff/srfi-133-vectors.scm cannot compare with chibi (tests/srfi-ours/README.md).
+file	vectors.scm	r7rs-program	106
+file	departures.scm	r7rs-program	41

@@ -146,6 +146,7 @@ Don't edit it by hand.
 | SRFI 26 | `cut-check.scm` (r7rs-program), `specialize.scm` (r7rs-program) | 20 | 20 | 0 |
 | SRFI 27 | `conftest.scm` (r7rs-program), `mrg32k3a.scm` (r7rs-program) | 68 | 68 | 0 |
 | SRFI 31 | `rec.scm` (r7rs-program) | 14 | 14 | 0 |
+| SRFI 43 | `vectors.scm` (r7rs-program) | 117 | 117 | 0 |
 | SRFI 64 | `meta-test.scm` (r7rs-program), `api.scm` (r7rs-program) | 91 | 91 | 0 |
 | SRFI 78 | `checks.scm` (r7rs-program) | 18 | 18 | 0 |
 | SRFI 95 | `chibi.scm` (r7rs-program), `sort.scm` (r7rs-program), `merge.scm` (r7rs-program) | 84 | 84 | 0 |
@@ -153,6 +154,7 @@ Don't edit it by hand.
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
 | SRFI 129 | `titlecase.scm` (r7rs-program), `departures.scm` (r7rs-program) | 40 | 40 | 0 |
 | SRFI 132 | `srfi-132-test-1.scm` (r7rs-program), `srfi-132-test-2.scm` (r7rs-program), `srfi-132-test-3.scm` (r7rs-program), `departures.scm` (r7rs-program) | 63 | 63 | 0 |
+| SRFI 133 | `vectors.scm` (r7rs-program), `departures.scm` (r7rs-program) | 147 | 147 | 0 |
 | SRFI 134 | `ideque-tests-1.scm` (r7rs-program), `ideque-tests-2.scm` (r7rs-program), `ideque-tests-3.scm` (r7rs-program) | 119 | 119 | 0 |
 | SRFI 139 | `test.sld` (chibi-test) | 2 | 2 | 0 |
 | SRFI 145 | `assume.scm` (r7rs-program) | 13 | 13 | 0 |
@@ -165,12 +167,13 @@ Don't edit it by hand.
 | SRFI 211 | `syntax-parameter.scm` (r7rs-program) | 9 | 9 | 0 |
 | SRFI 212 | `aliases.scm` (r7rs-program) | 12 | 12 | 0 |
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
+| SRFI 223 | `test.scm` (r7rs-program), `bisection.scm` (r7rs-program) | 52 | 52 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 232 | `curried.scm` (r7rs-program) | 25 | 25 | 0 |
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **6607** | **6607** | **0** |
+| **Total** | | **6923** | **6923** | **0** |
 <!-- srfi-tests:end -->
 
 ## The survey

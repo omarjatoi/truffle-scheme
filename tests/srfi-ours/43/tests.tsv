@@ -1,0 +1,2 @@
+# SRFI 43: ours, as its repository has no tests and chibi-scheme no SRFI 43 (tests/srfi-ours/README.md).
+file	vectors.scm	r7rs-program	117

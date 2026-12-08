@@ -1,0 +1,5 @@
+# SRFI 223: its repository's test, which chibi-scheme (without SRFI 223) did not count, run with
+# the (scheme division) shim in scheme/ it imports; and ours, which calls (srfi 223) itself, as the
+# vendored test includes the sample's file (tests/srfi-ours/README.md).
+tests	test.scm	26
+file	bisection.scm	r7rs-program	26
