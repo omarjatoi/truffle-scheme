@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.PolyglotException;
@@ -196,7 +197,7 @@ public class SrfiStrTest {
         StringBuilder chars = new StringBuilder();
         StringBuilder expected = new StringBuilder("(");
         for (int[] mapping : mappings) {
-            chars.append(String.format(java.util.Locale.ROOT, " #\\x%X", mapping[0]));
+            chars.append(String.format(Locale.ROOT, " #\\x%X", mapping[0]));
             expected.append(expected.length() > 1 ? " (" : "(");
             for (int i = 1; i < mapping.length; i++) {
                 expected.append(i > 1 ? " " : "").append(mapping[i]);
