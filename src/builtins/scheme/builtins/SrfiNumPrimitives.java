@@ -1401,7 +1401,7 @@ final class SrfiNumPrimitives {
             long field = i >>> start & mask;
             return i & ~(mask << start) | (Long.reverse(field) >>> Long.SIZE - width) << start;
         }
-        return permute(who, i, 0, start, end, true);
+        return permute(who, i, 0, 0, start, end, true);
     }
 
     /** SRFI 151's bit-field-rotate of a fixnum, if it is one. */
@@ -1417,17 +1417,17 @@ final class SrfiNumPrimitives {
             long rotated = (field << c | field >>> width - c) & mask;
             return i & ~(mask << start) | rotated << start;
         }
-        return permute(who, i, c, start, end, false);
+        return permute(who, i, count, c, start, end, false);
     }
 
     /**
-     * Bit-field-rotate by {@code c}, from 0 to the width less one, or bit-field-reverse, of a field
+     * Bit-field-rotate by {@code c}, {@code count} modulo the width, or bit-field-reverse, of a field
      * that reaches past bit 63 (end > 63), if the result is a fixnum. Every bit from 63 up is the
      * sign's, so the field becomes the sign's bits, but for the bits below 63 that differ from the
      * sign, each moved to its place, which must be below 63 too.
      */
     @TruffleBoundary
-    static long permute(String who, long i, long c, long start, long end, boolean reverse) {
+    static long permute(String who, long i, long count, long c, long start, long end, boolean reverse) {
         if (start >= Long.SIZE - 1) {
             return i;
         }
@@ -1440,7 +1440,7 @@ final class SrfiNumPrimitives {
                 long offset = q - start;
                 long target = reverse ? end - 1 - offset : start + (offset < width - c ? offset + c : offset - (width - c));
                 if (target >= Long.SIZE - 1) {
-                    throw reverse ? overflow(who, i, start, end) : overflow(who, i, c, start, end);
+                    throw reverse ? overflow(who, i, start, end) : overflow(who, i, count, start, end);
                 }
                 r ^= 1L << target;
             }
