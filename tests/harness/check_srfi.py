@@ -21,6 +21,7 @@ _FIXTURES = {
     9007: 'aborts.scm: aborted (error: ',
     9008: "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    a failing test-assert",
     9009: "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    fails-78.scm",
+    9010: "these tests fail, and tests/srfi/README.md's Exceptions table doesn't list them:\n    (+ 1 2)\n    (- 5 1)",
 }
 
 

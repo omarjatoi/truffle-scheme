@@ -70,12 +70,32 @@ public record PrimitiveSpec(String name, int minArgs, int maxArgs, Supplier<Prim
 
     /**
      * Named as the program calls it (design.md D8, "Messages"): a %-primitive's public procedure is
-     * its name without the %, as the polyglot library renames them and io.scm's procedures are.
-     * Behind a boundary: {@code substring} isn't for runtime-compiled code (the native image's
-     * blocklist refuses it on the call path from {@code PrimitiveRootNode.execute}).
+     * its name without the %, as the polyglot library renames them and io.scm's procedures are; a
+     * SRFI's primitive, {@code %srfi-<N>-<name>}, is {@code <name>}, as its library exports it
+     * (design.md D21, "Primitives' names and files"). Behind a boundary: {@code substring} isn't
+     * for runtime-compiled code (the native image's blocklist refuses it on the call path from
+     * {@code PrimitiveRootNode.execute}).
      */
     @TruffleBoundary
     private SchemeError arityError(int count) {
-        return SchemeError.arity(name.startsWith("%") ? name.substring(1) : name, minArgs, maxArgs, count);
+        return SchemeError.arity(publicName(name), minArgs, maxArgs, count);
+    }
+
+    /**
+     * The name a primitive's messages give: {@code <name>} of a SRFI's {@code %srfi-<N>-<name>},
+     * else the name without its %.
+     */
+    static String publicName(String name) {
+        String srfi = "%srfi-";
+        if (name.startsWith(srfi)) {
+            int i = srfi.length();
+            while (i < name.length() && name.charAt(i) >= '0' && name.charAt(i) <= '9') {
+                i++;
+            }
+            if (i > srfi.length() && i + 1 < name.length() && name.charAt(i) == '-') {
+                return name.substring(i + 1);
+            }
+        }
+        return name.startsWith("%") ? name.substring(1) : name;
     }
 }

@@ -8314,7 +8314,9 @@ test checks.
   SRFI without a library says it is not provided yet. So a library of the
   program's or the library path's own under such a name still loads.
 - *Primitives' names and files.* A SRFI's Java primitive is
-  `%srfi-<N>-<name>` (`%srfi-14-char-set-contains?`), renamed on export; a
+  `%srfi-<N>-<name>` (`%srfi-14-char-set-contains?`), renamed on export to
+  `<name>`, the name its messages give, arity errors and type errors alike
+  (D8, "Messages"), or to `%<name>` for the library's own code to call; a
   group's primitives are in `src/builtins/scheme/builtins/Srfi<Group>Primitives.java`,
   named after docs/srfi.md's group codes (`SrfiListPrimitives`,
   `SrfiSynPrimitives`, ...), and `Builtins` refuses to start if one
@@ -8385,15 +8387,18 @@ test checks.
   test)` shim's `@@r7rs-test` lines (tests/lib), SRFI 64's simple runner's
   summary (`# of expected passes ...`) with its `FAIL` and `XPASS` lines,
   SRFI 78's `check-report` line (`*** checks *** : C correct, F failed`),
-  else the exit status: one test, which passes when the program ends
+  the summary of Larceny's test library, which a SRFI's test may copy, as
+  SRFI 128's R6RS program does (`N tests passed`, `F of N tests failed.`,
+  each failing test's expression written after `Expression:`), else the
+  exit status: one test, which passes when the program ends
   normally or exits with 0. A file must give its number of tests: its
   `tests.tsv` row's, else the number chibi ran (`vendored.tsv`'s `chibi`
   row: the differential comparison with chibi's counts), else one. A test
   run that ends early (an error, a timeout, a summary missing) fails.
 - *A SRFI passes* when every test of its files passes but the rows of
   tests/srfi/README.md's Exceptions table for it, a test as the runner
-  names it (the shim's label, SRFI 64's test name, the file for one
-  counted by exit status), which must fail, in each mode and through the
+  names it (the shim's label, SRFI 64's test name, the expression
+  Larceny's report writes, the file for one counted by exit status), which must fail, in each mode and through the
   native launcher. docs/srfi.md's generated block has a row per SRFI with
   tests (its files, its tests, those passing in every mode and the
   exceptions), from the same counts and table, rewritten by `bazel run

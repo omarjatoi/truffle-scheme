@@ -5,4 +5,4 @@
 source	chibi	https://github.com/ashinn/chibi-scheme	0.12.0
 file	test.sld	lib/srfi/158/test.sld	37a913274c3eca774b0de44e952e84f224fa21e45bd5cbd1875b748ad8c6a0dc	chibi-test
 licence	COPYING	chibi-scheme's COPYING (BSD-3-Clause)
-chibi	test.sld	12	12	(chibi test)
+chibi	test.sld	76	76	(chibi test)

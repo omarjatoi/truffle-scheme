@@ -2,3 +2,4 @@
 tests	srfi-64.scm	5
 file	ours.scm	r7rs-program	2
 file	groups-64.scm	r7rs-program	3
+file	larceny.sps	r6rs-program	3

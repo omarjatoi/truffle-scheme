@@ -807,6 +807,8 @@ _SRFI_64_SUMMARY = re.compile(r'^# of (expected passes|expected failures|unexpec
                               r'\s+(\d+)\s*$')
 _SRFI_64_FAILURE = re.compile(r'^(?:\S*:\d*: )?(?:FAIL|XPASS)(?: (.*))?$')
 _SRFI_78_SUMMARY = re.compile(r'\*\*\* checks \*\*\* : (\d+) correct, (\d+) failed')
+# Larceny's test library's summary (its tests/scheme/test.sld, which SRFI 128's test copies).
+_LARCENY_SUMMARY = re.compile(r'^(?:(\d+) tests passed|(\d+) of (\d+) tests failed\.)$')
 # How a test with checks of its own is counted: one test, passed when it ends well.
 _BY_END = 'its end'
 
@@ -963,6 +965,14 @@ def srfi_count(name, output, message):
     if srfi78:
         correct, failed = map(int, srfi78[-1])
         return correct, [name] * failed, True, '(srfi 78)'
+    larceny = [m for m in map(_LARCENY_SUMMARY.match, lines) if m]
+    if larceny:
+        m = larceny[-1]
+        failed = 0 if m.group(1) else int(m.group(2))
+        passed = int(m.group(1)) if m.group(1) else int(m.group(3)) - failed
+        failing = [lines[i + 1].strip() for i, line in enumerate(lines[:-1]) if line == 'Expression:']
+        failing += [name] * (failed - len(failing))
+        return passed, failing[len(failing) - failed:], True, '(tests scheme test)'
     passed = message in ('ok', 'exit 0')
     return int(passed), [] if passed else [name], True, _BY_END
 

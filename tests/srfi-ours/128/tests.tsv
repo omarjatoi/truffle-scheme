@@ -1,3 +1,6 @@
 # SRFI 128: ours, for what tests/diff/srfi-128-comparators.scm cannot compare with chibi-scheme
 # (tests/srfi-ours/README.md).
 file	departures.scm	r7rs-program	11
+# The vendored R6RS program's tests, which its copy of Larceny's test library counts: chibi-scheme
+# runs no R6RS program, so vendored.tsv has no count.
+tests	tests/srfi-128-test.sps	158

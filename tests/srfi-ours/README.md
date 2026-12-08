@@ -4,9 +4,14 @@
 (`tests/srfi/README.md`). This directory holds ours, which aren't read-only
 (design.md D21, "How the tests run"; plan.md M15-03):
 
-- `<N>/`: a SRFI's tests of ours, for a SRFI with nothing to vendor, and a
-  `tests.tsv` that names them; or, for a vendored SRFI, just a `tests.tsv`
-  for what its `vendored.tsv` can't say.
+- `<N>/`: a SRFI's tests of ours and a `tests.tsv` that names them. For a
+  SRFI with nothing to vendor, they are all its tests. For a vendored SRFI,
+  the `tests.tsv` also says what its `vendored.tsv` can't (a vendored
+  file's number of tests), and the programs, if any, run beside the
+  vendored files: tests of ours for what they and `tests/diff` don't cover
+  (`1/`, `117/`, `128/`, `158/`), or a program that runs vendored files no
+  driver runs as they are, by including them (`117/`'s `list-queues.scm`,
+  `228/`'s `srfi-228.scm`).
 - `drivers/`: the programs that run a file of a kind that isn't an R7RS
   program.
 - `fixtures/`: the runner's own tests (`//tests:srfi_runner`,
@@ -60,11 +65,15 @@ A file's tests are counted from its output: the `(chibi test)` shim's
 `@@r7rs-test` lines; SRFI 64's simple runner's summaries (`# of expected
 passes  N`, ...), summed, as the runner each outermost group installs reports
 its own, and its `FAIL name` and `XPASS name` lines; SRFI 78's last
-`check-report` line (`*** checks *** : C correct, F failed`); else its end:
-one test, named after the file, which passes when the program ends normally
-or exits with 0. A failing test is named as the runner reports it: the
-shim's label, SRFI 64's test name, else the file. That name is what an
-Exceptions row's Test column gives.
+`check-report` line (`*** checks *** : C correct, F failed`); the summary of
+Larceny's test library (`tests/scheme/test.sld`, which a SRFI's test may
+copy, as SRFI 128's does: `N tests passed`, or `F of N tests failed.` after
+an `Expression:` and the expression, written on the next line, for each
+failing test); else its end: one test, named after the file, which passes
+when the program ends normally or exits with 0. A failing test is named as
+the runner reports it: the shim's label, SRFI 64's test name, the expression
+Larceny's report writes, else the file. That name is what an Exceptions
+row's Test column gives.
 
 A file must give its number of tests (failing ones included), from the
 first of:
@@ -89,11 +98,16 @@ Tab-separated, `#` comments; paths relative to the directory they are in:
   end): `bazel run //:r7rs -- vendor-srfi <N> ...` (`tests/srfi/README.md`),
   then `bazel run //:r7rs -- status`. No other change.
 - **Vendored, with a file chibi didn't count** (chibi lacks the SRFI, or the
-  file is SRFI 64's or 78's without chibi's numbers): one more file,
-  `tests/srfi-ours/<N>/tests.tsv`, a `tests` row per such file.
+  file is SRFI 64's, 78's or an R6RS program's without chibi's numbers): one
+  more file, `tests/srfi-ours/<N>/tests.tsv`, a `tests` row per such file.
+- **Vendored, with a file no driver runs as it is** (written for an
+  implementation's top level, say): a program of ours in
+  `tests/srfi-ours/<N>/` that includes it, with a `file` row; the vendored
+  file stays as it is, and its `vendored.tsv` kind (`included`) runs nothing.
 - **Ours**: `tests/srfi-ours/<N>/` with the test files and a `tests.tsv`
   with a `file` row each; an R7RS program using `(srfi 64)`, `(srfi 78)` or
-  the `(chibi test)` shim.
+  the `(chibi test)` shim. A vendored SRFI may have them too, beside its
+  vendored files.
 - **A test that expects a result where the SRFI says "it is an error"**: a
   row of `tests/srfi/README.md`'s Exceptions table, with the SRFI's text.
 
