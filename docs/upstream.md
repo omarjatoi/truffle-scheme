@@ -11,7 +11,9 @@ found in, 25.5.5.0.3, and 25.6.5.1, which still has it.
 
 All seventeen are in Truffle 25.6.5.1 (Maven Central), on GraalVM CE 25.6.5.1
 (JDK 25.0.5.1, `nix develop`), as they were in 25.5.5.0.3; one is Graal's
-compiler's (the guard moved out of its loop). Checked on the upgrade to 25.6
+compiler's (the guard moved out of its loop). An eighteenth, also Graal's
+compiler's, was found on 25.6.5.1 (a trapping null check of a compressed
+reference, M15-03). Checked on the upgrade to 25.6
 (2026-11-25): every inverted test below still passes; the libgraal
 reproducer still fails with the same `ClassCastException` (it has had its
 inverted test since M14-09); `RaceProbe` printed the assertion in 11 of 24
@@ -37,7 +39,7 @@ the bug is there**. It runs with every other unit test in `bazel test //...`, an
 alone with:
 
 ```
-bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest
+bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest //tests:unit_jit_UpstreamUncompressedNullCheckTest
 ```
 
 When a Truffle upgrade fixes a bug, its test fails. Then remove the
@@ -69,6 +71,7 @@ listener's filter names the tags a test chooses.
 | [Tools take a resumption for an entry](#tools-take-a-resumption-for-an-entry) | `UpstreamResumedEntriesTest` | none: docs/usage.md's tools table says the CPU tracer's and coverage's counts include resumed frames |
 | [A breakpoint is hit again when its frame resumes](#a-breakpoint-is-hit-again-when-its-frame-resumes) | `UpstreamResumedBreakpointTest` | none: docs/usage.md's tools table says so |
 | [A guard that can only fail is moved out of its loop](#a-guard-that-can-only-fail-is-moved-out-of-its-loop) | `UpstreamHoistedNullGuardTest` | `BoxRef`, `BoxSet`, `LoadCaptured` and `PatchCaptured` test their operand's type instead of casting it (`SchemeRootNode`, `src/runtime/scheme/runtime/`) |
+| [A trapping null check of a compressed reference drops its speculation](#a-trapping-null-check-of-a-compressed-reference-drops-its-speculation) | `UpstreamUncompressedNullCheckTest` | `SString` tests its `wide` array for null where it reads it (`SString.wideCodePoints`, `src/runtime/scheme/runtime/value/`) |
 | [Tags the language doesn't provide](#tags-the-language-doesnt-provide) | `UpstreamUnprovidedTagTest` | `SchemeLanguage` provides every tag a tool we know of names: `DebuggerTags.AlwaysHalt`, which no node carries, and the variable tags (`src/runtime/scheme/runtime/SchemeLanguage.java`, design.md D13) |
 | [On-stack replacement that splits a call, with synchronous compilation](#on-stack-replacement-that-splits-a-call-with-synchronous-compilation) | `UpstreamOsrSplitDeadlockTest` | The compile modes run without on-stack replacement (`-Dpolyglot.engine.OSR=false`: `bazel/junit.bzl`, `Launch.COMPILE_VM_ARGS` in `tests/driver/`, `COMPILE_VM_ARGS` in `tests/harness/harness.py`) |
 | [A resumed frame's stack operands keep their old tags](#a-resumed-frames-stack-operands-keep-their-old-tags) | `UpstreamResumedOperandTest` | An operand an operation may read unboxed is evaluated into a local before a call that can suspend the frame, or after it (`CodeGenerator.heldOperands`, `src/compiler/scheme/compiler/CodeGenerator.java`) |
@@ -2024,4 +2027,144 @@ Object[] result = (Object[]) new CallerRoot(language, callee).getCallTarget().ca
 Setting the profile from uninitialized could invalidate the target's installed code (or the
 compiled code could check an uninitialized profile with an assumption of its own), so that code
 compiled before the profile existed doesn't outlive it.
+````
+
+## A trapping null check of a compressed reference drops its speculation
+
+**Found in** M15-03 (#370's follow-up), by `srfi_compile_244`, on
+25.6.5.1. **Test:** `UpstreamUncompressedNullCheckTest`.
+
+**Upstream status** (checked 2026-12-07): still present on `master`
+(8644eaea7767), whose
+[`NullCheckNode.tryUseUncompressedNullCheck`](https://github.com/oracle/graal/blob/8644eaea7767/compiler/src/jdk.graal.compiler/src/jdk/graal/compiler/nodes/extended/NullCheckNode.java)
+is 25.6.5.1's (its last change, ec49d5031bf0, is from 2023); unreported (no
+issue or pull request found for `tryUseUncompressedNullCheck`, or for a
+null check's speculation). The issue text is ready to file.
+
+`UseTrappingNullChecksPhase` turns a null check (an `If` on `IsNull`
+whose null branch deoptimizes) into an implicit one: into the access that
+follows it, if it reads or writes through the same reference, or else into
+a `NullCheckNode`, made with the deoptimization's reason and speculation.
+But `NullCheckNode.create`, when the reference is a compressed one that the
+graph also uncompresses, makes a `NullCheckNode` of the uncompressed
+address with neither (`new NullCheckNode(address)`). When it traps, HotSpot
+deoptimizes with its default for an implicit exception (`null_check`,
+`reinterpret`) and records no failed speculation. A null check whose
+speculation is what keeps it from failing twice then fails after every
+compilation: the one speculative guard movement makes when it moves a guard
+out of a loop (`SpeculativeGuardMovementPhase`, `GuardMovement@<loop>`),
+which a failure is meant to forbid for the next compilation.
+
+- **Expected:** the trapping null check deoptimizes with its guard's reason
+  and speculation, so a failed speculative move isn't made again: the code
+  is invalidated once (as it is with `-XX:-UseCompressedOops`).
+- **Actual:** every compilation moves the null check out of the loop again,
+  and the code is invalidated by it every time, until Truffle's
+  deoptimization cycle detection (`compiler.DeoptCycleDetectionThreshold`,
+  15 compilations) fails the compilation: "Deopt taken too many times.
+  Deopt Node: ...|NullCheck". In the test, a loop that stores in a cell, or
+  else in another that is null, is invalidated after every compilation until
+  then; with `-XX:-UseCompressedOops` once, and with
+  `-Djdk.graal.SpeculativeGuardMovement=false` never.
+- **In Scheme:** an `SString` is stored as Latin-1 bytes (`latin1`), or else
+  as code points (`wide`), and `codePointAt` read `latin1 != null ?
+  latin1[i] & 0xff : wide[i]`. In a procedure that runs `string-ref` in a
+  Scheme loop, speculative guard movement moved the null check of `wide`,
+  which only the other branch has, out of the loop and above the test of
+  `latin1`, where it failed for every Latin-1 string (design.md
+  "Representations chosen outside loops", M10-06's case). The next
+  operation's read was of the string's length, not through `wide`, so the
+  check became a `NullCheckNode` of `wide`, a compressed reference that the
+  element's address uncompresses, and lost its speculation. Compiled at
+  once, every call then deoptimized and recompiled the procedure, until a
+  compilation failed (`srfi_compile_244`, a driver that scanned each
+  line with `string-ref`; `StringLoopRecompilationTest` has it in 6 lines).
+  In the JIT, the same cycle would leave such a procedure interpreted once
+  its compilation fails. The IGV-free way to see it:
+  `--vm.Djdk.graal.Dump=:1 --vm.Djdk.graal.PrintBackendCFG=true
+  --vm.Djdk.graal.PrintGraph=Disable` writes each compilation's final
+  schedule as text (`.cfg`), where the moved check is a `NullCheck` whose
+  `deoptReasonAndAction` and `deoptSpeculation` are `[null]`, and
+  `--vm.Djdk.graal.Log=SpeculativeGuardMovementPhase:4` with
+  `--vm.Djdk.graal.MethodFilter=<root>` logs the move ("hoisting above
+  ...|LoopBegin") in every compilation.
+- **Our workaround:** `SString` tests `wide` for null where it reads it
+  (`SString.wideCodePoints`, `src/runtime/scheme/runtime/value/`): a branch,
+  whose other way is a throw that never happens rather than a
+  deoptimization, so compiled code has no null check of `wide` to move.
+  `codePointAt` (`string-ref`), `set` (`string-set!`) and `compare`
+  (`string<?` and the others) read it that way.
+
+### Issue text
+
+````markdown
+**Title:** NullCheckNode.create drops the deoptimization reason and speculation for a compressed reference, so a failed speculative guard movement repeats
+
+**Version:** GraalVM CE 25.6.5.1 (JDK 25.0.5.1), Truffle 25.6.5.1; unchanged on `master` (8644eaea7767)
+
+`UseTrappingNullChecksPhase.createImplicitNode` makes a `NullCheckNode` with the replaced
+deoptimization's reason and action and its speculation (`NullCheckNode.create(value,
+deoptReasonAndAction, deoptSpeculation)`). But when `value` is a compressed reference with an
+`Uncompress` usage, `NullCheckNode.create` returns `tryUseUncompressedNullCheck(value)`, which is
+`new NullCheckNode(address)`: no reason, no action, no speculation. When that check traps, HotSpot
+deoptimizes with `null_check`/`reinterpret` and records no failed speculation.
+
+So a guard that `SpeculativeGuardMovementPhase` moved out of a loop, with a `GuardMovement`
+speculation, and that fails before the loop, is moved again by the recompilation, fails again,
+and so on: the code is invalidated after every compilation until Truffle's deoptimization cycle
+detection fails it ("Deopt taken too many times. Deopt Node: ...|NullCheck"). With
+`-XX:-UseCompressedOops`, it is invalidated once, and the recompilation keeps the guard in the
+loop.
+
+Reproducer (a RootNode of any language, run with `engine.BackgroundCompilation=false`,
+`engine.MultiTier=false`, `engine.SingleTierCompilationThreshold=100`, `engine.TraceCompilation=true`):
+
+```java
+static final class Cell {
+    int count;
+}
+
+static final class Cells {
+    final Cell first;
+    final Cell second;
+
+    Cells(Cell first, Cell second) {
+        this.first = first;
+        this.second = second;
+    }
+}
+
+static final class CellsLoopRoot extends RootNode {
+    CellsLoopRoot(TruffleLanguage<?> language) { super(language); }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        Cells cells = (Cells) frame.getArguments()[0];
+        int n = (Integer) frame.getArguments()[1];
+        // A hot loop, as a profiled one is.
+        for (int i = 0; CompilerDirectives.injectBranchProbability(0.99, i < n); i++) {
+            Cell first = cells.first;
+            if (first != null && first.count >= 0) {
+                first.count = i;
+            } else {
+                cells.second.count = i;   // never runs: second is null
+            }
+        }
+        return n;
+    }
+}
+
+CallTarget target = new CellsLoopRoot(language).getCallTarget();
+Cells cells = new Cells(new Cell(), null);
+for (int i = 0; i < 2000; i++) {
+    target.call(cells, 10);
+}
+// The log: "opt done", then "opt deopt ... Invalidated true" at the next call, over and over, then
+// "opt failed ... Deopt taken too many times. Deopt Node: ...|NullCheck". The trap is HotSpot's
+// null_check at the loop's entry (-Xlog:deoptimization=debug). With -XX:-UseCompressedOops,
+// one "opt deopt", then the second compilation stays.
+```
+
+`tryUseUncompressedNullCheck` could pass the reason and speculation on to the `NullCheckNode` it
+makes, as the other path does.
 ````
