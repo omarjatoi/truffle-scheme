@@ -418,7 +418,17 @@ JVM's default, G1, in less memory; a collector chosen with `--vm.` or in
 processors or more it also starts the JVM with 4 compiler threads for the
 host's Java (`-XX:CICompilerCount=4`, where the JVM would start 12 or more),
 which start up faster and in less memory; a count given with `--vm.` or in
-`JDK_JAVA_OPTIONS` replaces it.
+`JDK_JAVA_OPTIONS` replaces it. Each of the Graal compiler's threads (the
+host's and Truffle's) has an isolate of its own, of 25-40 MB:
+`--vm.XX:JVMCIThreadsPerNativeLibraryRuntime=2` shares each between two,
+which took about 90 MB off the median benchmark's peak memory and made the
+JIT about 1-2% slower, more on programs that compile a lot (design.md D17,
+"What M14-02 measured"). With no `--vm.Xmx`, the JVM's maximum heap is a
+quarter of the machine's memory, and the serial collector grows its old
+generation towards it rather than collecting it in full: a program that
+promotes a lot of garbage peaks far above what it keeps alive (ecraven's
+`earley`, at 4.6 GB against 2.4 with `--vm.Xmx2g`). A maximum keeps it to
+that, at the risk of running out of memory if the program keeps more.
 
 The JVM's own output (what `--vm.XX:+PrintFlagsFinal`, `--vm.XX:+PrintCompilation`
 and the like print, and a thread dump on SIGQUIT) goes to standard error, never
