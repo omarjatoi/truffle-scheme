@@ -2606,6 +2606,77 @@ pipeline); `docs/benchmarks.md` and `bench/thresholds.json` regenerated on
 the final M14 code; both suites pass in every mode, including through the
 native launcher.
 
+**Exit met** (2026-12-08, at `e070f48`, locally): every task is ticked.
+Memory: M14-01 (#340) recorded in D17 where the launchers' peak RSS goes
+(the machine-sized young generation, a libgraal isolate per compiler
+thread, HotSpot's argument arrays), and M14-02 (#360) measured each
+candidate, interleaved with an A/A pair; none leaves the JIT's first
+iteration and steady state alone, so none became a default (D17 says why;
+docs/usage.md gives a user the isolates' trade), and the median peak RSS
+was JIT 948 → 952 MB and native 195 → 194 on M14-02's branch, 954 and 194
+in the report below. The audits: error messages, D8's form and findings
+(M14-07, #324, #334, #337); an exit's trace (M14-03, #327, a Truffle
+limitation with an inverted reproducer) and stack traces through
+continuations and the prelude (M14-04, #328, #331, #333, #335, #338, #352,
+#353, D8's table); source locations in macro-expanded code (M14-05, #343,
+D13's table) and bindings as writes (M14-06, #348, #349); running out of
+memory (M14-08, #329, #332, #341, #342); unprovided tags (M14-09, #325).
+Fuzzing: the harness's assertions (M14-10, #326), the native mode (M14-11,
+#339), and 60,000 programs in each of `interp`, `compile`, `torture`,
+`torture-owned` and `native` over seeds 1001-1006 (M14-12, #350, #351,
+#356-#359, #361; tests/fuzz/README.md "Campaigns"), their mismatches fixed
+or chibi's departures. Nix packages: M14-13 (#330, #345). M14-14 (#385)
+confirmed or cleared M13's slowdowns. "The final M14 code" is `main` after
+M14-14 (#385), the last M14 merge, with M15's first merges up to #400 (the
+SRFI libraries, loaded only when imported; #371's guard rewind, #372's
+`SString` check, #378's syntax parameters in the expander).
+`bench/thresholds.json` was re-measured on `e070f48` (14 runs, one after
+another; the load rule left out 3, peaks 11.71-12.8; the 11 used peaked at
+7.87-9.74): the geometric mean of the 25 baselines is 1.01 times M13's,
+each 0.96-1.06 of its M13 baseline, `startup` 320.6 → 309.3 ms (0.96) and
+`fib-interpreter` 81.2 → 86.1 (1.06; its runs 80.7-108.7) the furthest;
+before the update, `bench-check` passed against M13's thresholds.
+`docs/benchmarks.md` was regenerated on that code plus the new thresholds
+(its commit, `0beba9513a9c`; M13's options and note, with the native
+launcher built from `e070f48` and copied aside; 85 minutes, 1-minute load
+7.99 at the start, 14.44 at most, 6 at the end; 6 programs' JIT runs and 7
+of their native runs passed 10, marked ‡). Geometric mean ×fastest,
+against M13's report (`docs/benchmarks.md` at `09cf60184b4f`): JIT first
+run 4.05 → 4.01, steady state 1.55 → 1.51, native first run 2.86 → 2.90,
+native steady 1.86 → 1.85, native with startup 3.19 → 3.23; Chez 1.21 →
+1.22. The other implementations' raw times were 1.01 times M13's; ours
+over M13's were JIT first run 0.99, steady 0.98, native first run 1.02,
+native steady 1.00, native with startup 1.02. Eleven programs the report
+put furthest from M13 were run again three times on the same build, JIT
+and native, at a 1-minute load of 3.1-4.8: most were the load or the
+report's single run (`takl`'s JIT first run 1.55 → 0.97 times M13's,
+`fft`'s and `bv2string`'s native first runs 1.50 and 1.36 → 1.04 and
+1.02, `cpstak`'s native steady state 1.24 → 0.98, `sumfp`'s 1.38 → 1.08,
+`array1`'s 1.28 → 0.79, `nucleic`'s 1.22 → 0.88, `simplex`'s JIT steady
+state 1.21 → 1.06, `browse`'s native with startup 1.24 → 0.96), but some
+held against M13's one run: `paraffins`' native first run 1.67 (2.01-2.26
+s, against 1.34; its steady state 0.71, the two swapped), `slatex`'s JIT
+steady state 1.23 (0.73-0.81 s, against 0.63), `bv2string`'s 1.17 (0.044
+s, against 0.038), and `nucleic`'s first runs 1.10 (JIT) and 1.12
+(native); none has had an interleaved A/B, left to M17's follow-ups. The
+worst ratios left, steady ×fastest on the JIT: `pi` 6.9, `compiler` 5.4,
+`cpstak` 5.1, `sboyer` 4.0, `chudnovsky` 4.0; natively: `cpstak` 7.3 (5.8
+in the re-runs), `compiler` 6.8, `sboyer` 4.8, `earley` 4.7, `pi` 4.5.
+Median peak RSS: JIT 948 → 954 MB, native 195 → 194. The interpreter, not
+a target: 44.58 → 44.51 ×fastest, raw times 1.00 times M13's, 53 of 57
+within its 60 s limit, peak RSS 702 → 710 MB. Suites, on
+`e070f48`: `bazel test //...` with `//tests:readme_native`,
+`//tests:conformance_native`, `//tests:space_native`, `//tests:memory_native`,
+`//tests:launcher_vm_native`, `//tests:launcher_native`,
+`//tests:compile_bound_native` and `//tests:srfi_native` passes (1,153
+tests, every conformance section and SRFI's tests interpreted, compiled and
+under both tortures); `//tests:launcher_vm_native` passes for this Mac
+(`--platforms=//bazel/platforms:macos_arm64`); `bazel run //:r7rs -- test`
+with `--compile`, `--torture` and `--torture-owned` passes chibi 1225/1225
+and Larceny 2160/2166 (the six listed exceptions); the native launcher the
+report used (built from `e070f48` on the M3 Max) passes the same both
+interpreted and with `--compile`.
+
 ## M15 · SRFIs
 
 Every final SRFI design.md D21 brings in, except its threads group (M16),
