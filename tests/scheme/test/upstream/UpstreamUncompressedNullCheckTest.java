@@ -133,6 +133,9 @@ public class UpstreamUncompressedNullCheckTest {
             Context.Builder builder = Context.newBuilder(UpstreamLanguage.ID).allowExperimentalOptions(true).option("log.file", log.toString()).out(new ByteArrayOutputStream());
             builder.option("engine.Compilation", "true").option("engine.CompileImmediately", "false").option("engine.BackgroundCompilation", "false");
             builder.option("engine.MultiTier", "false").option("engine.SingleTierCompilationThreshold", "100");
+            // The loop's argument types are speculated on, in every test mode (the compile modes
+            // turn the speculation off: docs/upstream.md, "An argument type only compiled code passes").
+            builder.option("engine.ArgumentTypeSpeculation", "true");
             // A failed compilation is logged, in every test mode (the compile modes throw).
             builder.option("engine.CompilationFailureAction", "Silent").option("engine.TraceCompilation", "true");
             Context context;

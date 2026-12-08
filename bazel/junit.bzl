@@ -32,6 +32,10 @@ _UNIT_MODES = {
         # synchronously, into the same graph before its interpreter reaches the profile
         # (docs/upstream.md, UpstreamRecursiveDeoptCycleTest).
         "-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1",
+        # No argument type speculation: a type only compiled code passes, at a call in a level it
+        # inlined, is never profiled, and every compilation takes the same trap (docs/upstream.md,
+        # UpstreamUnprofiledArgumentTest).
+        "-Dpolyglot.engine.ArgumentTypeSpeculation=false",
         _DETAILED_ASSERTIONS,
     ], "large", []),
     # Torture (the constant option scheme.Torture, design.md D17 "Constant options").

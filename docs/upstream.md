@@ -39,7 +39,7 @@ the bug is there**. It runs with every other unit test in `bazel test //...`, an
 alone with:
 
 ```
-bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest //tests:unit_jit_UpstreamUncompressedNullCheckTest //tests:unit_jit_UpstreamRecursiveDeoptCycleTest
+bazel test //tests:unit_jit_UpstreamAsyncStacksTest //tests:unit_jit_UpstreamAstDepthTest //tests:unit_jit_UpstreamNestedRootSourceTest //tests:unit_jit_UpstreamInterruptTest //tests:unit_jit_UpstreamPreinitializationDeadlockTest //tests:unit_jit_UpstreamContinuationRootTest //tests:unit_jit_UpstreamExitStackTraceTest //tests:unit_jit_UpstreamResumedEntriesTest //tests:unit_jit_UpstreamResumedBreakpointTest //tests:unit_jit_UpstreamResumedOperandTest //tests:unit_jit_UpstreamHoistedNullGuardTest //tests:unit_jit_UpstreamInstrumentedBoundaryTest //tests:unit_jit_UpstreamUnprovidedTagTest //tests:unit_jit_UpstreamOsrSplitDeadlockTest //tests:unit_jit_UpstreamUncheckedReturnProfileTest //tests:unit_jit_UpstreamUncompressedNullCheckTest //tests:unit_jit_UpstreamRecursiveDeoptCycleTest //tests:unit_jit_UpstreamUnprofiledArgumentTest
 ```
 
 When a Truffle upgrade fixes a bug, its test fails. Then remove the
@@ -77,6 +77,7 @@ listener's filter names the tags a test chooses.
 | [A resumed frame's stack operands keep their old tags](#a-resumed-frames-stack-operands-keep-their-old-tags) | `UpstreamResumedOperandTest` | An operand an operation may read unboxed is evaluated into a local before a call that can suspend the frame, or after it (`CodeGenerator.heldOperands`, `src/compiler/scheme/compiler/CodeGenerator.java`) |
 | [A return-type profile set after its callee's compilation](#a-return-type-profile-set-after-its-callees-compilation) | `UpstreamUncheckedReturnProfileTest` | The compile modes run without return-type speculation (`-Dpolyglot.engine.ReturnTypeSpeculation=false`, where they set `engine.OSR=false`) |
 | [A deopt in an inlined level of a recursion, with synchronous compilation](#a-deopt-in-an-inlined-level-of-a-recursion-with-synchronous-compilation) | `UpstreamRecursiveDeoptCycleTest` | The compile modes allow a deopt one repeat (`-Dpolyglot.compiler.DeoptCycleDetectionAllowedRepeats=1`, where they set `engine.OSR=false`) |
+| [An argument type only compiled code passes](#an-argument-type-only-compiled-code-passes) | `UpstreamUnprofiledArgumentTest` | The compile modes run without argument type speculation (`-Dpolyglot.engine.ArgumentTypeSpeculation=false`, where they set `engine.OSR=false`) |
 | [A resumed frame returns to what resumed it](#a-resumed-frame-returns-to-what-resumed-it) (a feature request) | `SteppingTest.aStepOutOfAFrameResumedFromTheHeapStopsInThePrompt` (Scheme) | none: docs/usage.md says to step into from the prompt |
 | [A context exit's stack trace is the Java stack's](#a-context-exits-stack-trace-is-the-java-stacks) (a feature request) | `UpstreamExitStackTraceTest` | none: design.md D8 says an exit's trace leaves out a prompt's pending frames, and `EmbeddingTest.exitsAreLocatedAtTheProgramsCall` asserts each mode's trace, without them under torture |
 
@@ -2292,4 +2293,129 @@ root.getCallTarget().call(10, true);
 The detection could leave out a deopt whose frame state is in an outer inlined level, before a
 call of the compilation's own target, or the call could run the target in the interpreter once
 before compiling it again, when its code was invalidated by a deopt in that same call.
+````
+
+## An argument type only compiled code passes
+
+**Found in** M14-12, by the fuzzer's compile mode (seed 1005, program 5930;
+design.md, "An argument profile only compiled code meets can cycle"); reached
+by a test in M15-10, SRFI 153's `oset-tests.scm` (#419), on 25.6.5.1.
+**Test:** `UpstreamUnprofiledArgumentTest`.
+
+**Upstream status** (checked 2026-12-08): still present on `master`
+(c870815bc7bc), whose `OptimizedCallTarget.profileArguments` and
+`callInlined` are 25.6.5.1's; unreported (no issue or pull request found).
+The issue text is ready to file.
+
+Truffle speculates on a call target's argument types. A call that isn't
+inlined checks its arguments against the target's profile
+(`callDirect` → `profileArguments`), and on a type the profile hasn't seen
+transfers to the interpreter and invalidates the caller's code, expecting the
+interpreter to make the call again and widen the profile. An inlined call
+doesn't profile at all (`callInlined`, "as it is estimated redundant").
+
+- **Expected:** after the trap, the target's profile takes the new type, and
+  the caller, compiled again, passes it without a trap.
+- **Actual:** when the call is in a level the caller inlined, and nothing that
+  level ran before the call had a side effect, the trap's frame state is an
+  outer level's, before its call of that level. The interpreter makes that
+  call again, into the callee's own compiled code, where the target is inlined
+  and its arguments aren't profiled. The profile never takes the type, each
+  compilation of the caller takes the same trap, and Graal gives up ("Deopt
+  taken too many times"), with a repeat allowed too
+  (`compiler.DeoptCycleDetectionAllowedRepeats=1`). In the test, `outer`
+  inlines `inner`, whose call of `outer` isn't inlined
+  (`compiler.InliningRecursionDepth=0`); `inner` inlines `outer`. `inner`
+  passes `outer` a string, which only its compiled code makes: `outer` is
+  compiled 3 times into the same graph, then fails. With
+  `engine.ArgumentTypeSpeculation=false` (the control case), nothing fails.
+- **In Scheme:** a type a procedure is first passed in compiled code, at a
+  call the compilation doesn't inline (an inlining budget, or a recursion,
+  ends inlining there). In the fuzzer's program, `call-with-values` inlined
+  `raise-continuable`, whose call of `%with-handlers` passed `()` where its
+  profile held a pair. In SRFI 153's test, the `(chibi test)` shim's
+  `run-test`, compiled at once, gave up after 73 or 74 of the file's 131
+  tests, at the argument check of a call inlined into it through a
+  trampoline's tail call (`oset=?`, SRFI 146's walks, SRFI 128's `=?` and
+  `<?`).
+- **Our workaround:** the compile modes run without argument type speculation
+  (`-Dpolyglot.engine.ArgumentTypeSpeculation=false`, where they set
+  `engine.OSR=false`; design.md, "An argument profile only compiled code meets
+  can cycle"). With it, `oset-tests.scm` runs to its end compiled. The JIT
+  and the launchers keep it: a target is compiled there after its calls have
+  run in the interpreter, which profiles the types first.
+
+### Issue text
+
+````markdown
+**Title:** An argument type passed only from compiled code is never profiled when the trap's frame state is before an inlined call, and the caller deoptimizes on it after every compilation
+
+**Version:** Truffle 25.6.5.1 (GraalVM CE 25.6.5.1, JDK 25.0.5.1); unchanged on `master` (c870815bc7bc)
+
+`OptimizedCallTarget.profileArguments` transfers to the interpreter and invalidates the caller's
+code when compiled code passes a type the target's argument profile hasn't seen. It relies on the
+interpreter making the call again and widening the profile there. The trap's frame state is the
+last side effect's. When the call is in a level the caller inlined, and that level had none before
+the call, the interpreter goes on in an outer level, before its call of the inlined one. That call
+runs the callee's own compiled code. If the target is inlined there, its arguments aren't profiled
+(`callInlined`), so the profile never takes the type. The caller is compiled again into the same
+graph and takes the same trap, every time: "Deopt taken too many times", even with
+`compiler.DeoptCycleDetectionAllowedRepeats=1`.
+
+Reproducer (options: `engine.CompileImmediately=true`, `engine.BackgroundCompilation=false`,
+`compiler.InliningRecursionDepth=0`, `compiler.DeoptCycleDetectionThreshold=0`,
+`engine.TraceCompilation=true`):
+
+```java
+static final class OuterRoot extends RootNode {
+    @Child DirectCallNode inner;
+
+    OuterRoot(TruffleLanguage<?> language) {
+        super(language);
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        Object[] arguments = frame.getArguments();
+        return inner.call(arguments[0], arguments[1]);
+    }
+}
+
+static final class InnerRoot extends RootNode {
+    @Child DirectCallNode outer;
+
+    InnerRoot(TruffleLanguage<?> language) {
+        super(language);
+    }
+
+    @Override
+    public Object execute(VirtualFrame frame) {
+        Object[] arguments = frame.getArguments();
+        int n = (Integer) arguments[0];
+        Object v = arguments[1];
+        if (n == 0) {
+            return v;
+        }
+        return outer.call(n - 1, v instanceof Integer i && i < 0 ? "negative" : v);
+    }
+}
+
+OuterRoot outer = new OuterRoot(language);
+InnerRoot inner = new InnerRoot(language);
+outer.inner = outer.insert(DirectCallNode.create(inner.getCallTarget()));
+inner.outer = inner.insert(DirectCallNode.create(outer.getCallTarget()));
+inner.getCallTarget().call(0, "s");     // inner's profile sees a string
+for (int i = 0; i < 5; i++) {
+    outer.getCallTarget().call(1, 5);   // outer's sees integers
+}
+for (int i = 0; i < 10; i++) {
+    outer.getCallTarget().call(1, -5);  // outer's compiled code passes outer a string
+}
+// The log has "opt failed ... outer ... Deopt taken too many times".
+// With engine.ArgumentTypeSpeculation=false, nothing fails.
+```
+
+The trap could widen the profile before it transfers to the interpreter (behind a boundary,
+whose state is then the call's own level), or `callInlined` could profile a target's arguments
+when the target has a profile.
 ````
