@@ -5730,7 +5730,8 @@ Each entry: the decision, why, and what was rejected.
       iteration, the compiled ones too (its collections come as often in
       the third as in the first), and `primes`' 1.8 GB in pairs (1.1 GB,
       the program's lists), `Object[]` (0.36) and `Long` (0.23). Why compiled code on HotSpot keeps the argument arrays that
-      the native image's doesn't wasn't found here.
+      the native image's doesn't wasn't found here (M14-02 found it: the
+      native image's calling convention, below).
     - *The old generation: the program's, and without a maximum the serial
       collector's growth.* At `-Xmx2g` the old generation holds what the
       program keeps alive and what earlier iterations promoted, and a full
@@ -5806,6 +5807,144 @@ Each entry: the decision, why, and what was rejected.
        together. On the native launcher, its compilation isolate (31-140
        MB) is the counterpart of item 2, and its heap's growth without a
        maximum of item 4.
+  - *What M14-02 measured, and why none of it is the default.* Each
+    candidate as a JVM option (or a launcher option) of the report's JVM
+    (`-Xmx2g`, no AOT cache, the launcher's own options), on all 57 of
+    ecraven's programs at the report's counts, 3 iterations in one process
+    (`bench/postlude.scm`, as the report runs them), in a rotating order with
+    an A/A pair (the default twice); built at `9953889` (#355, M13's exit),
+    on the report's machine (Apple M3 Max, 16 cores, 128 GB) shared with
+    other agents. Every run started at a 1-minute load of 10 or less and ran
+    again if the load passed 10 while it ran (the load was 3.1 to 10.0).
+    Geometric means over the programs of the ratio of the medians to the
+    default's: the first iteration, the steady state (the best of the later
+    two), the process's wall time and peak RSS; and the median over the
+    programs of the median peak RSS, the report's measure (MB):
+
+    | | Rounds | First iteration | Steady state | Whole process | Peak RSS | Median peak RSS |
+    |---|--:|--:|--:|--:|--:|--:|
+    | The default | 3 | 1 | 1 | 1 | 1 | 946 |
+    | The default again (A/A) | 3 | 1.000 | 0.997 | 0.997 | 1.003 | 947 |
+    | `-XX:JVMCIThreadsPerNativeLibraryRuntime=2` | 3 | 1.010 | 1.017 | 1.003 | 0.892 | 860 |
+    | `-XX:JVMCIThreadsPerNativeLibraryRuntime=3` | 3 | 1.020 | 1.026 | 1.012 | 0.857 | 822 |
+    | `-XX:JVMCIThreadsPerNativeLibraryRuntime=4` | 1 | 1.045 | 1.044 | 1.038 | 0.820 | 790 |
+    | `--engine.CompilerThreads=3` | 1 | 1.024 | 1.037 | 1.028 | 0.878 | 841 |
+    | `-Xmn256m` | 1 | 1.050 | 1.072 | 1.050 | 0.736 | 621 |
+
+    (Three rounds for the defaults and the two closest candidates; the
+    others were left after one, each slower in it than the closest were.)
+    The rule for a launcher default is that the JIT's first iteration and
+    steady state don't pay for it (the preamble: the JIT and the native
+    image come first), and every candidate pays:
+    1. *Fewer libgraal isolates* save what M14-01 estimated, 86 to 156 MB of
+       the median program's peak, and cost compilation's throughput. With
+       two threads to an isolate, the cost is small on average and
+       consistent: the first iteration 1.011, 1.004 and 1.001 times in the
+       three rounds (the A/A pair's 1.002, 0.994 and 0.993), the steady state
+       1.015, 1.004 and 1.016 (1.000, 0.991, 0.997). It falls on the programs
+       that compile the most: on 16 of them (`slatex`, `compiler`, `matrix`,
+       `nucleic`, `dynamic`, `maze`, `chudnovsky`, `parsing`, `scheme`,
+       `peval`, `conform`, `simplex`, `quicksort`, `sum1`, and `primes` and
+       `ctak` for the memory; 2 more rounds), the first iteration 1.074 times
+       (the A/A pair 1.016) and the steady state 1.032 (0.992): `slatex` 1.14
+       to 1.23, `chudnovsky` 1.21, `parsing` 1.23 first. Neither giving
+       the shared isolates more threads (`--engine.CompilerThreads=8` with
+       it: 1.048 and 1.020 on those programs, peak RSS 0.919) nor a larger
+       eden in each (`-Djdk.graal.internal.ExpectedEdenSize=32m` with it:
+       1.056 and 1.057) won the time back. Fewer Truffle compiler threads
+       (`--engine.CompilerThreads=3` of 6) save about as much and cost more; one
+       fewer host compiler thread (`-XX:CICompilerCount=3`) saved 3% of the
+       peak and cost 7% on those 16 programs (`sum1`'s steady state 2.5
+       times). A hello-world program (`bazel-bin/scheme`'s `java` command
+       with the AOT cache, 31 interleaved runs, the medians, load 8.9-9.2)
+       starts in 127-128 ms and 135 MB with three or four threads to an isolate,
+       against 130 ms and 168 MB: start-up would gain, but it isn't what
+       the rule protects. So the launcher leaves libgraal's default (an
+       isolate a thread), and `--vm.XX:JVMCIThreadsPerNativeLibraryRuntime=2`
+       is a user's choice of about 90 MB for about 1-2% of the JIT's speed
+       (docs/usage.md).
+    2. *A smaller young generation* saves the most and is still rejected
+       ("Rejected", below), with new evidence on the policies that might have
+       spared `paraffins`. `-Xmn256m` takes the median program's peak from 946
+       MB to 621, but `paraffins`' steady state is 3.84 times, `simplex`'s
+       1.92, `ack`'s 1.36, `mperm`'s 1.24, and `paraffins` and `mperm` peak
+       higher (2.0 GB against 1.5, 2.3 against 2.0: with `-Xmx2g`
+       the old generation fills with what a young collection promoted
+       before a full collection empties it). One run each of `paraffins`,
+       `primes` and `mperm` (load 4.6-7.6): `-Xmn128m` makes `primes`' steady
+       state 1.13 times (it peaks at 508 MB against 948), and promoting
+       after one young collection (`-XX:MaxTenuringThreshold=0` or `1`) takes
+       that back (0.084 and 0.081 s against 0.088), but not `paraffins`'
+       (0.59-0.76 s against 0.24, at 128 or 256 MB) or `mperm`'s (0.65-0.76
+       against 0.56). Starting the heap small so that the young generation
+       grows with it at each full collection (`-Xms384m`, also with
+       `-XX:MinHeapFreeRatio=70 -XX:MaxHeapFreeRatio=90`): `paraffins` 0.76
+       and 1.56 s in its later iterations, `mperm` 0.82-1.19. The serial
+       collector sizes its young generation only at a full collection, from
+       the old generation's size, so no setting of it fits both kinds of
+       program: one that allocates fast and keeps little (most of them, the
+       median) wants a small one, and one whose data lives for an iteration
+       (`paraffins`' radicals) a young generation that holds it. The other
+       collectors resize theirs as they go, and are slower ("The collector",
+       above).
+    3. *The JIT's argument arrays* are HotSpot's, not ours. `fib`'s
+       allocation (JFR's samples, `-Xmx2g`, 3 iterations: 7.48 GB, 7.39 of
+       it `Object[]`) is the argument array of a call that Truffle doesn't
+       inline: `fib`'s compilation inlines it into itself to a depth of 2
+       and cuts the 8 calls below (`--compiler.TraceInlining`: 6 inlined, 8
+       not), which call the compiled `fib` with its arguments. On HotSpot
+       that call passes the array (`OptimizedCallTarget.callBoundary(Object[])`),
+       so each allocates it: its final graph (`-Djdk.graal.PrintBackendCFG`)
+       has 8 calls and 8 array allocations' slow paths. The native image's
+       compilation of the same `fib`, with the same inlining, calls
+       `SubstrateOptimizedCallTarget.compiledEntryReturnLong` with the
+       arguments themselves (the procedure and a `long`), its array virtual
+       and never allocated: SubstrateVM's own calling convention for
+       compiled Truffle calls, which HotSpot's Truffle runtime doesn't have.
+       So it allocates 23 MB in all and never collects
+       (`--vm.XX:+PrintGCSummary`), and runs in 0.35 s against the JIT's
+       0.61. Nothing in the language makes the difference; a call that
+       Truffle inlines allocates nothing on either.
+    4. *A bound on the heap's growth without a maximum* has no mechanism in
+       the serial collector. A young collection promotes into the old
+       generation as long as its free space and what it hasn't committed yet
+       hold what it expects to promote, so it grows it rather than collecting
+       it in full, up to the maximum. `-XX:SoftMaxHeapSize=2g` (which only
+       some collectors read) and `-XX:MinHeapFreeRatio=10
+       -XX:MaxHeapFreeRatio=20` (the sizing after a full collection) change
+       nothing: `earley` peaks at 4.56
+       and 4.64 GB against 4.59 with no `-Xmx`, `mperm` at 2.67 and 2.65
+       against 2.66, where `-Xmx2g` gives 2.43 and 2.00 (one run each, load
+       8.9-9.5). G1 with the same soft maximum peaked at 9.2 GB on
+       `earley`. So the bound left is a default maximum heap, rejected below:
+       a user whose program grows sets `--vm.Xmx` (docs/usage.md).
+    5. *The collector for large heaps (M12-04)*: neither launcher chooses
+       one itself. Which is faster depends on how much the program keeps
+       alive, which the launcher can't know before it runs: G1 makes
+       `nboyer` faster on the JVM and most programs slower (M8-05, M11-10,
+       "The collector", above), and `BySpaceAndTime` makes the native
+       launcher's large heaps faster and smaller but costs a program that
+       allocates moderately 130 to 300 MB ("The native image's collector",
+       below). Each stays an option docs/usage.md names.
+    6. *The native launcher* has one compilation isolate for all its
+       compiler threads (`CompileInIsolates`), so item 1's counterpart is
+       fewer Truffle compiler threads, which it was measured with, the
+       report's way (its `--vm.Xmx2g --vm.XX:+PrintGC`), interleaved with
+       an A/A pair, 3 rounds, load 2.9-9.8: `--engine.CompilerThreads=3`
+       (of 6) takes its median peak RSS from 191 MB to 184 (the A/A pair
+       195), its peak RSS 0.865 times on the geometric mean, and makes its
+       first iteration 1.014 times and steady state 1.026 (the A/A pair
+       0.991 and 0.996; `nucleic` 1.47, `simplex` 1.27, `matrix` 1.23
+       first), in each round. Rejected too. Item 2's counterpart,
+       `BySpaceAndTime`, and item 4's, its heap's growth without a
+       maximum, were measured at M12-04 and M13 ("The native image's
+       collector" and "Not changed: the collector", below).
+
+    So the report's median peak RSS stays where M13's exit left it: 948 MB
+    for the JIT and 195 for the native launcher before (`docs/benchmarks.md`
+    at #355), 952 and 194 after (`bench-report --implementations jit,native
+    --scale 0.1`, its memory table, on the same machine at a load of 3.1 to
+    7.3, the launchers unchanged).
   - *Compiler threads.* `-XX:CICompilerCount=4` where the JVM would start
     more (16 processors or more; it starts 3 with 4 to 7, and 4 with 8 to
     15): fewer libgraal isolates, and fewer host compilations competing with
@@ -6011,7 +6150,8 @@ Each entry: the decision, why, and what was rejected.
     promoted instead of dying in a young generation that holds them),
     `earley` 1.2, `gcbench` 1.1. The serial collector sizes its young
     generation only at a full collection, so a small one stays small.
-    A default maximum heap: the JVM's (a quarter of the memory) only
+    (Re-measured on all 57 programs, with other tenuring and sizing
+    policies, at M14-02: above.) A default maximum heap: the JVM's (a quarter of the memory) only
     bounds the heap, and what a program touches is the young generation;
     a lower one would fail programs that keep a lot alive (`earley`, 1.1
     GB). `-XX:TieredStopAtLevel=1` (no host compilation by libgraal):

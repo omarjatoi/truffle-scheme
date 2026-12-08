@@ -2348,7 +2348,7 @@ measurements don't run on this machine while a benchmark measures.
     ours or the JVM's sizing; and the candidates for M14-02 listed with
     what each would save, measured or estimated from those numbers. No code
     changes are needed.
-- [ ] **M14-02 · Cutting the JIT launcher's memory**
+- [x] **M14-02 · Cutting the JIT launcher's memory**
   - Depends on M14-01. Candidates, each with what GraalVM offers first:
     fewer libgraal isolates or Truffle compiler threads
     (`--engine.CompilerThreads`, `-XX:JVMCIThreadsPerNativeLibraryRuntime`),
