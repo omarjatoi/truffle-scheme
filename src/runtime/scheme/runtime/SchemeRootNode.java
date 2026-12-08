@@ -818,11 +818,15 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
      * call site or a trampoline about to call with them. Only from the interpreter: a compiled
      * caller's frame doesn't keep what it no longer uses, and storing the array would make it escape
      * where it can otherwise stay virtual (on {@code fib}, the store made every call allocate its
-     * array: 2.4 times slower).
+     * array: 2.4 times slower). A call with no arguments hands nothing over, and lets go of what an
+     * earlier call left: its array holds only the procedure, which a prologue doesn't clear, and a
+     * procedure with no parameters has no prologue that takes an array back
+     * ({@code ReleaseArguments}), so the array would keep the procedure, and what it closes over,
+     * until the next interpreted call (SRFI 45's leak test 7 compiled at once, M15-05).
      */
     static void handOffArguments(SchemeContext context, Object[] arguments) {
         if (CompilerDirectives.inInterpreter()) {
-            context.callArguments = arguments;
+            context.callArguments = arguments.length > 1 ? arguments : null;
         }
     }
 

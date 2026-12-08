@@ -239,15 +239,14 @@ space_test(
 )
 
 # M15-05: SRFI 45's leak tests through (srfi 45), each a million promises long, under a heap that
-# would overflow were they kept (a lazy that is delay of force does), interpreted and with the JIT.
-# Not compiled at once: there, with OSR off, leak test 7 after 1, 3, 4 and 6 keeps what it forces
-# (out of memory at 128 MB), the M15-05 PR's follow-up.
+# would overflow were they kept (a lazy that is delay of force does), in every mode.
 space_test(
     name = "space_srfi_45_leaks",
     src = "space/srfi-45-leaks.scm",
     expect = "done,done,1000000,1000000,1000000,1000000,900000",
     limits = "-Xss256k -Xmx32m",
     module = "//:launcher_module",
+    all_modes = True,
 )
 
 # 1M-deep non-tail recursions through `apply`, and through `apply`, `map`, `call-with-values`,

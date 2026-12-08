@@ -816,7 +816,12 @@ follow it or deviate, with the decision below that says why.
     locals. Compiled code works on a copy of the array (Truffle's argument type
     profile), so an interpreted call site or trampoline also hands the array
     over in `SchemeContext.callArguments`, and a compiled prologue clears that
-    one too if its arguments were copied from it. Only the prologue at the
+    one too if its arguments were copied from it. A call with no arguments
+    hands nothing over, and clears what an earlier call left: its array
+    holds only the procedure, and a procedure with no parameters has no
+    `ReleaseArguments` to take it back, so the array kept a thunk, and the
+    stream it closed over, while compiled code ran (SRFI 45's leak test 7,
+    compiled at once, M15-05). Only the prologue at the
     root of a compilation does (`CompilerDirectives.inCompilationRoot()`): an
     interpreted call enters compiled code there, and a prologue inlined into
     compiled code was called from compiled code. Checking the hand-off in every

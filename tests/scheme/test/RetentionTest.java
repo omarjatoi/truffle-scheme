@@ -97,6 +97,34 @@ public class RetentionTest {
         }
     }
 
+    /**
+     * M15-05: a call of a procedure with no parameters leaves nothing of it with the runtime once
+     * it has returned. An interpreted call hands its argument array over to the callee's compiled
+     * prologue ({@code SchemeContext.callArguments}, design.md "Tail calls keep nothing alive"),
+     * which takes it back as it clears the arguments; a procedure with no parameters has none to
+     * clear, so its prologue never took the array back, and the procedure stayed in the context
+     * until the next interpreted call. SRFI 45's leak test 7 compiled at once ran out of a 128 MB
+     * heap so: the thunk of the promise it had forced kept the stream's head. Interpreted, as here,
+     * the callee's prologue doesn't take an array back either.
+     */
+    @Test
+    public void aProcedureWithNoParametersIsntKeptOnceItHasReturned() {
+        try (Context context = Context.newBuilder(SCHEME).allowExperimentalOptions(true).option("engine.Compilation", "false").option("engine.WarnInterpreterOnly", "false").build()) {
+            context.eval(SCHEME, """
+                            (import (scheme base))
+                            (define (make) (let ((s (string->symbol "m15-05-thunk"))) (lambda () s)))
+                            (define (run) ((make)) #f)
+                            (run)
+                            """);
+            context.enter();
+            try {
+                assertCollected(new WeakReference<>(SchemeContext.get(null).symbols.intern("m15-05-thunk")));
+            } finally {
+                context.leave();
+            }
+        }
+    }
+
     /** Collects garbage until {@code ref} is cleared, or fails. */
     static void assertCollected(WeakReference<?> ref) {
         for (int i = 0; i < 50 && ref.get() != null; i++) {
