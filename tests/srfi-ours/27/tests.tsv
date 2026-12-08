@@ -1,0 +1,4 @@
+# SRFI 27: its repository's test, the sample's conftest.scm, written for a top level, run by ours
+# (counted by its end); and ours, for what conftest.scm doesn't check (tests/srfi-ours/README.md).
+file	conftest.scm	r7rs-program	1
+file	mrg32k3a.scm	r7rs-program	67
