@@ -8729,6 +8729,106 @@ build on the same value):
   boxes would print as records. *Rejected:* SRFI 111's sample, a record of
   one value, beside 195's: the two SRFIs' bindings must be the same.
 
+**Homogeneous numeric vectors** (M15-37: SRFI 160, and 4 over it; 66, 74,
+178, 207, 231, 63, 47, 274 and M15-72's reader build on them):
+
+- *A `u8vector` is a bytevector*, `SBytevector`, as SRFI 160 asks of an
+  R7RS system ("should use the same datatype for bytevectors and for
+  u8vectors"), printed `#u8(...)` as it is already. `(srfi 160 u8)`
+  re-exports R7RS's procedures where they mean the same (`make-u8vector`
+  is `make-bytevector`, `u8vector-ref` is `bytevector-u8-ref`, and
+  `u8vector`, `u8vector?`, `-length`, `-set!`, `-copy`, `-copy!`,
+  `-append`), so importing it with `(scheme base)` is one binding of each
+  (D7), and the rest are 160's over bytevectors.
+- *One Java value for the other eleven*, `SNumericVector` among the
+  runtime's values: a type tag and a Java primitive array, one class for
+  every type, so the printer, `equal?`, interop and the allocation reporter
+  have one case each. The types are disjoint from each other and from
+  every other type (SRFI 160): `vector?` and `bytevector?` are false of
+  them.
+
+  | Type | Storage | An element is |
+  |---|---|---|
+  | `s8`, `s16`, `s32`, `s64` | `byte[]`, `short[]`, `int[]`, `long[]` | a fixnum |
+  | `u16`, `u32` | `char[]`, `int[]` (read as unsigned) | a fixnum |
+  | `u64` | `long[]` (read as unsigned) | a fixnum, a bignum from 2^63 |
+  | `f32`, `f64` | `float[]`, `double[]` | a flonum (an `f32`'s float's value, exactly) |
+  | `c64`, `c128` | `float[]`, `double[]`, two per element | a non-real complex number with flonum parts, `1.0+0.0i` for a real part alone, as chibi gives it |
+
+- *Valid elements only.* SRFI 160 (and 4): "It is an error to try to use a
+  constructor or mutator to set an element to an invalid value", an
+  integer vector's being an exact integer in its range, a float vector's
+  an inexact real, a complex vector's an inexact number. The check is a
+  compare or two, so a constructor, a mutator, `vector->@vector`,
+  `list->@vector` and interop's writes raise an error on an invalid value,
+  never clamping, wrapping or converting it (above, "*It is an error*"):
+  `(s8vector 200)`, `(u64vector -1)` and `(f64vector 1)` are errors, the
+  last where chibi converts 1 to 1.0. An `f32` (and a `c64`'s part) takes
+  any flonum and rounds it to the nearest float, a float's conversion,
+  so 1e40 becomes `+inf.0`, as chibi does. `make-@vector` without a fill
+  fills with zeros.
+- *Mutable, a literal immutable.* The value carries an immutability flag,
+  as `SBytevector` does, for M15-72's literals; a mutator raises an error
+  on an immutable one.
+- *Printed* in SRFI 160's external representation, `#s16(1 2 3)`,
+  `#f32(0.10000000149011612)`, `#c64(1.0+2.0i)`, by `write` and `display`
+  alike, each element as `write` prints the number; M15-72's reader reads
+  it back. `write-@vector` is `write`.
+- *`equal?`* (D9's walk): two of one type and length whose elements are
+  `eqv?` (flonums by their bits, as `eqv?` compares them), as bytevectors
+  are compared; `(equal? (s16vector 1) (u16vector 1))` is false. `eq?` and
+  `eqv?` are identity. `equal?`'s hash follows it: `default-hash`'s leaf
+  hash (SRFI 128, and so SRFI 125's `equal?` tables) hashes the type and
+  the elements, as it hashes a bytevector's, rather than taking the value
+  for one that `equal?` compares by identity. That one case in
+  `SrfiHashPrimitives` is the task's, as the change to `equal?` that
+  makes it needed.
+- *Interop*: an array of numbers, as a bytevector is, its elements read
+  as the Scheme numbers they are and written as `@vector-set!` checks
+  them (an invalid one is an `UnsupportedTypeException`), read-only when
+  immutable; its meta object is named after its predicate (`s16vector`).
+- *Java leaves, per type.* Each type's `make-@vector`, `@vector`,
+  `@vector?`, `-length`, `-ref`, `-set!`, `->list`, `list->@vector`,
+  `-copy`, `-copy!`, `-fill!`, `-append`, `->vector`, `vector->@vector`
+  and `@?` is a primitive, `%srfi-160-<name>` with the type in the name
+  (`%srfi-160-s16vector-ref`), so a message names the procedure the
+  program called; the `u8` ones R7RS hasn't are too (`->list`,
+  `list->`, `-fill!`, `->vector`, `vector->`, `u8?`). That is 171
+  primitives, made from a table of operations and types, not an enum
+  constant each: a primitive's factory is one small class that holds its
+  operation and type, so still no lambda per primitive (D17). A node holds
+  its type in a final field and switches on it as an `int`, which partial
+  evaluation folds, so `s16vector-ref` in a compiled loop is a class
+  check, a compare of the tag, an index check and a `short[]` load. Its
+  storage is fixed by the primitive, so there is nothing to specialize
+  on: one node, not a `@Specialization` per storage as `vector-ref`'s.
+  The bulk operations copy with `System.arraycopy` (overlapping ranges as
+  if through a temporary, as R7RS's `vector-copy!`).
+- *The rest is the sample's Scheme*, `at-impl.scm`, ported once:
+  written over `%hvector-ref`-style names, which each type's library,
+  `(srfi 160 <type>)`, binds by renaming its primitives on import, then
+  includes the file and exports its definitions renamed with the type
+  (sed's expansion in the sample, by renames here, so one file, not
+  twelve). `(srfi 160 base)` is renames only. `(srfi 4)` re-exports
+  `(srfi 160 base)`'s ten SRFI 4 types' eight procedures (its
+  `@vector->list` takes 160's optional range, which 4's calls don't
+  pass).
+- *Not here, M15-72's*: reading `#s8(...)`, literals' self-evaluation,
+  `syntax-rules`' `equal?` on a literal one, and the prelude image's
+  constants (no prelude library has one).
+- *Rejected:* `SVector`'s storage strategies with a tag. Every vector
+  primitive would have to refuse them, and a strategy generalizes on a
+  store where these must refuse one. *Rejected:* records over
+  bytevectors, the sample's way for `c64` and `c128` and SRFI 14's for
+  char-sets: a record's field load and a byte order's conversion on every
+  access, `#<record c64vector>` printed and `equal?` by identity, where
+  SRFI 160 has a printed form and plan.md asks for both. *Rejected:* a
+  class per type: the same compiled code, eleven copies of the interop
+  exports and of the printer's and `equal?`'s cases. *Rejected:* one
+  primitive per operation for every type, checking the type in Scheme: a
+  call more per access, and messages that name a primitive the program
+  didn't call.
+
 **Decisions a task needs first**, each in a design PR of its own
 (AGENTS.md "Read first"):
 
