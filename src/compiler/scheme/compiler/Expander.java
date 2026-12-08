@@ -2,6 +2,7 @@ package scheme.compiler;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -65,6 +66,11 @@ import scheme.runtime.value.SymbolTable;
  * <p>SRFI 188's splicing forms, in a body or at the top level, splice their forms there with a
  * fresh scope that the definitions among them drop, as a use-site scope; SRFI 212's {@code alias}
  * binds an identifier to the binding another resolves to (design.md D3).
+ *
+ * <p>SRFI 147's {@code define-syntax}, {@code let-syntax} and {@code letrec-syntax} reduce their
+ * transformer spec first: its macro uses are expanded until it is a {@code syntax-rules}, a keyword
+ * (bound to the same binding) or a {@code (begin definition ... spec)}, whose definitions are
+ * spliced as a body's or the top level's ({@link SyntaxDefinition}, design.md D3).
  *
  * <p>No Java recursion proportional to nesting depth (AGENTS.md rule 4): a work loop drives frames,
  * one per form being expanded, and macro uses expand in a loop.
@@ -314,6 +320,9 @@ public final class Expander {
     /** Expands one macro use (Flatt 2016): flip a fresh introduction scope on the use and on the result. */
     @TruffleBoundary
     private Object expandMacro(Macro macro, Object form, Scope useSite) {
+        if (macro.transformer() == null) {
+            throw syntax("letrec-syntax keyword used before its transformer is defined", form);
+        }
         Scope intro = Scope.introduction();
         ScopeSet adds = useSite == null ? ScopeSet.EMPTY : ScopeSet.EMPTY.add(useSite);
         Object input = Syntax.adjust(form, adds, ScopeSet.EMPTY.add(intro));
@@ -398,14 +407,30 @@ public final class Expander {
     private static List<Object> addScope(List<Object> forms, Scope scope) {
         List<Object> result = new ArrayList<>(forms.size());
         for (Object form : forms) {
-            result.add(Syntax.addScope(form, scope));
+            result.add(scoped(form, scope));
         }
         return result;
+    }
+
+    /** The form with the scope added: syntax, or one of SRFI 147's records, whose syntax gets it. */
+    private static Object scoped(Object form, Scope scope) {
+        if (form instanceof SyntaxDefinition d) {
+            return new SyntaxDefinition(d.id() == null ? null : Syntax.addScope(d.id(), scope), Syntax.addScope(d.spec(), scope), d.form(), d.slots(), d.index());
+        }
+        if (form instanceof SyntaxBody b) {
+            return new SyntaxBody(addScope(b.keywords(), scope), b.bindings(), addScope(b.body(), scope), b.form());
+        }
+        if (form instanceof Placeholders p) {
+            return new Placeholders(addScope(p.keywords(), scope));
+        }
+        return Syntax.addScope(form, scope);
     }
 
     /** Binding identifiers already bound in one binding form, to reject duplicates. */
     private final class Binder {
         final List<Object> bound = new ArrayList<>();
+        /** What the identifiers are bound to, by identity: a body's macros get use-site scopes. */
+        final Set<Object> bindings = Collections.newSetFromMap(new IdentityHashMap<>());
 
         /** Checks that the identifier is one, and isn't bound here already. */
         SSymbol check(Object id, Object form, String what) {
@@ -439,6 +464,16 @@ public final class Expander {
         void alias(Object id, Object binding, Object form, String what) {
             add(id, form, what);
             local.bind(symbol(id), scopes(id), binding);
+            bindings.add(binding);
+        }
+
+        /**
+         * A use-site scope for a use, in the body this binds in, of a keyword bound to
+         * {@code binding}: a fresh scope if this binds it, else null. As Racket's expander adds
+         * one (Flatt 2016): only a macro defined in the same definition context can need it.
+         */
+        Scope useSite(Object binding) {
+            return bindings.contains(binding) ? new Scope() : null;
         }
     }
 
@@ -546,6 +581,123 @@ public final class Expander {
             throw syntax(c.shown + " takes a keyword and a transformer", form);
         }
         return new Object[]{f.get(1), f.get(2)};
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Custom macro transformers (SRFI 147, design.md D3)
+
+    /**
+     * A keyword to bind to a transformer spec once the spec is reduced, in a body's or the top
+     * level's first pass: SRFI 147's {@code define-syntax}, or a binding of its {@code let-syntax} or
+     * {@code letrec-syntax}. With {@code slots}, a {@code let-syntax}'s: the binding goes in
+     * {@code slots[index]}, for its {@link SyntaxBody} to bind, instead of binding {@code id}.
+     */
+    private record SyntaxDefinition(Object id, Object spec, Object form, Object[] slots, int index) {
+    }
+
+    /**
+     * SRFI 147's {@code let-syntax}'s or {@code letrec-syntax}'s own body, an expression of the
+     * body their transformer specs' definitions go in: {@code let-syntax}'s binds its keywords to
+     * {@code bindings} with a fresh scope first.
+     */
+    private record SyntaxBody(List<Object> keywords, Object[] bindings, List<Object> body, Object form) {
+    }
+
+    /** SRFI 147's {@code letrec-syntax}'s keywords, bound to placeholders before any spec is reduced. */
+    private record Placeholders(List<Object> keywords) {
+    }
+
+    /** (define-syntax keyword spec) of SRFI 147, as a {@link SyntaxDefinition}. */
+    private SyntaxDefinition parseCustomDefineSyntax(Object form) {
+        Object[] def = parseDefineSyntax(form, CoreForm.CUSTOM_DEFINE_SYNTAX);
+        return new SyntaxDefinition(def[0], def[1], form, null, 0);
+    }
+
+    /** The macro a transformer spec's head keyword is bound to, if the spec is a macro use. */
+    private Macro specMacro(Object spec) {
+        return macroOf(headBinding(spec));
+    }
+
+    /**
+     * A reduced spec {@code (begin definition ... spec)}: its definitions, then the definition of
+     * the keyword to its last spec, to splice where {@code def} was; null for any other spec.
+     */
+    private List<Object> spliceSpec(Object spec, SyntaxDefinition def) {
+        if (headBinding(spec) != CoreForm.BEGIN) {
+            return null;
+        }
+        List<Object> f = list(spec);
+        if (f.size() < 2) {
+            throw syntax("a transformer spec's begin needs a transformer spec after its definitions", spec);
+        }
+        List<Object> forms = new ArrayList<>(f.subList(1, f.size() - 1));
+        forms.add(new SyntaxDefinition(def.id(), f.get(f.size() - 1), def.form(), def.slots(), def.index()));
+        return forms;
+    }
+
+    /**
+     * What a reduced transformer spec binds its keyword to (SRFI 147): a macro for a
+     * {@code syntax-rules}, or a keyword's binding, whatever its kind; anything else is a syntax
+     * error.
+     */
+    private Object keywordBinding(Object spec) {
+        Object head = headBinding(spec);
+        if (head == CoreForm.SYNTAX_RULES) {
+            return new Macro(new SyntaxRules(spec, this, ellipsis, underscore));
+        }
+        if (head == CoreForm.SYNTAX_ERROR) {
+            throw syntaxErrorForm(list(spec), spec);
+        }
+        if (isIdentifier(spec)) {
+            Object binding = resolve(spec);
+            if (binding instanceof Macro m && m.transformer() == null) {
+                throw syntax("letrec-syntax keyword used before its transformer is defined", spec);
+            }
+            if (binding instanceof Macro || binding instanceof SyntaxParameter || binding instanceof AuxiliarySyntax || binding instanceof CoreForm) {
+                return binding;
+            }
+        }
+        throw syntax("not a transformer", spec);
+    }
+
+    /**
+     * (let-syntax ((keyword spec) ...) body ...) and letrec-syntax of SRFI 147: a body for their
+     * specs' definitions. let-syntax's reduces each spec, between the form's outer scope and its
+     * keywords', and its {@link SyntaxBody} binds the keywords; letrec-syntax's binds each keyword
+     * to a placeholder, then defines it in turn, then has its body.
+     */
+    private Frame customLetSyntax(List<Object> f, Object form, Lambda lambda, CoreForm c) {
+        if (f.size() < 3) {
+            throw syntax(c.shown + " needs bindings and a body", form);
+        }
+        Binder binder = new Binder();
+        List<Object> keywords = new ArrayList<>();
+        List<Object> specs = new ArrayList<>();
+        for (Object binding : list(f.get(1))) {
+            List<Object> b = list(binding);
+            if (b.size() != 2 || !isIdentifier(b.get(0))) {
+                throw syntax("invalid syntax binding", binding);
+            }
+            binder.add(b.get(0), form, "keyword");
+            keywords.add(b.get(0));
+            specs.add(b.get(1));
+        }
+        List<Object> body = f.subList(2, f.size());
+        List<Object> items = new ArrayList<>();
+        if (c == CoreForm.CUSTOM_LETREC_SYNTAX) {
+            items.add(new Placeholders(keywords));
+            for (int i = 0; i < keywords.size(); i++) {
+                items.add(new SyntaxDefinition(keywords.get(i), specs.get(i), form, null, 0));
+            }
+            items.add(new SyntaxBody(List.of(), null, body, form));
+        } else {
+            Object[] bindings = new Object[keywords.size()];
+            for (int i = 0; i < keywords.size(); i++) {
+                items.add(new SyntaxDefinition(null, specs.get(i), form, bindings, i));
+            }
+            items.add(new SyntaxBody(keywords, bindings, body, form));
+        }
+        return new BodyFrame(items, lambda, form);
     }
 
     // ------------------------------------------------------------------------------------------
@@ -982,6 +1134,18 @@ public final class Expander {
         if (step.form() instanceof LambdaSpec spec) {
             return new LambdaFrame(spec.formals(), spec.body(), lambda, step.name(), spec.form());
         }
+        if (step.form() instanceof SyntaxBody b) {
+            List<Object> body = b.body();
+            if (!b.keywords().isEmpty()) {
+                Scope inner = new Scope();
+                for (int i = 0; i < b.keywords().size(); i++) {
+                    Object keyword = Syntax.addScope(b.keywords().get(i), inner);
+                    local.bind(symbol(keyword), scopes(keyword), b.bindings()[i]);
+                }
+                body = addScope(body, inner);
+            }
+            return new BodyFrame(body, lambda, b.form());
+        }
         Object form = step.form();
         while (true) {
             enter(form);
@@ -1111,8 +1275,12 @@ public final class Expander {
                 return prompt(f, form, lambda);
             case SYNTAX_PARAMETERIZE:
                 return parameterize(f, form, lambda);
+            case CUSTOM_LET_SYNTAX:
+            case CUSTOM_LETREC_SYNTAX:
+                return customLetSyntax(f, form, lambda, c);
             case DEFINE:
             case DEFINE_SYNTAX:
+            case CUSTOM_DEFINE_SYNTAX:
             case DEFINE_SYNTAX_PARAMETER:
             case ALIAS:
             case DEFINE_AUXILIARY_SYNTAX:
@@ -1329,8 +1497,10 @@ public final class Expander {
                 enter(form);
                 Object binding = headBinding(form);
                 for (Macro m = macroOf(binding); m != null; m = macroOf(binding)) {
-                    Scope useSite = new Scope();
-                    useSites = useSites.add(useSite);
+                    Scope useSite = binder.useSite(binding);
+                    if (useSite != null) {
+                        useSites = useSites.add(useSite);
+                    }
                     form = expandMacro(m, form, useSite);
                     binding = headBinding(form);
                 }
@@ -1338,11 +1508,35 @@ public final class Expander {
                 if (spliced == null && (binding == CoreForm.SPLICING_LET_SYNTAX || binding == CoreForm.SPLICING_LETREC_SYNTAX)) {
                     Scope splicing = new Scope();
                     useSites = useSites.add(splicing);
-                    spliced = splicing((CoreForm) binding, form, splicing, local);
+                    spliced = splicing((CoreForm) binding, form, splicing, local, binder.bindings);
                 }
                 if (spliced != null) {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
                         queue.addFirst(spliced.get(i));
+                    }
+                } else if (form instanceof Placeholders p) {
+                    for (Object keyword : p.keywords()) {
+                        local.bind(symbol(keyword), scopes(keyword), new Macro(null));
+                    }
+                } else if (form instanceof SyntaxDefinition || binding == CoreForm.CUSTOM_DEFINE_SYNTAX) {
+                    SyntaxDefinition def = form instanceof SyntaxDefinition d ? d : parseCustomDefineSyntax(form);
+                    Object spec = def.spec();
+                    for (Macro m = specMacro(spec); m != null; m = specMacro(spec)) {
+                        Scope useSite = binder.useSite(headBinding(spec));
+                        if (useSite != null) {
+                            useSites = useSites.add(useSite);
+                        }
+                        spec = expandMacro(m, spec, useSite);
+                    }
+                    List<Object> definitions = spliceSpec(spec, def);
+                    if (definitions != null) {
+                        for (int i = definitions.size() - 1; i >= 0; i--) {
+                            queue.addFirst(definitions.get(i));
+                        }
+                    } else if (def.slots() != null) {
+                        def.slots()[def.index()] = keywordBinding(spec);
+                    } else {
+                        binder.bind(without(def.id(), useSites), keywordBinding(spec), def.form(), "definition of");
                     }
                 } else if (binding == CoreForm.DEFINE) {
                     Definition def = parseDefine(form);
@@ -1477,7 +1671,7 @@ public final class Expander {
             throw syntax(c.shown + " needs bindings and a body", form);
         }
         Scope scope = new Scope();
-        bindKeywords(f.get(1), form, c == CoreForm.LETREC_SYNTAX || c == CoreForm.SPLICING_LETREC_SYNTAX, scope, local);
+        bindKeywords(f.get(1), form, c == CoreForm.LETREC_SYNTAX || c == CoreForm.SPLICING_LETREC_SYNTAX, scope, local, null);
         return new BodyFrame(addScope(f.subList(2, f.size()), scope), lambda, form);
     }
 
@@ -1489,17 +1683,20 @@ public final class Expander {
      * to splice where the form is, as begin's are. The caller adds the scope to those its
      * definitions drop.
      */
-    private List<Object> splicing(CoreForm c, Object form, Scope scope, SyntacticEnvironment env) {
+    private List<Object> splicing(CoreForm c, Object form, Scope scope, SyntacticEnvironment env, Set<Object> bound) {
         List<Object> f = list(form);
         if (f.size() < 2) {
             throw syntax(c.shown + " needs bindings", form);
         }
-        bindKeywords(f.get(1), form, c == CoreForm.SPLICING_LETREC_SYNTAX, scope, env);
+        bindKeywords(f.get(1), form, c == CoreForm.SPLICING_LETREC_SYNTAX, scope, env, bound);
         return addScope(f.subList(2, f.size()), scope);
     }
 
-    /** Binds each (keyword spec) with {@code scope} in {@code env}; letrec-syntax's specs get the scope too. */
-    private void bindKeywords(Object bindings, Object form, boolean recursive, Scope scope, SyntacticEnvironment env) {
+    /**
+     * Binds each (keyword spec) with {@code scope} in {@code env}; letrec-syntax's specs get the scope
+     * too. Adds the macros to {@code bound}, if any: a body's, whose uses get use-site scopes.
+     */
+    private void bindKeywords(Object bindings, Object form, boolean recursive, Scope scope, SyntacticEnvironment env, Set<Object> bound) {
         Binder binder = new Binder();
         List<Object[]> specs = new ArrayList<>();
         for (Object binding : list(bindings)) {
@@ -1517,7 +1714,11 @@ public final class Expander {
                 env.bind(symbol(spec[0]), scopes(spec[0]), new Macro(null));
             }
             for (Object[] spec : specs) {
-                env.bind(symbol(spec[0]), scopes(spec[0]), transformer(spec[1]));
+                Macro macro = transformer(spec[1]);
+                env.bind(symbol(spec[0]), scopes(spec[0]), macro);
+                if (bound != null) {
+                    bound.add(macro);
+                }
             }
         } else {
             List<Macro> macros = new ArrayList<>();
@@ -1526,6 +1727,9 @@ public final class Expander {
             }
             for (int i = 0; i < specs.size(); i++) {
                 env.bind(symbol(specs.get(i)[0]), scopes(specs.get(i)[0]), macros.get(i));
+            }
+            if (bound != null) {
+                bound.addAll(macros);
             }
         }
     }
@@ -1810,15 +2014,30 @@ public final class Expander {
                 if (spliced == null && (binding == CoreForm.SPLICING_LET_SYNTAX || binding == CoreForm.SPLICING_LETREC_SYNTAX)) {
                     Scope splicing = new Scope();
                     splicingScopes = splicingScopes.add(splicing);
-                    spliced = splicing((CoreForm) binding, form, splicing, top);
+                    spliced = splicing((CoreForm) binding, form, splicing, top, null);
                 }
                 if (spliced != null) {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
                         queue.addFirst(new Object[]{spliced.get(i), origin});
                     }
                 } else if (immutableTop && (binding == CoreForm.DEFINE || binding == CoreForm.DEFINE_SYNTAX || binding == CoreForm.DEFINE_SYNTAX_PARAMETER || binding == CoreForm.IMPORT ||
-                                binding == CoreForm.DEFINE_LIBRARY || binding == CoreForm.ALIAS || binding == CoreForm.DEFINE_AUXILIARY_SYNTAX)) {
+                                binding == CoreForm.DEFINE_LIBRARY || binding == CoreForm.ALIAS || binding == CoreForm.DEFINE_AUXILIARY_SYNTAX || binding == CoreForm.CUSTOM_DEFINE_SYNTAX)) {
                     throw syntax("definition or import in an immutable environment", form);
+                } else if (form instanceof SyntaxDefinition || binding == CoreForm.CUSTOM_DEFINE_SYNTAX) {
+                    SyntaxDefinition def = form instanceof SyntaxDefinition d ? d : parseCustomDefineSyntax(form);
+                    Object spec = def.spec();
+                    for (Macro m = specMacro(spec); m != null; m = specMacro(spec)) {
+                        spec = expandMacro(m, spec, null);
+                    }
+                    List<Object> definitions = spliceSpec(spec, def);
+                    if (definitions != null) {
+                        for (int i = definitions.size() - 1; i >= 0; i--) {
+                            queue.addFirst(new Object[]{definitions.get(i), origin});
+                        }
+                    } else {
+                        Object id = without(def.id(), splicingScopes);
+                        top.bind(symbol(id), scopes(id), keywordBinding(spec));
+                    }
                 } else if (binding == CoreForm.IMPORT) {
                     importAll(form);
                 } else if (binding == CoreForm.DEFINE_LIBRARY) {

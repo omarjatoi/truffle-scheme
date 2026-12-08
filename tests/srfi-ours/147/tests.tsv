@@ -1,0 +1,3 @@
+# SRFI 147's vendored test (tests/srfi-ours/README.md): chibi-scheme 0.12 couldn't run it (it
+# doesn't find the test library's include-library-declarations file), so its count is ours.
+tests	srfi/147/test.sld	11
