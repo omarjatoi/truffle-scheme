@@ -4298,8 +4298,8 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
        the `truffle-svm` macro, and with it the feature, is missing
        (measured: *"User-enabled Feature ... class not found"*). The build
        enforces the bound on runtime-compiled methods as `native_library`
-       does (D17, "Runtime-compiled methods"): the isolate has 2,654 on
-       Linux x86-64, under the same 3,000.
+       does (D17, "Runtime-compiled methods"): the isolate has 2,922 on
+       Linux x86-64 (at M15-03), under the same 3,300.
     2. A jar, the module `scheme.isolate`, that holds the library as an
        optional internal resource of the engine, as mx's
        `polyglot_isolate_resource.template` does: `IsolateResource`
@@ -7455,8 +7455,9 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     compilation. Useful for checking in the gate that the number of methods
     does not go up without a good reason."*), so an embedder's image only
     adds our share to its bound. The language's jar declares a share of
-    300, so `//:scheme-native`'s bound is 3,000, and `native_library`
-    (`bazel/java_module.bzl`) enforces the bound in every image it builds.
+    600 (300 until M15-03, below), so `//:scheme-native`'s bound is 3,300,
+    and `native_library` (`bazel/java_module.bzl`) enforces the bound in
+    every image it builds.
     - *The count* is native-image's own: its build output's *"2,703
       runtime compiled methods"*, and the list
       `-H:+PrintRuntimeCompileMethods` prints, at `79b93dc` and again at
@@ -7466,7 +7467,7 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
       `Math.copySign`). 732 of them are the language's classes (`scheme.*`,
       288 in `scheme.runtime.value`), the other 1,971 Truffle's (1,875),
       the JDK's and Substrate's.
-    - *The margin* is 297 methods over Linux's count (11%), 306 over
+    - *The margin* was 297 methods over Linux's count (11%), 306 over
       macOS's. Growth by new specializations and primitives, a few methods
       at a time, fits in it; a `@TruffleBoundary` missing in front of a
       Java collection, `BigInteger` arithmetic or string formatting pulls
@@ -7477,14 +7478,14 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
       more than 1,000 methods unnoticed. A build that passes the bound
       prints the deepest call path that partial evaluation reaches and
       *"Number of methods for runtime compilation exceeds the allowed
-      limit: <count> > 3000"*; raising the share is then the PR's
+      limit: <count> > 3300"*; raising the share is then the PR's
       decision, with `-H:+PrintRuntimeCompileMethods`'s list as its
       evidence.
     - *A build past the bound fails*: `//tests:compile_bound_native` builds
       the same library with `-H:MaxRuntimeCompileMethods=-1000` added (a
-      bound of 2,000: native-image adds negative values too) and passes
+      bound of 2,300: native-image adds negative values too) and passes
       when native-image refuses it with that message, which also shows
-      that the language's 300 is in the sum. It stops after the analysis:
+      that the language's share is in the sum. It stops after the analysis:
       67 s on the executors, 22 s on this Mac (*"native-image refused 2703
       runtime-compiled methods over a bound of 2000"*, and 2694 here).
     - *Growth, and the share's steps (M15-03).* By `302d63e` (M15-32,

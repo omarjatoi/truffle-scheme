@@ -244,9 +244,10 @@ native_library(
     tags = ["manual"],
 )
 
-# The same build with the bound on runtime-compiled methods lowered by 1,000 (from 3,000 to 2,000,
+# The same build with the bound on runtime-compiled methods lowered by 1,000 (from 3,300 to 2,300,
 # design.md D17, "Runtime-compiled methods"): native-image must refuse it after its analysis,
-# before compiling anything. //tests:compile_bound_native checks its output.
+# before compiling anything. //tests:compile_bound_native checks its output, and the margin under
+# the real bound that the count it prints leaves.
 native_library(
     name = "schemevm_over_bound",
     exec_properties = {
