@@ -4066,6 +4066,39 @@ or commented on from here: docs/upstream.md only.
     were re-run; with a test of the harness (`//tests:tools` or a Python
     test of `bench.py`), and bench/README.md "Comparative report" saying
     so; the other implementations' columns can stay at one run each.
+- [ ] **M17-14 · Forced splits for iterator procedures** *(early)*
+  - An experiment a Truffle maintainer suggested (2026-12-23): for
+    iterators, *"a targeted forced split can do wonders to reduce profile
+    pollution"*. Today a procedure is split only when a call site in it
+    reports polymorphism, which ours do only when megamorphic (M5-10,
+    M7-01: past a cache of 4). So the prelude's `map`, `for-each`,
+    `vector-map`, `vector-for-each`, `string-map` and `string-for-each`,
+    called from two to four places with different procedures, are never
+    split: the call of `f` in their loop caches every caller's procedure,
+    and the loop's type and branch profiles mix every caller's. M7-02
+    checked only that a megamorphic `map` and `for-each` split per call
+    site.
+  - Not tried: a call site whose cached callee is one of these procedures
+    takes a split of its own at once (`DirectCallNode.cloneCallTarget`),
+    so each caller's profiles are its own from the first call. Which
+    procedures count is ours to mark: in the prelude, or found by the
+    compiler (a procedure whose loop calls one of its parameters, as
+    SRFI 1's folds do too). Truffle's splitting limits still bound it, and
+    the PR says how a forced split meets 25.6's splitting at compilation
+    preparation (design.md D11, "25.6"). M13-04's clone of a tail-call
+    entry per call site cost compilations and made `compiler` slower
+    (design.md "Calls and tail calls"); a forced split of a few small
+    loops may not, which is what to measure.
+  - **Done when** `--engine.TraceSplitting` shows each marked procedure
+    split per call site in a program that calls `map` and `for-each` from
+    two to four sites with different procedures, and a test checks it;
+    the change is measured with an A/A pair (the programs the CPU sampler
+    finds spending most in these procedures, named in the PR, and
+    `compiler`, `peval` and `dynamic`, whose compilations M13-04's clones
+    multiplied; JIT and native, first iteration, steady state, peak RSS
+    and the number of compilations) and kept, or recorded in design.md
+    ("Inline caches for tail calls, and splitting") with its numbers;
+    every torture mode passes; `bench-check` passes.
 
 **Exit:** every task above is done, or its note records what was measured
 and why it isn't kept; `docs/benchmarks.md` and `bench/thresholds.json`
