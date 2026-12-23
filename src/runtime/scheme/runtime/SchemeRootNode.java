@@ -1054,6 +1054,9 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
      * A global read: a compile-time constant while the cell's assumption holds (design.md D7). It
      * doesn't store the bytecode index: an unbound-variable error is raised in the calling frame
      * (D8), whose Call stores its own.
+     *
+     * <p>The value is read from the cell, not cached here: once the global is assigned, a read that
+     * never runs again would keep the old value (M17-15).
      */
     @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = GlobalCell.class)
@@ -1061,7 +1064,7 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
         @Specialization(assumptions = "stable", guards = "value != null")
         static Object doStable(@SuppressWarnings("unused") GlobalCell cell,
                         @SuppressWarnings("unused") @Cached(value = "cell.getStable()", neverDefault = true) Assumption stable,
-                        @Cached(value = "cell.valueOrNull()", neverDefault = false) Object value) {
+                        @Bind("cell.stableValue()") Object value) {
             return value;
         }
 

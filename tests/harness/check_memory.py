@@ -3,7 +3,8 @@ the JVM launcher (`--runtime`) or the native launcher (`--native`). Each ends wi
 stderr and the uncaught error's status, never a Java stack trace: a Scheme error where the size is
 checked before allocating (a handler catches it first), and otherwise the launcher's out-of-memory
 message, which no handler or after-thunk sees. Each runs again as the REPL's input, which goes on
-after it: the context is still usable."""
+after it: the context is still usable. A program in FITS runs to its end instead: what it holds at any
+one time fits the heap."""
 
 import argparse
 import os
@@ -28,6 +29,10 @@ EXPECTED = {
     'heap-string': ('start\n', OUT_OF_MEMORY),
     'heap-handlers': ('start\n', OUT_OF_MEMORY),
 }
+# The programs that run out of nothing, and their stdout: they do if the runtime keeps what they dropped.
+FITS = {
+    'live-global': '1\n2\n',
+}
 # What a Java stack trace, or an error that isn't one of these, would show.
 NEVER = ('\tat ', 'INTERNAL ERROR', 'Exception', 'java.lang.')
 AFTER = '(display "still here")\n'
@@ -46,6 +51,16 @@ def run(command, stdin=''):
 def problems(status, out, err, want_status, want_out, want_err, repl):
     """What is wrong with a run, or an empty list."""
     found = []
+    if want_err is None:
+        # A program that fits: the REPL writes its values among what it displays.
+        if status != 0:
+            found.append(f'exit {status}, not 0')
+        if repl:
+            if not out.endswith('still here'):
+                found.append('the REPL did not go on after the program')
+        elif out != want_out:
+            found.append(f'stdout {out!r}, not {want_out!r}')
+        return found + ([f'stderr {err!r}'] if err else [])
     if status != want_status:
         found.append(f'exit {status}, not {want_status}')
     if repl:
@@ -75,8 +90,8 @@ def memory(o):
     for program in o.programs:
         path = rlocation(program)
         name = os.path.basename(path).removesuffix('.scm')
-        check(name in EXPECTED, f'{name}: not in check_memory.py\'s EXPECTED')
-        want_out, want_err = EXPECTED[name]
+        check(name in EXPECTED or name in FITS, f'{name}: not in check_memory.py\'s EXPECTED or FITS')
+        want_out, want_err = EXPECTED.get(name) or (FITS[name], None)
         with open(path, encoding='utf-8') as f:
             text = f.read()
         for repl in (False, True):
