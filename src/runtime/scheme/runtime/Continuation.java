@@ -124,6 +124,26 @@ public final class Continuation implements TruffleObject {
     }
 
     /**
+     * The marks of this continuation's frames, up to {@code tag}'s nearest prompt in it, or to the one
+     * it was captured up to. Raises a violation if neither is there.
+     */
+    @TruffleBoundary
+    public MarkSet marks(PromptTag tag) {
+        DynEnv end = delimiter == null ? dynEnv.root() : delimiter.env;
+        DynEnv e = dynEnv;
+        for (; e != end && e.outer() != null; e = e.outer()) {
+            if (e.promptHere() == tag) {
+                return MarkSet.of(dynEnv, e);
+            }
+        }
+        if (tag() != tag) {
+            throw violation("continuation-marks: the continuation has no prompt with this tag", tag);
+        }
+        // Not come to: captured in an after-thunk that a jump out of the prompt runs (onto).
+        return MarkSet.of(dynEnv, e == end ? end : dynEnv);
+    }
+
+    /**
      * Raises a violation if a continuation barrier is between {@code env} and {@code prompt}, which
      * a composable continuation would then reinstate wherever it is applied.
      */

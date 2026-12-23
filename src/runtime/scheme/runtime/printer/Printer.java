@@ -14,6 +14,7 @@ import com.oracle.truffle.api.interop.TruffleObject;
 import scheme.runtime.Continuation;
 import scheme.runtime.DynEnv;
 import scheme.runtime.InteropValues;
+import scheme.runtime.MarkSet;
 import scheme.runtime.PromptTag;
 
 import scheme.runtime.value.MultipleValues;
@@ -350,6 +351,8 @@ public final class Printer {
                 out.append(' ').append(print(t.name, Mode.WRITE));
             }
             out.append('>');
+        } else if (v instanceof MarkSet) {
+            out.append("#<continuation-mark-set>");
         } else if (v instanceof TruffleObject) {
             // A foreign value that Java or another language passed in (design.md D10).
             out.append(InteropValues.displayForeign(v));

@@ -769,6 +769,12 @@ public class PrimitiveRegistryTest {
                     %srfi-226-continuation-prompt-available? (continuation-prompt-available? (%srfi-226-default-continuation-prompt-tag))
                     %srfi-226-continuation? (continuation? 1)
                     %srfi-226-non-composable-continuation? (non-composable-continuation? 1)
+                    %srfi-226-continuation-marks (continuation-marks (call/cc (lambda (k) k)))
+                    %srfi-226-current-continuation-marks (current-continuation-marks)
+                    %srfi-226-continuation-mark-set? (continuation-mark-set? 1)
+                    %srfi-226-continuation-mark-set->list (continuation-mark-set->list #f 'k)
+                    %srfi-226-continuation-mark-set->list* (continuation-mark-set->list* #f '(k))
+                    %srfi-226-continuation-mark-set-first (continuation-mark-set-first #f 'k)
                     """;
 
     /**

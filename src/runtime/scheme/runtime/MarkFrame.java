@@ -87,7 +87,7 @@ public final class MarkFrame {
     }
 
     /** What {@link #lookup} finds for a frame with no mark for a key: never a Scheme value. */
-    private static final Object NONE = new Object();
+    static final Object NONE = new Object();
 
     /** The values of {@code frames}' marks for {@code key}, innermost frame first. */
     @TruffleBoundary

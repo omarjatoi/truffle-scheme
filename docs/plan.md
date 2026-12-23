@@ -3359,6 +3359,14 @@ it).
     tail loop that sets a mark in each iteration runs in constant space
     (`tests/space/`); programs that set no mark no slower, first runs and
     steady state, JIT and native (interleaved), and `bench-check` passes.
+  - *Done but for the condition type* `&continuation`: it is one of SRFI
+    35's, so the box waits for M15-51, which gives `(srfi 226 prompt)` the
+    type itself. Until then a violation is an error object, with 226's
+    constructor, predicate and accessor. Four of the SRFI's tests wait for
+    M15-60's `guard`, `parameterize` and `with-exception-handler`
+    (`tests/srfi-ours/226/core-part.scm` names them). And one program without
+    marks or prompts is slower: a loop of `guard`s, 1-2% in the JIT's
+    steady state (D4). M15-60 rewrites `guard`.
 - [ ] **M15-60 · The rest of SRFI 226, and 248**
   - Depends on M15-59. 226's parameterizations, fluids, initial
     continuations, promises, exceptions and conditions, R7RS's
