@@ -1016,30 +1016,38 @@ follow it or deviate, with the decision below that says why.
     each at a threshold of 3. The JIT and the native launcher don't need
     it: a target is compiled there in the background, after its calls have
     run in the interpreter, which sets the profile first.
-  - *The spill check's profiles are set by compiled code itself (M15-59).*
-    One repeat wasn't enough for the spill check: SRFI 116's
-    `departures.scm` still failed on the executors, 0 runs in 18 on `main`,
-    but 2 in 6 with the engine's traces on, and 13 in 20 with M15-59's
-    marks, which change nothing the failing procedure does. The traces:
-    `imap-in-order`'s `recur` compiled 14 times into the same graph, each
-    left at the spill of an inlined level's first call, of `null-ilist?`.
-    The interpreter went on from the level outside it, before that level's
-    call of the mapped procedure, and made it at 2,560 bytes of stack use
-    where compiled code counts 416 (`StackBudget.callCost`), so that call
-    passed the limit instead: it spilled, and set its own site's profile,
-    already set. The profile of `null-ilist?`'s call stayed unset, and the
-    next compilation left there again: a cycle, a compilation a spill.
-    Whether a run fails depends on the limit, so on the stack measured: at
-    some limits the first level past it isn't an inlined one, and the
-    interpreter comes to the same call. So
-    compiled code sets the check's two profiles behind a boundary, and then
-    leaves: the next compilation has them. A base case's branch profile
-    still takes the one repeat above.
-  - *Rejected.* That instead of a repeat (M15-10): it ended the spill
-    check's repeats, but `count`'s base case took the same path, and so
-    would any profile met first at an inlined level. No recursive inlining in the compile modes
-    (`compiler.InliningRecursionDepth=0`): it would stop them testing the
-    code the JIT runs. A higher threshold: it only puts the failure off.
+  - *The spill check looks at the stack use before the call (M15-59).* One
+    repeat wasn't enough for the spill check: SRFI 116's `departures.scm`
+    still failed on the executors, 0 runs in 18 on `main`, but 2 in 6 with
+    the engine's traces on, and 13 in 20 with M15-59's marks, which change
+    nothing the failing procedure does. The traces: `imap-in-order`'s
+    `recur` compiled 14 times into the same graph, each left at the spill of
+    an inlined level's first call, of `null-ilist?`. The interpreter went on
+    from the level outside it, before that level's call of the mapped
+    procedure. The check compared the stack use the call would make, and an
+    interpreted call adds 2,560 bytes where that compiled one adds 416
+    (`StackBudget.callCost`), so that call passed the limit instead: it
+    spilled, and set its own site's profile, already set. The profile of
+    `null-ilist?`'s call stayed unset, and the next compilation left there
+    again: a cycle, a compilation a spill. So the check compares the use
+    before the call, which is the same for every call a procedure makes,
+    compiled or not: the calls of the level the interpreter goes on from
+    pass, and the next level spills at its first call, the one compiled code
+    left at. The one call it lets past the limit is within the reserve. It
+    adds no compiled code. A base case's branch profile still takes the one
+    repeat above.
+  - *Rejected.* Setting the check's profiles from compiled code behind a
+    boundary, and then leaving it, whose state is then the inner level's
+    own: for a repeat (M15-10), because `count`'s base case took the same
+    path, and so would any profile met first at an inlined level; for the
+    cycle (M15-59), because with a boundary call at every call site, calling a
+    closure that adds 1 to its variable allocated 24 bytes a call
+    (`TailCallCacheTest`), though it ended the cycle (12 runs in 12). A
+    store to a field instead of the boundary: Graal makes a guard of the
+    branch and drops the store, and 1 run in 12 still failed. No recursive
+    inlining in the compile modes (`compiler.InliningRecursionDepth=0`): it
+    would stop them testing the code the JIT runs. A higher threshold: it
+    only puts the failure off.
 
 ### Continuations: a segmented stack
 
