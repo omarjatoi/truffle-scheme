@@ -1024,6 +1024,101 @@ follow it or deviate, with the decision below that says why.
     (`compiler.InliningRecursionDepth=0`): it would stop them testing the
     code the JIT runs. A higher threshold: it only puts the failure off.
 
+- **Compiled at once, a procedure is compiled again for every branch first
+  taken, and a SRFI's tests may name compiler options for that mode
+  (M15-43).** A target compiled at its first call has run none of its code:
+  the first time a call takes a branch, passes a site a new procedure or a
+  local a new type, the compiled code leaves for the interpreter, and the
+  next call compiles it again, whole, with all it inlines. A procedure of
+  many branches that inlines much is compiled once per branch: SRFI 264's
+  `cvt`, a `cond` of 37 clauses, 34 times in one part of its test (the
+  sixth of ten, 275 tests), each time up to 21,000 IR nodes and 2 s.
+  - *Where that part's time goes.* 98% of it is compilation: 1,453
+    compilations, 151 s. What made each compilation necessary, from a trace
+    that kept Truffle's transfer flag until the interpreter reached the
+    cause (`TraceTransferToInterpreter` alone shows only where the generated
+    `continueAt` left):
+
+    | Cause | Compilations | Time |
+    |---|--:|--:|
+    | A branch first taken (the bytecode's branch profile; `Truthy`'s and `Not`'s second specialization, at the same moment) | 157 | 75.0 s |
+    | A local's tag in an inlined callee, the callee itself having left | 33 | 18.8 s |
+    | A call site or trampoline met a new procedure | 34 | 15.5 s |
+    | A call split | 18 | 15.6 s |
+    | An inlined callee's profile, already updated by its own code's trap | 33 | 9.6 s |
+    | A local's or parameter's first or more general type in the procedure itself | 41 | 8.2 s |
+    | The second compilation (the first is of a root that has never run: 5 nodes) | 214 | 4.9 s |
+    | Other specializations | 33 | 2.8 s |
+    | First compilations | 890 | 1.2 s |
+
+    A file of SRFI 115's (378 compilations, 24 s) and one of 194's (443,
+    22.5 s) have the same causes, no procedure compiled 16 times, and calls
+    of new procedures ahead of branches in 194's.
+  - *From a target's 16th compilation, each costs 0.3-0.8 s more.* Graal's
+    deopt-cycle detection (`compiler.DeoptCycleDetectionThreshold`, 15)
+    makes it keep node source positions, and partial evaluation then takes
+    about five times as long (`cvt`: 215 ms, then 964 for the same code). 50
+    of the part's compilations were such, 81 s of the 151.
+  - *Nothing of ours to fix, and nothing for the JIT.* With the JIT's defaults,
+    0 to 20 of a benchmark's compilations were repeats (`scheme` 0 of 240,
+    `nboyer` 2 of 33, `matrix` 4 of 158, `compiler` 20 of 1,025; at most 6% of
+    their compile time): the interpreter has met the branches first. Switched
+    off one at a time in the generated interpreter, on the same part: a local's
+    first tag not invalidating the roots that inline it, 122 s of compilation
+    for 151 (Truffle's generated code, not ours); a frame state kept at every
+    inlined procedure's entry (`CompilerDirectives.preserveFrameStateHere`), so
+    that a trap in an inlined callee doesn't also trap the callee's own code,
+    149 s, though a reduced program's 67 compilations fell to 45; `Truthy` and
+    `Not` without specializations in compiled code, 145 s (the branch traps
+    instead); and by option, no splitting, 118 s.
+  - *A `compile-option` row of a SRFI's `tests.tsv`* gives an engine or
+    compiler option for that SRFI's files compiled at once, in every runner
+    (tests/driver's `Srfi`, tests/harness's `SrfiSuite`, so natively too);
+    the other modes, the other SRFIs, the conformance suites and the unit
+    tests keep theirs. Each row says why it is there. SRFI 264's are
+    `compiler.InliningInliningBudget=2000` (12,000 by default) and
+    `compiler.DeoptCycleDetectionThreshold=50`: its files took up to 244 s
+    each on the executors, over ConformanceRunner's 120, and take up to 87.
+  - *What it gives up,* for SRFI 264 alone: the compiled code of its
+    procedures inlines less (662 calls in the part above for 1,066, in 129
+    targets for 122), and a deoptimization cycle fails after 52 compilations
+    of its target for 17 (the program of "An argument profile only compiled
+    code meets can cycle", above: at 100 or none, Truffle's own limit of 100
+    compilations fails it).
+  - *Measured,* SRFI 264's 11 files compiled at once on the executors, each
+    in a shard of its own; every run passed all its tests:
+
+    | Options | Longest file | Over 100 s | All files |
+    |---|--:|--:|--:|
+    | None (today's) | 244 s | 5 | 1,363 s |
+    | None, the test in 30 parts | 211 s | 16 of 31 | 2,910 s |
+    | Detection from 50 | 160 s | 5 | 929 s |
+    | Detection from 50, 30 parts | 142 s | 9 of 31 | 2,178 s |
+    | Detection from 100, no splitting | 141 s | 3 | 800 s |
+    | Budget 5,000, detection from 100 | 125 s | 2 | 729 s |
+    | Budget 2,000 | 117 s | 2 | 638 s |
+    | Budget 2,000, detection from 50 (from 100) | 79 s (87) | 0 | 499 s (549) |
+    | Budget 1,000, detection from 50 | 68 s | 0 | 465 s |
+    | No inlining | 41 s | 0 | 273 s |
+
+    On this Mac, the sixth part alone, one run at a time (load 3.1-6.3):
+    139.1 and 140.0 s with none, 96.4 and 94.7 with detection from 50; 140.2
+    and 140.6 compiled from the 2nd and the 10th call instead of the first.
+    Natively, on an executor, several files at a time: 858 s for the files
+    together with none, the longest 145 and four over the limit; 800 and 132
+    with detection from 50; 391 and 62 with the budget too, the whole of
+    264's tests in 77 s where they took 319.
+  - *Rejected.* Smaller parts: each compiles the same large procedures, and a
+    third of a part's tests took from half to all of its time. Compiling after
+    a few calls: the branches are met over the whole program. The options for
+    the whole of the compile modes: detection from 50 left the other SRFIs'
+    time as it was (181 files, 4,400 s and 4,422), and a smaller budget would
+    have every test's compiled code inline less for one SRFI's sake. No
+    inlining: it stops testing inlined calls (frames, captures and spills in
+    them) altogether. A longer limit for 264's files: it tests the most, at
+    1,363 s of executor time a run, 2.7 times the rest of this choice's, and
+    natively a SRFI's files run in one shard's 900 s.
+
 ### Continuations: a segmented stack
 
 - `call/cc` returns a `Capture` marker. At each non-tail call site,
