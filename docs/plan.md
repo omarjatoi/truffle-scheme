@@ -4062,7 +4062,7 @@ or commented on from here: docs/upstream.md only.
     the language keeps in the image heap) are measured with an A/A pair
     (peak RSS, first iteration, steady state) and kept, or recorded with
     their numbers.
-- [ ] **M17-13 · The report's noise: rounds and re-runs** *(early)*
+- [x] **M17-13 · The report's noise: rounds and re-runs** *(early)*
   - The report runs each program once per implementation, and says that
     differences under 2x are within the noise: M13's exit re-ran ten
     programs three times and found most of their slowdowns were the load

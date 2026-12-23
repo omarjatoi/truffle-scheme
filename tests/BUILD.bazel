@@ -788,6 +788,18 @@ harness_test(
     size = "small",
 )
 
+# bench-report's rounds (bench/README.md "Comparative report", plan.md M17-13): ours run in
+# interleaved rounds, a run during which the load passed 10 runs again up to a limit, each time is
+# the rounds' median, and Conditions say how many were re-run. Fake runs: no benchmark runs.
+harness_test(
+    name = "bench_rounds",
+    check = "bench_rounds",
+    args = [],
+    data = [],
+    deps = ["commands"],
+    size = "small",
+)
+
 # AGENTS.md rule 1: Java builtins never call Scheme.
 harness_test(
     name = "rules",

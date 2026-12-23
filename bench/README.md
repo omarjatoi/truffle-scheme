@@ -254,6 +254,29 @@ Conditions gives it at the start, the most during a run, and at the end. The
 machine is shared, so run it while it is quiet, as for `bench-check`, and say
 how loaded it was with `--note`.
 
+One run per program leaves the load in the numbers: at M13's exit, re-running
+ten programs three times showed most of their slowdowns were the load's
+(plan.md M17-13). `--rounds N` (1) runs our columns' programs (`jit`, `native`,
+`interpreter`) N times, in rounds, and reports each time's median (of two
+middle ones, their mean): the first round runs every program on every
+implementation, as above; each later one runs every program again on ours
+alone, in an order rotated one further, so that each of our columns' runs of
+a program are minutes apart. The other implementations run once, in the first
+round. Our first iteration, steady state and native with startup are each the
+median of the rounds' own; memory, and the live heap (measured in the first
+round alone), are the first round's. A program that fails in a round isn't run
+again on that implementation, and the failure is its result. `--reruns N` (3
+with more than one round, else 0) runs a run of ours again, at once, while the
+1-minute load passed 10 during it, up to N times; the last run counts, so a run
+that never got a quiet one keeps its ‡. Conditions say how many rounds there
+were, how many runs were re-run, and how many never got a quiet run. With one
+round and no re-run the report is as without the options. Both fail with an
+error with `--render-only`, or with none of our columns chosen.
+
+```
+nix develop .#bench --command bazel run //:r7rs -- bench-report --rounds 3 --scale 0.1 --interpreter-timeout 60
+```
+
 How long it takes: the committed report (`--scale 0.1 --interpreter-timeout
 60`, every program) took 84 minutes on a 16-core machine shared with other
 agents (80 on a quiet one, before the native column), most of it chibi's and
