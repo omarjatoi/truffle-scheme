@@ -3998,6 +3998,14 @@ or commented on from here: docs/upstream.md only.
     it as M14-08's error yet. The JIT's first iterations are M17-01's: the
     interpreter's, until the arithmetic is compiled. Numbers area only
     (AGENTS.md "Areas").
+  - Bignum work doesn't poll a safepoint either (Truffle's guidelines,
+    `TR-SAFEPOINTS`; M17-15 links them). An interrupt sent while
+    `(expt 3 30000000)` runs stops it 3.6 s later, where it stops an
+    endless loop after 12 ms, and under `sandbox.MaxCPUTime=300ms` the
+    same `expt` ran for 4.0 s. D17's "Interrupts" says primitive loops
+    needn't poll, since each walks data the program built; a bignum's
+    work isn't bounded that way. One `BigInteger` call can't poll, so
+    taking `expt` by `BigInteger.pow` trades the interrupt for speed.
   - **Done when** the square root and the power are taken where measured
     faster (`exact-integer-sqrt` by size, `expt` of an exact integer by
     `BigInteger.pow` or ours), with `NumbersTest` checks against
@@ -4006,8 +4014,12 @@ or commented on from here: docs/upstream.md only.
     `lcm` and the rational comparisons report a result past the limit as
     M14-08's error, with a test that builds its operand with `expt`;
     `chudnovsky`'s generic arithmetic is profiled, and what is ours fixed
-    or recorded in D1; `pi`, `chudnovsky` and `bench-check` measured JIT
-    and native with an A/A pair.
+    or recorded in D1; our own bignum loops (`expt`, the division, a
+    square root of ours) poll, with an `expt` interrupted in
+    `InterruptTest` and stopped by the CPU limit in `SandboxTest`; D17's
+    "Interrupts" is corrected, and says how long the longest single
+    `BigInteger` call can hold an interrupt off; `pi`, `chudnovsky` and
+    `bench-check` measured JIT and native with an A/A pair.
 - [ ] **M17-11 · Two compiler threads per libgraal isolate: the maintainer's call** *(early)*
   - D17 (M14-02): `-XX:JVMCIThreadsPerNativeLibraryRuntime=2` takes the
     JIT's median peak RSS from 946 MB to 860, for a first iteration 1.010
@@ -4099,6 +4111,82 @@ or commented on from here: docs/upstream.md only.
     and the number of compilations) and kept, or recorded in design.md
     ("Inline caches for tail calls, and splitting") with its numbers;
     every torture mode passes; `bench-check` passes.
+- [ ] **M17-15 · What a context keeps of finished programs** *(early)*
+  - M17-15 to M17-17, and M17-10's safepoints, come from checking the
+    runtime against Truffle's [language implementation
+    guidelines](https://github.com/oracle/graal/blob/5af550902a02cb4b9cab6a632d406f72c03cfc5f/truffle/docs/TruffleGuidelines.md)
+    (2026-12-23); this one from `TR-CACHE-RETENTION`.
+  - `SyntacticEnvironment.namespaces` holds every isolated program's
+    namespace for as long as the context lives, and a program's imports
+    stay in the per-symbol lists that `bind` and the expander's lookups
+    scan. So 15 finished programs with a 20 MB global each keep them all
+    (none, when the data is in a `let`), and in one context the first
+    1,000 small programs took 0.7 s and the fifth 1,000 took 13.8. This
+    is an embedder's cost: the launcher runs one program.
+  - `GlobalRef` caches a global's value strongly, and keeps the old one
+    after a `set!` until that site runs again, which a top-level form
+    never does. So a program that makes a 300 MB bytevector, reads it,
+    sets its variable to `#f` and makes another runs out of a 512 MB
+    heap; without the read it doesn't.
+  - Hypotheses: a top-level scope holds its own namespace and bindings,
+    so they go with the program's code (a map weak in the scope isn't
+    enough, since the namespace's closures reach the scope); and
+    `GlobalRef` holds the value weakly (`@Cached(weak = true)`), as the
+    cell holds it while the assumption is valid. The prelude image is
+    written from these tables. It changes the expander's environment, so
+    it waits for an open M15 task that changes the expander.
+  - **Done when** `RetentionTest` shows a finished program's global
+    collected, while a procedure the program returned still works, and a
+    global's old value collected after `set!` though its reader never
+    runs again; a `tests/memory` program covers the second; the time a
+    program takes is flat over 5,000 programs in one context, with the
+    numbers in design.md D15; every torture mode passes; `bench-check`
+    passes, and first iteration and steady state are measured with an A/A
+    pair, JIT and native.
+- [ ] **M17-16 · The same text evaluated again** *(early)*
+  - Depends on M17-15: a namespace per run would add to what a context
+    keeps. A wrong result, not a slow one; it is here because no later
+    milestone fits it better (`TR-CACHE-KEY`, `TR-CACHE-VALIDITY`,
+    `TR-PARSE-SIDE-EFFECTS`).
+  - Truffle caches a parsed source, and our `parse` expands it against
+    the interaction environment of that moment. So `(f 1)`, evaluated
+    while `f` is a macro, still runs the macro after `(define (f x) ...)`
+    in the same context, and `(f 1)` with a space after it calls the
+    procedure. One isolated program evaluated twice sees its first run's
+    globals, against D15: a global read before its definition is unbound
+    in the first run and has its value in the second. And
+    `Context.parse` alone runs the bodies of the libraries a program
+    imports. The REPL isn't affected (`cached(false)`).
+  - A decision first, in a PR of its own (D6, D7, D15): what a parsed
+    program means when it runs again. Hypotheses: it expands again if a
+    syntactic binding of the interaction environment changed since, and
+    keeps its compiled code otherwise; an isolated program gets a new
+    namespace for each run; library bodies run when the program does. The
+    cost to weigh is an embedder's that runs one parsed program many
+    times.
+  - **Done when** the decision is in design.md; `EmbeddingTest` evaluates
+    the same text, with cached sources, before and after a macro becomes
+    a variable and a variable a macro, and a `define-syntax` again after
+    another replaced it; one program run twice sees none of its first
+    run's globals; `Context.parse` runs no library body; an unchanged
+    snippet evaluated many times is compiled once
+    (`--engine.TraceCompilation`); docs/embedding.md says what a second
+    run does; every torture mode passes; `bench-check` passes.
+- [ ] **M17-17 · Foreign objects' identity** *(early)*
+  - A small one, and a wrong result too (`TR-FOREIGN-IDENTITY`).
+    `HostObjects` gives a Java object one wrapper per context (D10), so
+    it is `eq?` to itself, but only what `isHostObject` answers for. The
+    same `ProxyObject` passed twice isn't `eq?` to itself, nor are two
+    `(java-type "java.lang.String")`. And a class and its static view,
+    which are the same Java object, get one wrapper, so `of` isn't a
+    member of `(foreign-ref c "static")` for `java.util.List`'s class
+    `c`.
+  - Hypothesis: the table is keyed on interop's `isIdentical` and
+    `identityHashCode`, and proxies and `java-type`'s results go through
+    it.
+  - **Done when** `PolyglotTest` has each of those three, and `eq?` hash
+    tables keyed on a proxy; host objects behave as before; D10 says what
+    identity covers.
 
 **Exit:** every task above is done, or its note records what was measured
 and why it isn't kept; `docs/benchmarks.md` and `bench/thresholds.json`
