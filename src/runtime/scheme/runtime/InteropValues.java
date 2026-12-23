@@ -105,7 +105,7 @@ public final class InteropValues {
 
     /** Whether the value is a Scheme value (D1), as opposed to a foreign one. */
     public static boolean isSchemeValue(Object value) {
-        return SchemeType.of(value) != null || value instanceof Continuation || value instanceof DynEnv;
+        return SchemeType.of(value) != null || value instanceof Continuation || value instanceof DynEnv || value instanceof PromptTag;
     }
 
     /** toDisplayString for every Scheme value: what {@code write} prints (design.md D9). */

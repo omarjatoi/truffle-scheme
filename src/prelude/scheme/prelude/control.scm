@@ -14,11 +14,16 @@
                          (%dynamic-env-parameterization outer)
                          (%dynamic-env-handlers outer)))
      ((lambda (result)
-        (%set-dynamic-env! outer)
+        (%leave-dynamic-env!)
         (after)
         result)
       (thunk)))
    (%current-dynamic-env)))
+
+;; A form that installs a dynamic environment for a body (dynamic-wind, with-exception-handler,
+;; parameterize, guard, raise-continuable) goes back, when the body returns, to the one that extends:
+;; %leave-dynamic-env!. Not to a variable of its own: a composable continuation (SRFI 226) that holds
+;; the form's frame may be applied in another dynamic environment (design.md D4, "SRFI 226 and 248").
 
 ;; Every change of control goes through here: run the after-thunks from `from` up to the common
 ;; ancestor (innermost first), then the before-thunks down to `to` (outermost first), each in its own
@@ -53,26 +58,28 @@
 ;; Called by the prompt driver to hand a captured continuation k to the receiver of call/cc or
 ;; %capture-to-prompt: rewinds from the environment at capture time to the one the receiver runs in
 ;; (they differ when a capture aborts to a prompt), then calls the receiver with a procedure for k.
+;; Every continuation's procedure is made here, and holds k alone: so the runtime knows one, and its
+;; k (Continuation.of, for SRFI 226), by its code, which %set-continuation! gives it. Not made by a
+;; procedure of its own: that call, for every capture, made a loop of caught raises slower.
 (define (%receive receiver k from to)
   (define (continuation . values) (%continue k values))
   (%rewind from to)
   (receiver continuation))
 
-;; Invoking a continuation. A full continuation (call/cc) replaces the current one: rewind into its
-;; environment, then jump. A composable one (D4) runs on top of the current one and returns here:
-;; rewind into its environment, run it, then rewind back.
+(%set-continuation!
+ (let ((env (%current-dynamic-env)))
+   (%receive (lambda (continuation) continuation) #f env env)))
+
+;; Invoking a continuation: rewind into its environment, then jump. A full continuation (call/cc)
+;; replaces the current one; a composable one (D4) goes on top of it, and leaves the environment
+;; it was applied in to it as its frames return. %continuation-here is k itself, but for SRFI 226's
+;; continuations: k as it is reinstated in the current environment.
 (define (%continue k values)
-  (if (%continuation-composable? k)
-      ((lambda (here)
-         ((lambda (ignored)
-            ((lambda (result)
-               (%rewind (%current-dynamic-env) here)
-               result)
-             (%reinstate k values)))
-          (%rewind here (%continuation-dynamic-env k))))
-       (%current-dynamic-env))
-      (begin (%rewind (%current-dynamic-env) (%continuation-dynamic-env k))
-             (%apply-continuation k values))))
+  (let ((k (%continuation-here k)))
+    (%rewind (%current-dynamic-env) (%continuation-dynamic-env k))
+    (if (%continuation-composable? k)
+        (%reinstate k values)
+        (%apply-continuation k values))))
 
 ;; Invoking an escape-only continuation (%call/ec, M5-04) from another dynamic environment than its
 ;; call/cc's: rewind to that environment first, then invoke it again, which then escapes at once.
@@ -111,7 +118,7 @@
   (let ((outer (%current-dynamic-env)))
     (%set-dynamic-env! (%with-handlers outer (cons handler (%dynamic-env-handlers outer))))
     (call-with-values thunk
-      (lambda results (%set-dynamic-env! outer) (apply values results)))))
+      (lambda results (%leave-dynamic-env!) (apply values results)))))
 
 (define (raise obj)
   (let* ((env (%current-dynamic-env))
@@ -133,7 +140,7 @@
         (begin
           (%set-dynamic-env! (%with-handlers env (cdr handlers)))
           (call-with-values (lambda () ((car handlers) obj))
-            (lambda results (%set-dynamic-env! env) (apply values results)))))))
+            (lambda results (%leave-dynamic-env!) (apply values results)))))))
 
 (define (error message . irritants)
   (raise (%make-error-object message irritants)))
@@ -149,7 +156,6 @@
 
 (define (%guard body clauses)
   (let* ((tag (list 'guard))
-         (outer (%current-dynamic-env))
          (handler (lambda (condition)
                     ((%capture-to-prompt tag (lambda (k) (cons %guard-raised (cons condition k))))))))
     ;; The prompt calls the body, whose values come back as one object, so the body's last
@@ -157,8 +163,10 @@
     ;; prompt"). The handler is around the prompt; the clauses run, and the guard returns, in
     ;; the guard's own dynamic environment.
     (define (run thunk)
+      (let ((outer (%current-dynamic-env)))
+        (%set-dynamic-env! (%with-handlers outer (cons handler (%dynamic-env-handlers outer)))))
       (let ((r (%call-with-prompt tag thunk)))
-        (%set-dynamic-env! outer)
+        (%leave-dynamic-env!)
         (if (and (pair? r) (eq? (car r) %guard-raised))
             (let ((condition (car (cdr r)))
                   (k (cdr (cdr r))))
@@ -166,7 +174,6 @@
                        (lambda ()
                          (run (lambda () (k (lambda () (raise-continuable condition))))))))
             r)))
-    (%set-dynamic-env! (%with-handlers outer (cons handler (%dynamic-env-handlers outer))))
     (run body)))
 
 (define-syntax guard
@@ -219,7 +226,7 @@
                                           (append bindings (%dynamic-env-parameterization outer))
                                           (%dynamic-env-handlers outer)))
     (call-with-values body
-      (lambda results (%set-dynamic-env! outer) (apply values results)))))
+      (lambda results (%leave-dynamic-env!) (apply values results)))))
 
 (define-syntax parameterize
   (syntax-rules ()

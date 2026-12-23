@@ -14,6 +14,7 @@ import com.oracle.truffle.api.interop.TruffleObject;
 import scheme.runtime.Continuation;
 import scheme.runtime.DynEnv;
 import scheme.runtime.InteropValues;
+import scheme.runtime.PromptTag;
 
 import scheme.runtime.value.MultipleValues;
 import scheme.runtime.value.SBigInteger;
@@ -341,6 +342,14 @@ public final class Printer {
             out.append("#<box>");
         } else if (v instanceof Continuation) {
             out.append("#<continuation>");
+        } else if (v instanceof PromptTag t) {
+            out.append("#<continuation-prompt-tag");
+            if (t == PromptTag.DEFAULT) {
+                out.append(" default");
+            } else if (t.name != null) {
+                out.append(' ').append(print(t.name, Mode.WRITE));
+            }
+            out.append('>');
         } else if (v instanceof TruffleObject) {
             // A foreign value that Java or another language passed in (design.md D10).
             out.append(InteropValues.displayForeign(v));

@@ -3087,6 +3087,16 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     below, and tools' `isSameFrame` (D13, "Ending a guard's frames for
     tools") tell the two apart. Tools see such a frame as a new activation,
     as an application of the continuation is.
+  - *What it costs a program without prompts* (M15-59, against the marks'
+    groundwork, load 4.0-7.8): each environment stores the one it extends,
+    which the form that installed it goes back to. A loop of `guard`s, one
+    in seven raising, takes 1.016 times as long in the JIT's steady state
+    (95% interval 1.004-1.023, half a nanosecond a `guard`), and its first
+    iteration 0.97 times; natively it and `ctak`, either way, show no
+    difference. About half of that is the store, half reading it back.
+    Going back to a variable instead is wrong in a composable
+    continuation's copy of the frame. M15-60 moves `guard` onto marks,
+    under its own bar.
 - *Continuation marks live in the dynamic environment, keyed by frame.* A
   continuation frame, in 226's terms, is a frame waiting at a non-tail call
   site with the tail calls made from it (a trampoline's loop, "Calls and
@@ -3098,10 +3108,9 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   head's frame, or by its own frame when nothing is pending.
   - *Representation.* `DynEnv` gains a field, `marks`, the top of a
     persistent chain: a frame that has marks has a node of its own
-    (`MarkFrame`, M15-59), `{owner, marks, below, under}`, its marks a
-    short association list, `under` the environment it was pushed onto.
-    Popping a node restores `under` itself when the winders,
-    parameterization and handlers are still its, so what compares
+    (`MarkFrame`, M15-59), `{owner, marks, below}`, its marks a short
+    association list. Popping a node goes back to the environment it was
+    pushed onto, the one the current one extends, so what compares
     environments by identity (`%call/ec`'s escape) sees no change. The
     current parameterization and handler stack stay fields, read
     in O(1); `call-with-immediate-continuation-mark` reads the top node if

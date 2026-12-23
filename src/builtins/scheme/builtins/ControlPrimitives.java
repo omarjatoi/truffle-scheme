@@ -89,13 +89,16 @@ final class ControlPrimitives {
         APPLY_CONTINUATION("%apply-continuation", 2, 2, Result.TRANSFERS_CONTROL),
         REINSTATE("%reinstate", 2, 2, Result.TRANSFERS_CONTROL),
         IS_CONTINUATION_COMPOSABLE("%continuation-composable?", 1, 1),
+        CONTINUATION_HERE("%continuation-here", 1, 1),
         CONTINUATION_DYNAMIC_ENV("%continuation-dynamic-env", 1, 1),
         ERROR("%error", 1, -1),
         SET_RECEIVE("%set-receive!", 1, 1),
+        SET_CONTINUATION("%set-continuation!", 1, 1),
         SET_ESCAPE("%set-escape!", 1, 1),
         SET_UNWIND_ROOT("%set-unwind-root!", 1, 1),
         CURRENT_DYNAMIC_ENV("%current-dynamic-env", 0, 0),
         SET_DYNAMIC_ENV("%set-dynamic-env!", 1, 1),
+        LEAVE_DYNAMIC_ENV("%leave-dynamic-env!", 0, 0),
         MAKE_DYNAMIC_ENV("%make-dynamic-env", 3, 3),
         IS_DYNAMIC_ENV("%dynamic-env?", 1, 1),
         DYNAMIC_ENV_WINDERS("%dynamic-env-winders", 1, 1),
@@ -189,12 +192,16 @@ final class ControlPrimitives {
                     return new ContinuationOps(ContinuationOps.REINSTATE);
                 case IS_CONTINUATION_COMPOSABLE:
                     return new ContinuationOps(ContinuationOps.COMPOSABLE);
+                case CONTINUATION_HERE:
+                    return new ContinuationOps(ContinuationOps.HERE);
                 case CONTINUATION_DYNAMIC_ENV:
                     return new ContinuationOps(ContinuationOps.DYNAMIC_ENV);
                 case ERROR:
                     return new ErrorPrimitive();
                 case SET_RECEIVE:
                     return new SetReceive();
+                case SET_CONTINUATION:
+                    return new SetContinuation();
                 case SET_ESCAPE:
                     return new SetEscape();
                 case SET_UNWIND_ROOT:
@@ -203,6 +210,8 @@ final class ControlPrimitives {
                     return new DynamicEnv(DynamicEnv.CURRENT);
                 case SET_DYNAMIC_ENV:
                     return new DynamicEnv(DynamicEnv.SET);
+                case LEAVE_DYNAMIC_ENV:
+                    return new DynamicEnv(DynamicEnv.LEAVE);
                 case MAKE_DYNAMIC_ENV:
                     return new DynamicEnv(DynamicEnv.MAKE);
                 case IS_DYNAMIC_ENV:
@@ -425,14 +434,16 @@ final class ControlPrimitives {
 
     /**
      * Continuation transfers for the prelude's %continue (control.scm). None calls Scheme (rule 1),
-     * and none throws: each returns a request ({@link Capture}) that travels up the stack,
-     * {@code %apply-continuation}'s to the root prompt, {@code %reinstate}'s to the nearest prompt.
+     * and only {@code %continuation-here} throws: the others return a request ({@link Capture}) that
+     * travels up the stack, {@code %apply-continuation}'s to the root prompt (or its tag's, SRFI
+     * 226), {@code %reinstate}'s to the nearest prompt.
      */
     static final class ContinuationOps extends PrimitiveNode {
         static final int APPLY = 0;
         static final int REINSTATE = 1;
         static final int COMPOSABLE = 2;
         static final int DYNAMIC_ENV = 3;
+        static final int HERE = 4;
 
         private final int kind;
 
@@ -450,6 +461,8 @@ final class ControlPrimitives {
                     return Capture.reinstate(k, values(args[2]), SchemeContext.get(this).getDynamicEnv());
                 case COMPOSABLE:
                     return k.composable;
+                case HERE:
+                    return SchemeLanguage.get(this).promptsUnused() ? k : k.here(SchemeContext.get(this));
                 default:
                     // %continue asks for it before it rewinds: so a continuation that can't be
                     // invoked here fails before any dynamic-wind thunk runs (design.md D20).
@@ -559,6 +572,15 @@ final class ControlPrimitives {
         }
     }
 
+    /** Installs the code of every continuation's procedure (control.scm's %receive). */
+    static final class SetContinuation extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            SchemeContext.get(this).continuationTarget = ((SClosure) args[1]).callTarget;
+            return SConstant.UNSPECIFIED;
+        }
+    }
+
     /** Installs the prelude's %escape (control.scm), which escape-only continuations tail-call to rewind first (M5-04). */
     static final class SetEscape extends PrimitiveNode {
         @Override
@@ -628,6 +650,7 @@ final class ControlPrimitives {
         static final int WINDERS = 4;
         static final int PARAMETERIZATION = 5;
         static final int HANDLERS = 6;
+        static final int LEAVE = 7;
 
         private final int kind;
 
@@ -644,8 +667,13 @@ final class ControlPrimitives {
                     SchemeContext.get(this).setDynamicEnv(dynEnv(args[1]));
                     return SConstant.UNSPECIFIED;
                 case MAKE:
-                    // The current frames' marks go on (design.md D4, "SRFI 226 and 248").
-                    return new DynEnv(args[1], args[2], args[3], SchemeContext.get(this).getDynamicEnv().marks);
+                    // In the current one, whose frames' marks go on.
+                    return SchemeContext.get(this).getDynamicEnv().extend(args[1], args[2], args[3]);
+                case LEAVE:
+                    // Back to the one that the current one was installed in, by %make-dynamic-env.
+                    SchemeContext context = SchemeContext.get(this);
+                    context.setDynamicEnv(context.getDynamicEnv().outer());
+                    return SConstant.UNSPECIFIED;
                 case TEST:
                     return args[1] instanceof DynEnv;
                 case WINDERS:

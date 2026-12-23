@@ -271,6 +271,17 @@ space_test(
     module = "//:launcher_module",
 )
 
+# M15-59: SRFI 226's tail calls, a million of each: a composable continuation applied in tail
+# position, a prompt's abort handler, and the captures' receivers.
+space_test(
+    name = "space_srfi_226_tail",
+    src = "space/srfi-226-tail.scm",
+    expect = "1000000,aborted,captured",
+    limits = "-Xss256k -Xmx64m",
+    module = "//:launcher_module",
+    all_modes = True,
+)
+
 # 1M-deep non-tail recursions through `apply`, and through `apply`, `map`, `call-with-values`,
 # `dynamic-wind`, `guard` and `with-exception-handler`, under a 256k Java stack.
 space_test(
@@ -397,6 +408,7 @@ test_suite(
         ":space_srfi_197_tail",
         ":space_srfi_1_deep",
         ":space_srfi_210_tail",
+        ":space_srfi_226_tail",
         ":space_srfi_227_tail",
         ":space_srfi_232_tail",
         ":space_srfi_26_tail",

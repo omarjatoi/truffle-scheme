@@ -37,6 +37,8 @@ import scheme.runtime.value.SPair;
  * works from every copy of a continuation captured inside the receiver's extent.</li>
  * <li>A {@code %call/ec} in tail position of the receiver has this prompt's continuation, so the
  * driver runs it in this prompt (R7RS §3.5: call/cc calls its receiver in tail position).</li>
+ * <li>Once SRFI 226's prompts are loaded ({@link SchemeLanguage#noPrompts}), it is {@code
+ * call/cc}.</li>
  * </ul>
  *
  * Hand-written, like {@code %call-with-prompt}: a prompt is where a Java frame sits between Scheme
@@ -69,6 +71,11 @@ public final class EscapeRootNode extends RootNode {
             throw SchemeRootNode.arityError(this, 1, 1, arguments.length - 1);
         }
         SchemeContext context = SchemeContext.get(this);
+        if (!SchemeLanguage.get(this).promptsUnused()) {
+            // Capture after all: a composable continuation (SRFI 226) can bring the receiver back in
+            // another continuation than call/cc's, where k must still be call/cc's.
+            return Capture.full(arguments[1], context.getDynamicEnv());
+        }
         Target target = new Target();
         // This prompt's Java frames count toward the stack use (StackBudget).
         int use = context.stackUse;

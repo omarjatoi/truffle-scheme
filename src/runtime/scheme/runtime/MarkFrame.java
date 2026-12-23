@@ -24,28 +24,28 @@ public final class MarkFrame {
     /** A Scheme association list, newest first: this frame's marks. */
     final Object marks;
     final MarkFrame below;
-    /**
-     * The dynamic environment this node was pushed onto, whose marks are {@link #below}: what
-     * popping it goes back to, the same object, so that what compares environments by identity
-     * ({@code %call/ec}'s escape, design.md "Continuations") sees no change.
-     */
-    final DynEnv under;
 
-    private MarkFrame(Object owner, Object marks, MarkFrame below, DynEnv under) {
+    /**
+     * The key of a prompt's mark, whose value is its {@link PromptTag} (design.md D4, "SRFI 226 and
+     * 248"): on the frame of {@code call-with-continuation-prompt}, which waits for the prompt, so
+     * whatever is installed inside the prompt is above it. Never a Scheme value: no program reads it.
+     */
+    public static final Object PROMPT = new Object();
+
+    MarkFrame(Object owner, Object marks, MarkFrame below) {
         this.owner = owner;
         this.marks = marks;
         this.below = below;
-        this.under = under;
     }
 
     /** {@code env} with a node of {@code owner}'s on top, its one mark {@code key} to {@code value}. */
     static DynEnv push(DynEnv env, Object owner, Object key, Object value) {
-        return env.withMarks(new MarkFrame(owner, new SPair(new SPair(key, value), SConstant.EMPTY_LIST), env.marks, env));
+        return env.push(new MarkFrame(owner, new SPair(new SPair(key, value), SConstant.EMPTY_LIST), env.marks));
     }
 
     /** {@code env}, whose top node is this one, with {@code key}'s mark of this frame replaced by {@code value}. */
     DynEnv set(DynEnv env, Object key, Object value) {
-        return env.withMarks(new MarkFrame(owner, assoc(marks, key, value), below, under));
+        return env.replace(new MarkFrame(owner, assoc(marks, key, value), below));
     }
 
     @TruffleBoundary
@@ -53,7 +53,7 @@ public final class MarkFrame {
         Object rest = SConstant.EMPTY_LIST;
         for (Object l = marks; l instanceof SPair p; l = p.cdr) {
             SPair entry = (SPair) p.car;
-            if (entry.car != key) {
+            if (!Intrinsics.eq(entry.car, key)) {
                 rest = new SPair(entry, rest);
             }
         }
@@ -65,7 +65,7 @@ public final class MarkFrame {
     Object lookup(Object key, Object otherwise) {
         for (Object l = marks; l instanceof SPair p; l = p.cdr) {
             SPair entry = (SPair) p.car;
-            if (entry.car == key) {
+            if (Intrinsics.eq(entry.car, key)) {
                 return entry.cdr;
             }
         }
@@ -74,15 +74,15 @@ public final class MarkFrame {
 
     /**
      * A value has come back to {@code owner}'s frame: its node, if it has one on top, goes. Back to
-     * the environment it was pushed onto if nothing else changed since, else to the current one
-     * without it.
+     * the environment it was pushed onto, the same object, so that what compares environments by
+     * identity ({@code %call/ec}'s escape, design.md "Continuations") sees no change.
      */
     static void pop(SchemeContext context, Object owner) {
         DynEnv env = context.getDynamicEnv();
         MarkFrame top = env.marks;
         if (top != null && top.owner == owner) {
-            DynEnv under = top.under;
-            context.setDynamicEnv(under.winders == env.winders && under.parameterization == env.parameterization && under.handlers == env.handlers ? under : env.withMarks(top.below));
+            DynEnv outer = env.outer();
+            context.setDynamicEnv(outer != null && outer.marks == top.below ? outer : env.replace(top.below));
         }
     }
 

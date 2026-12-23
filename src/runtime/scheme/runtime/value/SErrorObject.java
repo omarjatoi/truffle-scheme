@@ -22,6 +22,8 @@ public final class SErrorObject implements TruffleObject {
     public enum Kind {
         FILE,
         READ,
+        /** SRFI 226's {@code &continuation} violation: its one irritant is the prompt tag. */
+        CONTINUATION,
         OTHER
     }
 

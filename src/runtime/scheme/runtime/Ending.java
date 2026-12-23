@@ -57,7 +57,7 @@ final class Ending {
     /** Resumes {@code segment} from a copy with {@code ending}, which ends it by throwing {@code exception}. */
     private static void resume(Capture.Segment segment, Ending ending, AbandonedFrames exception) {
         try {
-            segment.root().getCallTarget().call(PromptDriver.copy(segment.frame()), ending);
+            segment.root().getCallTarget().call(segment.copyFrame(), ending);
         } catch (AbandonedFrames e) {
             if (e == exception) {
                 return;

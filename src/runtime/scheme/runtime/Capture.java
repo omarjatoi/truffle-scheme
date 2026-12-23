@@ -14,14 +14,16 @@ import com.oracle.truffle.api.library.ExportMessage;
  * prompt driver ({@link PromptDriver}) handles it.
  *
  * <ul>
- * <li>{@link Kind#FULL}: {@code call/cc}. Captures up to the program's root prompt; the receiver is
- * called inside the captured continuation.</li>
+ * <li>{@link Kind#FULL}: {@code call/cc}. Captures up to the program's root prompt, or SRFI 226's
+ * nearest prompt with {@link #tag}; the receiver is called inside the captured continuation.</li>
+ * <li>{@link Kind#COMPOSABLE}: SRFI 226's {@code call-with-composable-continuation}. As FULL, up to
+ * the nearest prompt with {@link #tag}, for a composable continuation.</li>
  * <li>{@link Kind#DELIMITED}: {@code %capture-to-prompt}. Captures up to the nearest prompt with
  * {@link #tag}, aborts to it, and calls the receiver there with the (composable) continuation.</li>
  * <li>{@link Kind#REINSTATE}: invoking a composable continuation. Captures up to the nearest prompt
  * of any tag, then pushes the continuation's segments on top and resumes them with {@link #value}.</li>
  * <li>{@link Kind#APPLY}: invoking a full continuation ({@code %apply-continuation}). Abandons the
- * current continuation up to the root prompt, which resumes the continuation's segments instead,
+ * current continuation up to the root prompt (or the nearest with {@link #tag}), which resumes the continuation's segments instead,
  * with {@link #value}. The frames it passes are abandoned, so it keeps none of them: it travels up
  * as a returned value, not as a Java exception, whose handlers the host compiler may have left out
  * of the compiled interpreter (design.md "Continuations").</li>
@@ -29,7 +31,8 @@ import com.oracle.truffle.api.library.ExportMessage;
  * Abandons the current continuation up to the {@code %call/ec} prompt whose tag is {@link #tag},
  * which returns {@link #value}; a prompt driver that holds that prompt flattened into a marker
  * drops its pending segments up to it instead. Like APPLY, it keeps none of the frames it passes,
- * and travels up as a returned value (M9-04).</li>
+ * and travels up as a returned value (M9-04). SRFI 226's {@code abort-current-continuation} is one,
+ * with a {@link PromptTag}.</li>
  * <li>{@link Kind#SPILL}: stack-depth spill. A call site past the depth threshold captures up to
  * the root prompt instead of calling; the root prompt makes the call ({@link #value}, an argument
  * array with the procedure at index 0) on a fresh Java stack. Only the root prompt's driver can
@@ -64,6 +67,7 @@ public final class Capture implements TruffleObject {
 
     public enum Kind {
         FULL,
+        COMPOSABLE,
         DELIMITED,
         REINSTATE,
         APPLY,
@@ -82,13 +86,43 @@ public final class Capture implements TruffleObject {
         private final ContinuationRootNode root;
         private final MaterializedFrame frame;
         private final Owner owner;
+        /**
+         * The arguments array of the frame each resume makes, its identity: null for {@link #frame}'s
+         * own, or a composable continuation's application's ({@link #again}).
+         */
+        private final Object[] arguments;
         /** Torture mode: whether a driver has resumed the original frame: then never again (rule 3). */
         private boolean resumedInPlace;
 
         Segment(ContinuationRootNode root, MaterializedFrame frame, Owner owner) {
+            this(root, frame, owner, null);
+        }
+
+        private Segment(ContinuationRootNode root, MaterializedFrame frame, Owner owner, Object[] arguments) {
             this.root = root;
             this.frame = frame;
             this.owner = owner;
+            this.arguments = arguments;
+        }
+
+        /**
+         * This segment, shared, as another activation of its procedure: its resumes make a frame with
+         * an identity of its own, so that two copies of one frame in one continuation, which only a
+         * composable continuation's application makes, are two frames to marks
+         * ({@link MarkFrame#owner}) and to tools ({@code SchemeRootNode.isSameFrame}).
+         */
+        Segment again() {
+            return new Segment(root, frame, null, arguments().clone());
+        }
+
+        /** The identity of the frame that resumes. */
+        Object[] arguments() {
+            return arguments != null ? arguments : frame.getArguments();
+        }
+
+        /** A fresh copy of the frame, to resume. */
+        MaterializedFrame copyFrame() {
+            return PromptDriver.copy(frame, arguments());
         }
 
         public ContinuationRootNode root() {
@@ -210,7 +244,17 @@ public final class Capture implements TruffleObject {
     }
 
     public static Capture full(Object receiver, DynEnv dynEnv) {
-        return new Capture(Kind.FULL, ROOT_TAG, receiver, dynEnv, null, null);
+        return full(PromptTag.DEFAULT, receiver, dynEnv);
+    }
+
+    /** {@code call-with-non-composable-continuation}, up to {@code tag}'s nearest prompt. */
+    public static Capture full(PromptTag tag, Object receiver, DynEnv dynEnv) {
+        return new Capture(Kind.FULL, tag, receiver, dynEnv, null, null);
+    }
+
+    /** {@code call-with-composable-continuation}, up to {@code tag}'s nearest prompt. */
+    public static Capture composable(PromptTag tag, Object receiver, DynEnv dynEnv) {
+        return new Capture(Kind.COMPOSABLE, tag, receiver, dynEnv, null, null);
     }
 
     public static Capture delimited(Object tag, Object receiver, DynEnv dynEnv) {
@@ -222,12 +266,17 @@ public final class Capture implements TruffleObject {
     }
 
     public static Capture apply(Continuation continuation, Object value, DynEnv dynEnv) {
-        return new Capture(Kind.APPLY, ROOT_TAG, null, dynEnv, continuation, value);
+        return new Capture(Kind.APPLY, continuation.tag(), null, dynEnv, continuation, value);
     }
 
     /** k of the {@code %call/ec} prompt with {@code target} invoked with {@code value}. */
     public static Capture escape(EscapeRootNode.Target target, Object value, DynEnv dynEnv) {
         return new Capture(Kind.ESCAPE, target, null, dynEnv, null, value);
+    }
+
+    /** {@code abort-current-continuation}: {@code tag}'s nearest prompt returns {@code value}. */
+    public static Capture abort(PromptTag tag, Object value, DynEnv dynEnv) {
+        return new Capture(Kind.ESCAPE, tag, null, dynEnv, null, value);
     }
 
     public static Capture torture(Object value, DynEnv dynEnv) {

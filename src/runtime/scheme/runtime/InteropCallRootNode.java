@@ -49,12 +49,10 @@ final class InteropCallRootNode extends RootNode {
         Object[] arguments = frame.getArguments();
         SchemeContext context = SchemeContext.get(this);
         DynEnv caller = context.getDynamicEnv();
-        if (context.foreignDepth > 0 && caller.handlers != SConstant.EMPTY_LIST) {
-            // A callback from foreign code (design.md D20): in the foreign call's dynamic
-            // environment, but with no handlers, so that a raise it doesn't handle leaves it, through
-            // the foreign frames, and is raised again at the foreign call's site.
-            context.setDynamicEnv(new DynEnv(caller.winders, caller.parameterization, SConstant.EMPTY_LIST));
-        }
+        // A callback from foreign code (design.md D20): in the foreign call's dynamic environment,
+        // but with no handlers, so that a raise it doesn't handle leaves it, through the foreign
+        // frames, and is raised again at the foreign call's site.
+        context.setDynamicEnv(caller.root(context.foreignDepth > 0 ? SConstant.EMPTY_LIST : caller.handlers));
         StackBudget.enterRoot(context);
         try {
             DynEnv promptEnv = context.getDynamicEnv();

@@ -41,6 +41,9 @@ public final class PromptRootNode extends RootNode {
         // leaves the dynamic environment as it found it, so the next program or interop call
         // (D10) doesn't run with its parameters or handlers.
         DynEnv outer = context.getDynamicEnv();
+        // Nothing in it reaches the prompts and marks of what runs it, if anything does.
+        DynEnv promptEnv = outer.root(outer.handlers);
+        context.setDynamicEnv(promptEnv);
         StackBudget.enterRoot(context);
         try {
             Object first;
@@ -50,7 +53,7 @@ public final class PromptRootNode extends RootNode {
                 // The program's frames got an abandoning capture, in code with tools (design.md D13).
                 first = e.value;
             }
-            return driver.run(frame, Capture.ROOT_TAG, first, null, outer, context);
+            return driver.run(frame, Capture.ROOT_TAG, first, null, promptEnv, context);
         } catch (SchemeError e) {
             return driver.leave(frame, e, outer, context);
         } finally {
