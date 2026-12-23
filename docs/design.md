@@ -3087,6 +3087,16 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     below, and tools' `isSameFrame` (D13, "Ending a guard's frames for
     tools") tell the two apart. Tools see such a frame as a new activation,
     as an application of the continuation is.
+  - *What it costs a program without prompts* (M15-59, against the marks'
+    groundwork, load 4.0-7.8): each environment stores the one it extends,
+    which the form that installed it goes back to. A loop of `guard`s, one
+    in seven raising, takes 1.016 times as long in the JIT's steady state
+    (95% interval 1.004-1.023, half a nanosecond a `guard`), and its first
+    iteration 0.97 times; natively it and `ctak`, either way, show no
+    difference. About half of that is the store, half reading it back.
+    Going back to a variable instead is wrong in a composable
+    continuation's copy of the frame. M15-60 moves `guard` onto marks,
+    under its own bar.
 - *Continuation marks live in the dynamic environment, keyed by frame.* A
   continuation frame, in 226's terms, is a frame waiting at a non-tail call
   site with the tail calls made from it (a trampoline's loop, "Calls and
