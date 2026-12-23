@@ -14,6 +14,7 @@ import org.graalvm.polyglot.SandboxPolicy;
 
 import com.oracle.truffle.api.Assumption;
 import com.oracle.truffle.api.CallTarget;
+import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.Option;
 import com.oracle.truffle.api.RootCallTarget;
@@ -194,6 +195,13 @@ public final class SchemeLanguage extends TruffleLanguage<SchemeContext> {
      * nothing).
      */
     final Assumption noMarks = Assumption.create("no continuation marks set");
+    /**
+     * Valid until a prompt of SRFI 226 is installed, or a composable continuation of its captured, in
+     * a context of this language: until then every full continuation is the root prompt's, and every
+     * continuation is invoked in the dynamic environment it was captured in, at no cost to look for
+     * another (design.md D4, "SRFI 226 and 248").
+     */
+    final Assumption noPrompts = Assumption.create("no SRFI 226 prompt or composable continuation");
 
     @Override
     protected SchemeContext createContext(Env env) {
@@ -282,6 +290,19 @@ public final class SchemeLanguage extends TruffleLanguage<SchemeContext> {
         if (interopCall == null) {
             // Here, never from compiled code (nodes can't be created there).
             interopCall = new InteropCallRootNode(this).getCallTarget();
+        }
+    }
+
+    /** Whether {@link #noPrompts} is valid: a constant in compiled code. */
+    public boolean promptsUnused() {
+        return noPrompts.isValid();
+    }
+
+    /** SRFI 226's prompts and composable continuations are in use from now on ({@link #noPrompts}). */
+    public void usePrompts() {
+        if (noPrompts.isValid()) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
+            noPrompts.invalidate();
         }
     }
 

@@ -295,15 +295,16 @@ public class PrimitiveRegistryTest {
                     %copied-resumes -- a counter for tests, no arguments
                     %stack-probes -- a counter for tests, no arguments
                     %apply-continuation -- the prelude's %continue, of a continuation it was called as
-                    %reinstate -- the prelude's %continue, of a continuation it was called as
-                    %continuation-composable? -- the prelude's %continue, of a continuation it was called as
+                    %continuation-here -- the prelude's %continue, of a continuation it was called as
                     %continuation-dynamic-env -- the prelude's %continue, of a continuation it was called as
                     %error -- case-lambda's, of any message and irritants
                     %set-receive! -- installs the prelude's procedure: replacing it would break the context
+                    %set-continuation! -- installs the prelude's procedure: replacing it would break the context
                     %set-escape! -- installs the prelude's procedure: replacing it would break the context
                     %set-unwind-root! -- installs the prelude's procedure: replacing it would break the context
                     %current-dynamic-env -- the dynamic environment, no arguments
                     %set-dynamic-env! -- the prelude's, of a dynamic environment it made: another would break the context
+                    %leave-dynamic-env! -- the prelude's, no arguments
                     %make-dynamic-env -- the prelude's, of the parts of a dynamic environment
                     %dynamic-env? -- the prelude's test, of any object
                     %dynamic-env-winders -- the prelude's, of a dynamic environment it made

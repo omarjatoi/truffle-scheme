@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 import org.graalvm.polyglot.SandboxPolicy;
 
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.RootCallTarget;
 import com.oracle.truffle.api.TruffleLanguage;
 import com.oracle.truffle.api.TruffleLanguage.ContextReference;
 import com.oracle.truffle.api.instrumentation.AllocationReporter;
@@ -64,6 +65,8 @@ public final class SchemeContext {
     public Object compilerState;
     /** The prelude's {@code %receive} (control.scm), installed by {@code %set-receive!}. */
     public Object receive;
+    /** The code of every continuation's procedure ({@link Continuation#of}), installed by {@code %set-continuation!}. */
+    public RootCallTarget continuationTarget;
     /** The prelude's {@code %escape} (control.scm), installed by {@code %set-escape!} (M5-04). */
     public Object escape;
     /** The prelude's {@code raise} (exceptions.scm), installed by {@code %set-raise!} (design.md D8). */

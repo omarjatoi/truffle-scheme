@@ -145,15 +145,24 @@ public final class EscapeRootNode extends RootNode {
             SClosure self = (SClosure) arguments[0];
             SchemeContext context = SchemeContext.get(this);
             DynEnv env = context.getDynamicEnv();
-            if (self.captured[1] == env) {
+            DynEnv target = (DynEnv) self.captured[1];
+            if (target == env) {
                 return Capture.escape((Target) self.captured[0], values(arguments), env);
             }
+            if (!SchemeLanguage.get(this).noPrompts.isValid()) {
+                // In a composable continuation's application, the prompt k escapes to is a copy, and
+                // was entered in a copy of its environment (Continuation.onto).
+                target = env.copyOf(target);
+                if (target == env) {
+                    return Capture.escape((Target) self.captured[0], values(arguments), env);
+                }
+            }
             // Leaving dynamic-wind extents, or other bindings: rewind first, in Scheme (D5).
-            return rewindFirst(context.escape, self, arguments);
+            return rewindFirst(context.escape, self, target, arguments);
         }
 
         @TruffleBoundary
-        private static TailCall rewindFirst(Object escape, SClosure self, Object[] arguments) {
+        private static TailCall rewindFirst(Object escape, SClosure self, DynEnv target, Object[] arguments) {
             if (escape == null) {
                 throw new IllegalStateException("the prelude has not installed %escape");
             }
@@ -161,7 +170,7 @@ public final class EscapeRootNode extends RootNode {
             for (int i = arguments.length - 1; i >= 1; i--) {
                 values = new SPair(arguments[i], values);
             }
-            return new TailCall(escape, new Object[]{escape, self, self.captured[1], values});
+            return new TailCall(escape, new Object[]{escape, self, target, values});
         }
 
         @Override

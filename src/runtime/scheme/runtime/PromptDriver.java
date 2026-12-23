@@ -97,6 +97,8 @@ final class PromptDriver extends Node {
      * read where it runs as host code, as the root prompt's does on every capture and resume.
      */
     private final Assumption noMarks;
+    /** {@link SchemeLanguage#noPrompts}: whether SRFI 226's prompts are out of use, as {@link #noMarks}. */
+    private final Assumption noPrompts;
 
     PromptDriver(SchemeLanguage language) {
         this(language, false);
@@ -104,6 +106,7 @@ final class PromptDriver extends Node {
 
     PromptDriver(SchemeLanguage language, boolean raisesInside) {
         this.noMarks = language.noMarks;
+        this.noPrompts = language.noPrompts;
         this.raisesInside = raisesInside;
         this.calls = Trampoline.createForDriver(raisesInside);
     }
@@ -179,13 +182,22 @@ final class PromptDriver extends Node {
                             }
                             case APPLY: {
                                 // A full continuation invoked: it replaces the current one, up to the
-                                // root prompt (design.md "Continuations").
-                                if (tag != Capture.ROOT_TAG) {
-                                    return capture;
+                                // root prompt (design.md "Continuations"), or SRFI 226's nearest prompt
+                                // with its tag: this one, or one flattened into the pending segments.
+                                SegmentList prompt = null;
+                                if (noPrompts.isValid()) {
+                                    if (tag != Capture.ROOT_TAG) {
+                                        return capture;
+                                    }
+                                } else if (tag != capture.tag) {
+                                    prompt = SegmentList.markerOf(pending, capture.tag);
+                                    if (prompt == null && tag != Capture.ROOT_TAG) {
+                                        return capture;
+                                    }
                                 }
-                                leavePending(frame, pending, null);
-                                pending = capture.continuation.segments;
-                                enterPending(frame, pending, null);
+                                leavePending(frame, pending, prompt);
+                                pending = prompt == null ? capture.continuation.segments : SegmentList.concat(capture.continuation.segments, prompt);
+                                enterPending(frame, pending, prompt);
                                 if (SchemeLogs.on(SchemeLogs.CONTINUATIONS)) {
                                     logContinuation("re-entered a continuation of ", pending, null, ", in place of the current one");
                                 }
@@ -201,6 +213,14 @@ final class PromptDriver extends Node {
                                 SegmentList marker = SegmentList.markerOf(pending, capture.tag);
                                 if (marker == null) {
                                     if (tag == Capture.ROOT_TAG) {
+                                        if (capture.tag == PromptTag.DEFAULT) {
+                                            // SRFI 226's abort to the default prompt: its handler calls
+                                            // the thunk it was given, here (control.scm's %abort-root).
+                                            leavePending(frame, pending, null);
+                                            pending = null;
+                                            value = capture.takeValue();
+                                            continue;
+                                        }
                                         throw escapedTooFar();
                                     }
                                     // Abandoned with the rest of this prompt.
@@ -251,17 +271,19 @@ final class PromptDriver extends Node {
                                 value = callWithProcedure(frame, arguments[0], arguments);
                                 continue;
                             }
-                            case FULL: {
-                                if (tag != Capture.ROOT_TAG) {
+                            case FULL:
+                            case COMPOSABLE: {
+                                if (tag != Capture.ROOT_TAG && (noPrompts.isValid() || !reaches(capture, tag, pending))) {
                                     capture.addOuter(pending, new Capture.PromptMarker(tag, promptEnv, raisesInside, markerOwner(frame)));
                                     return capture;
                                 }
-                                Continuation k = Continuation.capture(capture.segmentsBefore(pending), capture.dynEnv, false, context);
+                                SegmentList outer = pending;
+                                pending = capture.segmentsBefore(outer);
+                                enterPending(frame, pending, outer);
+                                Continuation k = noPrompts.isValid() ? Continuation.capture(pending, capture.dynEnv, false, null, context) : captured(capture, tag, pending, promptEnv, context);
                                 if (SchemeLogs.on(SchemeLogs.CONTINUATIONS)) {
-                                    logContinuation("captured a continuation of ", k.segments, null, "");
+                                    logContinuation(k.composable ? "captured a composable continuation of " : "captured a continuation of ", k.segments, null, "");
                                 }
-                                enterPending(frame, k.segments, pending);
-                                pending = k.segments;
                                 frame.setObject(PENDING_SLOT, pending);
                                 value = receive(frame, context, capture.receiver, k, capture.dynEnv, capture.dynEnv);
                                 continue;
@@ -293,7 +315,7 @@ final class PromptDriver extends Node {
                                     if (!language().noTags.isValid()) {
                                         endForTools(split.before(), context);
                                     }
-                                    value = receive(frame, context, capture.receiver, Continuation.capture(split.before(), capture.dynEnv, true, context), capture.dynEnv, split.marker().dynEnv());
+                                    value = receive(frame, context, capture.receiver, Continuation.capture(split.before(), capture.dynEnv, true, null, context), capture.dynEnv, split.marker().dynEnv());
                                 } else {
                                     // This prompt: abort to it.
                                     leavePending(frame, outer, null);
@@ -305,7 +327,7 @@ final class PromptDriver extends Node {
                                     if (!language().noTags.isValid()) {
                                         endForTools(all, context);
                                     }
-                                    value = receive(frame, context, capture.receiver, Continuation.capture(all, capture.dynEnv, true, context), capture.dynEnv, promptEnv);
+                                    value = receive(frame, context, capture.receiver, Continuation.capture(all, capture.dynEnv, true, null, context), capture.dynEnv, promptEnv);
                                 }
                                 continue;
                             }
@@ -391,6 +413,38 @@ final class PromptDriver extends Node {
     }
 
     /**
+     * Whether SRFI 226's prompt that {@code capture} goes up to, its tag's nearest, is this one, with
+     * {@code tag}, or one flattened into the capture or into {@code pending}.
+     */
+    private static boolean reaches(Capture capture, Object tag, SegmentList pending) {
+        return tag == capture.tag || capture.hasPrompt(capture.tag) || SegmentList.hasPrompt(pending, capture.tag);
+    }
+
+    /**
+     * The continuation of a FULL or COMPOSABLE capture that ends here, while SRFI 226's prompts are in
+     * use: {@code pending}, the frames it is of and this prompt's others, up to its tag's nearest
+     * prompt, one flattened among them or this one ({@link #reaches}), the root prompt being the
+     * default one.
+     */
+    @TruffleBoundary
+    private static Continuation captured(Capture capture, Object tag, SegmentList pending, DynEnv promptEnv, SchemeContext context) {
+        boolean composable = capture.kind == Capture.Kind.COMPOSABLE;
+        PromptTag promptTag = (PromptTag) capture.tag;
+        // The dynamic environment says whether there is one, without a walk of every frame.
+        SegmentList.Split split = tag != Capture.ROOT_TAG || capture.dynEnv.prompt(promptTag) != null ? SegmentList.splitAt(pending, promptTag) : null;
+        if (split != null) {
+            return Continuation.capture(split.before(), capture.dynEnv, composable, new Continuation.Delimiter(promptTag, split.marker().dynEnv()), context);
+        }
+        if (tag != Capture.ROOT_TAG) {
+            return Continuation.capture(pending, capture.dynEnv, composable, new Continuation.Delimiter(promptTag, promptEnv), context);
+        }
+        if (promptTag != PromptTag.DEFAULT) {
+            throw noPrompt(promptTag);
+        }
+        return Continuation.capture(pending, capture.dynEnv, composable, composable ? new Continuation.Delimiter(promptTag, capture.dynEnv.root()) : null, context);
+    }
+
+    /**
      * The segments of {@code list} before {@code end} have joined this driver's pending ones: each is
      * a frame on the heap, which an instrument that counts frames sees enter ({@link PendingFramesNode},
      * design.md D10). Nothing, at no cost, unless such an instrument is attached.
@@ -454,12 +508,12 @@ final class PromptDriver extends Node {
             // Rule 3: resuming must never change the segment. Resume one copy, then check the
             // original against a second, untouched copy; and it was never resumed in place.
             segment.checkResume(false);
-            MaterializedFrame witness = copy(segment.frame());
-            Object result = resumeNode.execute(segment.root(), copy(segment.frame()), value);
+            MaterializedFrame witness = copy(segment.frame(), segment.frame().getArguments());
+            Object result = resumeNode.execute(segment.root(), segment.copyFrame(), value);
             checkUnchanged(segment.frame(), witness);
             return result;
         }
-        return resumeNode.execute(segment.root(), copy(segment.frame()), value);
+        return resumeNode.execute(segment.root(), segment.copyFrame(), value);
     }
 
     /**
@@ -487,7 +541,7 @@ final class PromptDriver extends Node {
      */
     static Object ownerOf(Object head) {
         if (head instanceof Capture.Segment segment) {
-            return segment.frame().getArguments();
+            return segment.arguments();
         }
         Capture.PromptMarker marker = (Capture.PromptMarker) head;
         return marker.owner() != null ? marker.owner() : marker;
@@ -584,7 +638,7 @@ final class PromptDriver extends Node {
         for (int i = 0; i < frames.size(); i++) {
             Capture.Segment segment = frames.get(i);
             Node location = i + 1 < frames.size() ? location(frames.get(i + 1)) : this;
-            rethrown(error, segment.root().getCallTarget(), location, copy(segment.frame()), error);
+            rethrown(error, segment.root().getCallTarget(), location, segment.copyFrame(), error);
         }
         return error;
     }
@@ -821,10 +875,11 @@ final class PromptDriver extends Node {
      * included. A shared segment's original is never resumed, so every resume of it is independent.
      * The arguments array is shared: past its prologue a frame's holds only the closure, and nothing
      * writes it; and it makes the copy the same frame to tools ({@code SchemeRootNode.isSameFrame}).
+     * A composable continuation's application gives it another ({@link Capture.Segment#again}).
      */
-    static MaterializedFrame copy(MaterializedFrame frame) {
+    static MaterializedFrame copy(MaterializedFrame frame, Object[] arguments) {
         FrameDescriptor descriptor = frame.getFrameDescriptor();
-        MaterializedFrame copy = Truffle.getRuntime().createMaterializedFrame(frame.getArguments(), descriptor);
+        MaterializedFrame copy = Truffle.getRuntime().createMaterializedFrame(arguments, descriptor);
         frame.copyTo(0, copy, 0, descriptor.getNumberOfSlots());
         return copy;
     }
