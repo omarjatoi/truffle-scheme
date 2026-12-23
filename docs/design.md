@@ -6379,7 +6379,8 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     `fft` 0.83, the geometric mean 0.985), with `FirstTierCompilationThreshold`
     100 (0.975): small, and they are experimental options, which the
     launcher could set only by accepting every experimental option without
-    `--experimental-options`. `CompilerThreads=12` (1.14 times, on a shared
+    `--experimental-options` (not so: M17-02 decides the second on its own,
+    "The first tier's threshold" below). `CompilerThreads=12` (1.14 times, on a shared
     machine), `MultiTier=false` (1.22 times first, 1.37 steady),
     `Mode=latency` (first tier only, no splitting: it gives up the steady
     state). A larger warm-up (20,000 calls of two procedures, to reach the
@@ -6397,6 +6398,49 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     slower first iteration beyond noise, and the warm-up's geometric means were
     0.947 times (first iteration), 1.006 (steady state) and 0.975 (whole
     process).
+- **The first tier's threshold (decided in M17-02).** The JVM launcher runs a
+  program with `engine.FirstTierCompilationThreshold` 100, not Truffle's
+  400: a procedure is compiled at the first tier after 100 calls and loop
+  iterations. The user's own value, given as the option or as its system
+  property, takes its place. The warm-up's engine has it too.
+  - *Why now.* M8-03 rejected it (above) for two reasons, and M17-02 has new
+    evidence on both. It is no longer lost in the noise: on M17-01's 37
+    programs (bench/README.md "Where the first iteration goes"; the
+    report's counts, `-Xmx2g`, 3 iterations in a fresh JVM, an Apple M3 Max
+    shared with other agents, runs whose 1-minute load passed 10 left out),
+    in two sessions of 2 interleaved rounds each with an A/A pair, the first
+    iteration's geometric mean was 0.956 and 0.955 times the mean of the
+    pair's (standard errors over the programs 0.017 and 0.011; against
+    either build of the pair, 0.947 to 0.968), where the pair's builds were
+    1.002 and 1.025 times one another. 27 of 37 programs and 31 of 35 were
+    faster. The steady state was 0.982 and 1.001 times (the pair's 1.008 and
+    0.992), the whole process 0.983 and 0.981 (1.005 and 1.003) and the peak
+    RSS 1.002 and 1.007 (1.002 and 1.006), at a load of 5.6-10.0 and
+    7.3-10.0.
+  - *It opens no other option.* `--experimental-options` is checked by
+    GraalVM's launcher as it parses the command line
+    (`Launcher.parsePolyglotOption`), not by the engine: the context it
+    builds has `allowAllAccess(true)`, which allows them. A launcher sets a
+    default of its own in the options it hands that context, which GraalVM
+    documents for this (`AbstractLanguageLauncher.preprocessArguments`:
+    *"`polyglotOptions.put()` can be used to set launcher-specific default
+    values when they do not match the OptionKey's default"*). An
+    experimental option on the command line still needs
+    `--experimental-options`. That it is experimental means that a GraalVM
+    release may rename it: the launcher then fails to start, which every
+    test that runs it shows.
+  - *Only where Truffle compiles.* Truffle's fallback runtime
+    (`-XX:-EnableJVMCI`, `-Xint`) rejects the engine's compilation options,
+    so the launcher doesn't set it there. Nor in the native launcher, whose
+    first iteration it didn't change: 0.994 times, the A/A pair's 0.988.
+  - *Embedders* keep Truffle's threshold unless they set the option.
+  - *Rejected:* the same from the language, for every engine, which counts a
+    procedure's interpreted calls in its prologue and reports the missing
+    ones at the 100th (`LoopNode.reportLoopCount`): 0.986 times the pair's
+    mean (standard error 0.010), and 0.965 (0.012) at the 20th, with the
+    steady state 1.017. It counts only calls, not loop iterations, and
+    Truffle scales its own threshold with the queue's load, but not what a
+    language reports.
 - **The collector (M8-05).** The JVM launcher (`bazel-bin/scheme`, and so the
   benchmark harness, which runs it) starts the JVM with the serial collector,
   `-XX:+UseSerialGC`, unless its JVM options already choose one (`tests/harness/harness.py`,
