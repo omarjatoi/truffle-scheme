@@ -175,9 +175,16 @@ def conformance_tests(name, module, suites, plan):
 
 # The SRFIs' tests that run in shards, {(mode, SRFI): shards}: each shard runs its share of the
 # SRFI's files on an executor of its own (tests/driver's Srfi). For a test whose files together take
-# over half its 900 s; the driver fails if there are more shards than files.
+# over about four minutes, as the slowest test decides how long CI takes; the driver fails if there
+# are more shards than files.
 _SRFI_SHARDS = {
     ("compile", 115): 6,
+    ("compile", 125): 4,
+    ("compile", 132): 6,
+    ("compile", 146): 4,
+    ("compile", 160): 6,
+    ("compile", 194): 4,
+    ("compile", 250): 3,
 }
 
 def srfi_numbers():
