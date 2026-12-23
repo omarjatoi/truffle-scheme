@@ -87,6 +87,8 @@ final class ControlPrimitives {
         COPIED_RESUMES("%copied-resumes", 0, 0),
         STACK_PROBES("%stack-probes", 0, 0),
         APPLY_CONTINUATION("%apply-continuation", 2, 2, Result.TRANSFERS_CONTROL),
+        REINSTATE("%reinstate", 2, 2, Result.TRANSFERS_CONTROL),
+        IS_CONTINUATION_COMPOSABLE("%continuation-composable?", 1, 1),
         CONTINUATION_HERE("%continuation-here", 1, 1),
         CONTINUATION_DYNAMIC_ENV("%continuation-dynamic-env", 1, 1),
         ERROR("%error", 1, -1),
@@ -186,6 +188,10 @@ final class ControlPrimitives {
                     return new StackProbes();
                 case APPLY_CONTINUATION:
                     return new ContinuationOps(ContinuationOps.APPLY);
+                case REINSTATE:
+                    return new ContinuationOps(ContinuationOps.REINSTATE);
+                case IS_CONTINUATION_COMPOSABLE:
+                    return new ContinuationOps(ContinuationOps.COMPOSABLE);
                 case CONTINUATION_HERE:
                     return new ContinuationOps(ContinuationOps.HERE);
                 case CONTINUATION_DYNAMIC_ENV:
@@ -428,14 +434,16 @@ final class ControlPrimitives {
 
     /**
      * Continuation transfers for the prelude's %continue (control.scm). None calls Scheme (rule 1),
-     * and {@code %apply-continuation} doesn't throw: it returns a request ({@link Capture}) that
-     * travels up the stack, a full continuation's to the root prompt (or its tag's, SRFI 226), a
-     * composable one's to the nearest prompt.
+     * and only {@code %continuation-here} throws: the others return a request ({@link Capture}) that
+     * travels up the stack, {@code %apply-continuation}'s to the root prompt (or its tag's, SRFI
+     * 226), {@code %reinstate}'s to the nearest prompt.
      */
     static final class ContinuationOps extends PrimitiveNode {
         static final int APPLY = 0;
-        static final int HERE = 1;
-        static final int DYNAMIC_ENV = 2;
+        static final int REINSTATE = 1;
+        static final int COMPOSABLE = 2;
+        static final int DYNAMIC_ENV = 3;
+        static final int HERE = 4;
 
         private final int kind;
 
@@ -448,9 +456,11 @@ final class ControlPrimitives {
             Continuation k = continuation(args[1]);
             switch (kind) {
                 case APPLY:
-                    Object value = values(args[2]);
-                    DynEnv env = SchemeContext.get(this).getDynamicEnv();
-                    return k.composable ? Capture.reinstate(k, value, env) : Capture.apply(k, value, env);
+                    return Capture.apply(k, values(args[2]), SchemeContext.get(this).getDynamicEnv());
+                case REINSTATE:
+                    return Capture.reinstate(k, values(args[2]), SchemeContext.get(this).getDynamicEnv());
+                case COMPOSABLE:
+                    return k.composable;
                 case HERE:
                     return SchemeLanguage.get(this).promptsUnused() ? k : k.here(SchemeContext.get(this));
                 default:

@@ -21,7 +21,6 @@ import org.junit.Test;
 public class SrfiCtlTest {
 
     private static final String SCHEME = "scheme";
-    @org.junit.Rule public org.junit.rules.Timeout tmp = org.junit.rules.Timeout.seconds(20);
 
     private static final String PRELUDE = """
                     (import (scheme base) (scheme write) (srfi 226 prompt) (srfi 226 continuation)
@@ -88,7 +87,8 @@ public class SrfiCtlTest {
     @Test
     public void theRootPromptIsADefaultPrompt() {
         assertEquals("5", eval("(+ 1 (abort-current-continuation (default-continuation-prompt-tag) (lambda () 5)))"));
-        assertEquals("(5 (out))", eval("(dynamic-wind (lambda () #f) (lambda () (abort-current-continuation (default-continuation-prompt-tag) (lambda () (list 5 (notes))))) (lambda () (note 'out)))"));
+        assertEquals("(5 (out))", eval(
+                        "(dynamic-wind (lambda () #f) (lambda () (abort-current-continuation (default-continuation-prompt-tag) (lambda () (list 5 (notes))))) (lambda () (note 'out)))"));
     }
 
     @Test
@@ -305,6 +305,19 @@ public class SrfiCtlTest {
                           (if (< (length results) 3) (full 3)))
                         (again)
                         (reverse results)"""));
+    }
+
+    // Errors.
+
+    @Test
+    public void errorsNameTheProcedureTheProgramCalled() {
+        String message = "(define (message thunk) (guard (c (#t (error-object-message c))) (thunk)))";
+        assertEquals("call-with-continuation-prompt: argument 2 is not a continuation prompt tag",
+                        eval(message + "(message (lambda () (call-with-continuation-prompt (lambda () 1) 'x)))"));
+        assertEquals("abort-current-continuation: argument 1 is not a continuation prompt tag", eval(message + "(message (lambda () (abort-current-continuation 'x)))"));
+        assertEquals("call-in-continuation: argument 1 is not a continuation", eval(message + "(message (lambda () (call-in-continuation car list)))"));
+        assertEquals("call-in-continuation: argument 2 is not a procedure", eval(message + "(message (lambda () (call-in-continuation (call/cc (lambda (k) k)) 1)))"));
+        assertEquals("(#t x)", eval("(let ((c (make-continuation-violation 'x))) (list (continuation-violation? c) (continuation-violation-prompt-tag c)))"));
     }
 
     // Barriers.

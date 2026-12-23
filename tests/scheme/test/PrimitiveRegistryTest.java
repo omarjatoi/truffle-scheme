@@ -295,6 +295,8 @@ public class PrimitiveRegistryTest {
                     %copied-resumes -- a counter for tests, no arguments
                     %stack-probes -- a counter for tests, no arguments
                     %apply-continuation -- the prelude's %continue, of a continuation it was called as
+                    %reinstate -- the prelude's %continue, of a continuation it was called as
+                    %continuation-composable? -- the prelude's %continue, of a continuation it was called as
                     %continuation-here -- the prelude's %continue, of a continuation it was called as
                     %continuation-dynamic-env -- the prelude's %continue, of a continuation it was called as
                     %error -- case-lambda's, of any message and irritants
@@ -748,6 +750,25 @@ public class PrimitiveRegistryTest {
                     %srfi-160-c128vector->vector (c128vector->vector (%srfi-160-c128vector 1.5+0.5i 1.5+0.5i 1.5+0.5i) 1 2)
                     %srfi-160-vector->c128vector (vector->c128vector (vector 1.5+0.5i 1.5+0.5i 1.5+0.5i) 1 2)
                     %srfi-160-c128? (c128? 1.5+0.5i)
+                    %srfi-226-use-prompts! -- (srfi 226 prompt)'s, no arguments
+                    %srfi-226-make-continuation-violation -- of any value (SrfiCtlTest)
+                    %srfi-226-continuation-violation? (continuation-violation? 1)
+                    %srfi-226-continuation-violation-prompt-tag (continuation-violation-prompt-tag (%srfi-226-make-continuation-violation 1))
+                    %srfi-226-make-continuation-prompt-tag (make-continuation-prompt-tag 'a)
+                    %srfi-226-default-continuation-prompt-tag (default-continuation-prompt-tag)
+                    %srfi-226-continuation-prompt-tag? (continuation-prompt-tag? 1)
+                    %srfi-226-barrier-tag -- (srfi 226 continuation)'s, no arguments
+                    %srfi-226-mark-prompt -- (srfi 226 prompt)'s, of a prompt's tag, whose errors call-with-continuation-prompt's are (SrfiCtlTest)
+                    %srfi-226-aborted -- (srfi 226 prompt)'s, of what a prompt returned
+                    %srfi-226-abort-env -- (srfi 226 prompt)'s, of a prompt's tag, whose errors abort-current-continuation's are (SrfiCtlTest)
+                    %srfi-226-abort -- (srfi 226 prompt)'s, once %srfi-226-abort-env has checked the tag
+                    %srfi-226-call-with-non-composable-continuation (call-with-non-composable-continuation (lambda (k) 1))
+                    %srfi-226-call-with-composable-continuation (call-with-composable-continuation (lambda (k) 1))
+                    %srfi-226-continuation-of -- (srfi 226 continuation)'s, of a continuation, whose errors call-in-continuation's are (SrfiCtlTest)
+                    %srfi-226-call-in -- (srfi 226 continuation)'s, of the continuation %srfi-226-continuation-of gave
+                    %srfi-226-continuation-prompt-available? (continuation-prompt-available? (%srfi-226-default-continuation-prompt-tag))
+                    %srfi-226-continuation? (continuation? 1)
+                    %srfi-226-non-composable-continuation? (non-composable-continuation? 1)
                     """;
 
     /**

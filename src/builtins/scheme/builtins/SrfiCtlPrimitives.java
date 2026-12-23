@@ -15,7 +15,6 @@ import scheme.runtime.PrimitiveSpec;
 import scheme.runtime.PrimitiveSpec.Result;
 import scheme.runtime.PromptTag;
 import scheme.runtime.SchemeContext;
-import scheme.runtime.SchemeError;
 import scheme.runtime.SchemeLanguage;
 import scheme.runtime.TailCall;
 import scheme.runtime.value.SConstant;

@@ -315,7 +315,8 @@ final class PromptDriver extends Node {
                                     if (!language().noTags.isValid()) {
                                         endForTools(split.before(), context);
                                     }
-                                    value = receive(frame, context, capture.receiver, Continuation.capture(split.before(), capture.dynEnv, true, null, context), capture.dynEnv, split.marker().dynEnv());
+                                    value = receive(frame, context, capture.receiver, Continuation.capture(split.before(), capture.dynEnv, true, null, context), capture.dynEnv,
+                                                    split.marker().dynEnv());
                                 } else {
                                     // This prompt: abort to it.
                                     leavePending(frame, outer, null);
