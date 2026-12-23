@@ -1020,15 +1020,18 @@ follow it or deviate, with the decision below that says why.
     One repeat wasn't enough for the spill check: SRFI 116's
     `departures.scm` still failed on the executors, 0 runs in 18 on `main`,
     but 2 in 6 with the engine's traces on, and 13 in 20 with M15-59's
-    marks, which change nothing the failing procedure does. The trace:
+    marks, which change nothing the failing procedure does. The traces:
     `imap-in-order`'s `recur` compiled 14 times into the same graph, each
-    left at the spill of a deeper level. A procedure that calls another,
-    inlined, before it recurs (`f` there) leaves its code with the state
-    from before that call. The interpreter makes the call again, at 2,560
-    bytes of stack use where compiled code counts a few hundred
-    (`StackBudget.callCost`), so that call's site passes the limit, spills,
-    and sets its own profile; the recursive call's stays unset, and the next
-    compilation leaves there again: a cycle, a compilation a spill. So
+    left at the spill of an inlined level's first call, of `null-ilist?`.
+    The interpreter went on from the level outside it, before that level's
+    call of the mapped procedure, and made it at 2,560 bytes of stack use
+    where compiled code counts 416 (`StackBudget.callCost`), so that call
+    passed the limit instead: it spilled, and set its own site's profile,
+    already set. The profile of `null-ilist?`'s call stayed unset, and the
+    next compilation left there again: a cycle, a compilation a spill.
+    Whether a run fails depends on the limit, so on the stack measured: at
+    some limits the first level past it isn't an inlined one, and the
+    interpreter comes to the same call. So
     compiled code sets the check's two profiles behind a boundary, and then
     leaves: the next compilation has them. A base case's branch profile
     still takes the one repeat above.
