@@ -1016,11 +1016,28 @@ follow it or deviate, with the decision below that says why.
     each at a threshold of 3. The JIT and the native launcher don't need
     it: a target is compiled there in the background, after its calls have
     run in the interpreter, which sets the profile first.
-  - *Rejected.* Entering the spill check's profiles from compiled code
-    behind a boundary before leaving it (whose state is then the inner
-    level's own): it ended the spill check's repeats, but `count`'s base
-    case took the same path, and so would any profile met first at an
-    inlined level. No recursive inlining in the compile modes
+  - *The spill check's profiles are set by compiled code itself (M15-59).*
+    One repeat wasn't enough for the spill check: SRFI 116's
+    `departures.scm` still failed on the executors, 0 runs in 18 on `main`,
+    but 2 in 6 with the engine's traces on, and 13 in 20 with M15-59's
+    marks, which change nothing the failing procedure does. The traces:
+    `imap-in-order`'s `recur` compiled 14 times into the same graph, each
+    left at the spill of an inlined level's first call, of `null-ilist?`.
+    The interpreter went on from the level outside it, before that level's
+    call of the mapped procedure, and made it at 2,560 bytes of stack use
+    where compiled code counts 416 (`StackBudget.callCost`), so that call
+    passed the limit instead: it spilled, and set its own site's profile,
+    already set. The profile of `null-ilist?`'s call stayed unset, and the
+    next compilation left there again: a cycle, a compilation a spill.
+    Whether a run fails depends on the limit, so on the stack measured: at
+    some limits the first level past it isn't an inlined one, and the
+    interpreter comes to the same call. So
+    compiled code sets the check's two profiles behind a boundary, and then
+    leaves: the next compilation has them. A base case's branch profile
+    still takes the one repeat above.
+  - *Rejected.* That instead of a repeat (M15-10): it ended the spill
+    check's repeats, but `count`'s base case took the same path, and so
+    would any profile met first at an inlined level. No recursive inlining in the compile modes
     (`compiler.InliningRecursionDepth=0`): it would stop them testing the
     code the JIT runs. A higher threshold: it only puts the failure off.
 
@@ -2908,15 +2925,27 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
 
 - *Prompts are D4's.* A 226 prompt tag is a tag `%call-with-prompt` takes:
   `make-continuation-prompt-tag` makes a fresh one, and the default tag is
-  one constant. `call-with-continuation-prompt` is `%call-with-prompt` with
-  an abort handler, which the prompt's driver keeps, and its `PromptMarker`
-  once flattened. The program's root prompt, each REPL form's, the
+  one constant. `call-with-continuation-prompt` marks its own frame, the one
+  that waits for `%call-with-prompt`, with the tag (a mark no program can
+  read), and keeps the abort handler in it: an abort makes the prompt return
+  a value only it knows, and it calls the handler in tail position, so the
+  driver has nothing to keep or to flatten. The mark puts every prompt in
+  the dynamic environment, under what is installed inside it, so an abort, a
+  capture and an application find theirs there, and raise a violation before
+  any after-thunk runs, without a walk of the frames. A barrier
+  (`call-with-continuation-barrier`) is a prompt with a tag of its own. The
+  program's root prompt, each REPL form's, the
   initial continuation's (`call-in-initial-continuation`) and a 226
   promise's are default-tag prompts.
 - *`call/cc` is delimited by the default prompt.* A FULL capture stops at the
   nearest default-tag prompt, as a DELIMITED one stops at its tag. An R7RS
   program installs no default prompt but its root's, so nothing it sees
-  changes.
+  changes. Until a program loads `(srfi 226 prompt)` the runtime looks for no
+  prompt (an assumption, `noPrompts`), so an R7RS program pays nothing for
+  them. From then on a `call/cc` the compiler proved escape-only
+  (`%call/ec`, M5-04) captures like any other: a composable continuation can
+  bring its receiver back elsewhere, where its `k` is still the first
+  `call/cc`'s continuation, which an escape to the nearest copy isn't.
 - *Non-composable continuations* (`call/cc`,
   `call-with-non-composable-continuation`) are today's FULL continuations.
   Invoking one replaces the frames up to its prompt with copies of its own
@@ -2935,7 +2964,13 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     and the capture (winders, and frames' marks, below) is replayed onto
     the applier's: the before-thunks run (`%rewind` from the applier's
     winders to them on top), and the mark frames are pushed again over the
-    applier's. A FULL continuation's environment stays absolute.
+    applier's. So each environment knows the one it extends, and a form
+    that installed one (`dynamic-wind`, `parameterize`,
+    `with-exception-handler`, `guard`) goes back to that when its body
+    returns, not to a variable's value: its frame may be the applier's copy.
+    An R7RS program's FULL continuation keeps its absolute environment; one
+    captured under a 226 prompt, invoked under another with its tag, goes
+    onto that prompt's.
   - *Fresh frame identities.* A composable continuation may be applied
     within its own extent, so two copies of one frame can be in one
     continuation. Each frame an application resumes gets a fresh arguments
@@ -3057,7 +3092,10 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
 - *Conditions.* 226's condition types (`&continuation`,
   `&uncaught-exception`, `&parameterization`, `&continuation-marks`,
   `&exception-handler-stack`) are SRFI 35 condition types (M15-51); the
-  R6RS parents they name come from there too.
+  R6RS parents they name come from there too. Until M15-51 the libraries of
+  M15-59 raise a continuation violation as an error object, whose one
+  irritant is the prompt's tag, and export its constructor, predicate and
+  accessor, but not `&continuation`.
 - *Which task.* M15-59: `(srfi 226 prompt)`, `(srfi 226 continuation)`,
   `(srfi 226 shift-reset)`, `(srfi 226 inspection)` and
   `(srfi 226 continuation-mark)` (226's R7RS names, D21), on the runtime
