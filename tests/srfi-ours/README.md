@@ -148,8 +148,9 @@ Tab-separated, `#` comments; paths relative to the directory they are in:
   with a `file` row each; an R7RS program using `(srfi 64)`, `(srfi 78)` or
   the `(chibi test)` shim. A vendored SRFI may have them too, beside its
   vendored files.
-- **A test that expects a result where the SRFI says "it is an error"**: a
-  row of `tests/srfi/README.md`'s Exceptions table, with the SRFI's text.
+- **A test that expects a result where the SRFI says "it is an error"**, or
+  one the SRFI's text contradicts (the maintainer decides on each): a row of
+  `tests/srfi/README.md`'s Exceptions table, with the SRFI's text.
 
 Then `bazel test //tests:srfi_<N> //tests:srfi_compile_<N>
 //tests:srfi_torture_<N> //tests:srfi_torture_owned_<N> //tests:srfi_status`.
