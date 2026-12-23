@@ -172,6 +172,13 @@ def conformance_tests(name, module, suites, plan):
     )
     native.test_suite(name = name, tests = [name + "_status"] + tests)
 
+# The SRFIs' tests that run in shards, {(mode, SRFI): shards}: each shard runs its share of the
+# SRFI's files on an executor of its own (tests/driver's Srfi). For a test whose files together take
+# over half its 900 s; the driver fails if there are more shards than files.
+_SRFI_SHARDS = {
+    ("compile", 115): 6,
+}
+
 def srfi_numbers():
     """The SRFIs that have tests: a directory tests/srfi/<N>/ (vendored, with its vendored.tsv) or
     tests/srfi-ours/<N>/ (ours, with its tests.tsv), so adding one edits no BUILD file."""
@@ -190,7 +197,11 @@ def srfi_tests(name, module, common):
     `common`: what every SRFI's tests use (tests/lib, the drivers, the README). Returns the tests."""
     tests = []
     package = native.package_name()
-    for number in srfi_numbers():
+    numbers = srfi_numbers()
+    for mode, number in _SRFI_SHARDS:
+        if mode not in _CONFORMANCE_MODES or number not in numbers:
+            fail("_SRFI_SHARDS: no test of SRFI %d in mode %s" % (number, mode))
+    for number in numbers:
         files = native.glob(["srfi/%d/**" % number, "srfi-ours/%d/**" % number], allow_empty = True)
         for mode, (prefix, size, tags) in _CONFORMANCE_MODES.items():
             test = "%s_%s%d" % (name, prefix, number)
@@ -200,6 +211,7 @@ def srfi_tests(name, module, common):
                 data = files + [common],
                 main = "Srfi",
                 module = module,
+                shard_count = _SRFI_SHARDS.get((mode, number)),
                 size = size,
                 tags = tags,
             )

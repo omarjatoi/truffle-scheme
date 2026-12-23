@@ -24,6 +24,7 @@ run this pass them.
 
 import argparse
 import difflib
+import glob
 import json
 import os
 import subprocess
@@ -95,6 +96,25 @@ def _result_json(outputs):
     return None
 
 
+def _srfi_result(logs):
+    """A SRFI test's result.json from its directory in bazel-testlogs, or None; a sharded test's
+    (defs.bzl _SRFI_SHARDS) is its shards' added up, and complete only if every shard's is there and
+    is. A test that got shards, or another number of them, leaves its old logs: the newest count."""
+    runs = {}
+    for directory in [logs] + glob.glob(join(logs, 'shard_*_of_*')):
+        if exists(join(directory, 'test.log')):
+            shards = 1 if directory == logs else int(directory.rsplit('_', 1)[1])
+            runs.setdefault(shards, []).append(directory)
+    if not runs:
+        return None
+    shards = max(runs, key=lambda n: max(os.path.getmtime(join(d, 'test.log')) for d in runs[n]))
+    results = [r for r in (_result_json(join(d, 'test.outputs')) for d in runs[shards]) if r and 'srfi' in r]
+    if not results:
+        return None
+    return {**results[0], **{key: sum(r[key] for r in results) for key in ('pass', 'total', 'expected')},
+            'complete': len(results) == shards and all(r['complete'] for r in results)}
+
+
 def conformance_report(o):
     """The conformance tests' results (their result.json, from bazel-testlogs) as a table per suite:
     a row per section, a column per mode; and the SRFI tests', a row per SRFI."""
@@ -128,8 +148,8 @@ def conformance_report(o):
     srfis = {}
     for name in sorted(os.listdir(testlogs)) if os.path.isdir(testlogs) else []:
         if name.startswith('srfi_'):
-            data = _result_json(join(testlogs, name, 'test.outputs'))
-            if data and 'srfi' in data:
+            data = _srfi_result(join(testlogs, name))
+            if data:
                 srfis[(data['srfi'], data['mode'])] = data
     numbers = harness.srfi_numbers()
     if numbers:

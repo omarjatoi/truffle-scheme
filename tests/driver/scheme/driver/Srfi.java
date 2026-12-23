@@ -18,6 +18,7 @@ import java.util.stream.Stream;
  * tests/srfi/README.md's Exceptions table lists for the SRFI, and those fail (design.md D21, "How
  * the tests run"). Each file runs by its kind, in a fresh context of one ConformanceRunner, and
  * gives as many tests as its tests.tsv, chibi-scheme (vendored.tsv) or the default of one says.
+ * A sharded test (tests/harness/defs.bzl's _SRFI_SHARDS) runs its shard's files ({@link Shard}).
  * Writes its counts to result.json among the test's outputs ({@code r7rs -- conformance-report}).
  * tests/harness/harness.py's SrfiSuite is the same runner in Python, for the native launcher and
  * {@code r7rs -- test --srfi}.
@@ -67,32 +68,82 @@ public final class Srfi {
     record Result(int pass, int total, int expected, List<String> problems, String output) {
     }
 
+    /**
+     * One of the shards a Bazel test runs in: of a SRFI's files, in order, every total-th from the
+     * index-th, so each file is in one shard, and neighbours, often alike in cost, are in different
+     * ones.
+     */
+    record Shard(int index, int total) {
+        /** The whole SRFI, in a test without shards. */
+        static final Shard ALL = new Shard(0, 1);
+
+        Shard {
+            if (index < 0 || index >= total) {
+                throw new IllegalArgumentException("shard " + index + " of " + total);
+            }
+        }
+
+        /** This test's shard, as Bazel's environment gives it; tells Bazel the test knows about shards. */
+        static Shard ofTest() throws IOException {
+            String total = System.getenv("TEST_TOTAL_SHARDS");
+            if (total == null) {
+                return ALL;
+            }
+            Files.writeString(Path.of(System.getenv("TEST_SHARD_STATUS_FILE")), "");
+            return new Shard(Integer.parseInt(System.getenv("TEST_SHARD_INDEX")), Integer.parseInt(total));
+        }
+
+        <T> List<T> of(List<T> files) {
+            List<T> mine = new ArrayList<>();
+            for (int i = index; i < files.size(); i += total) {
+                mine.add(files.get(i));
+            }
+            return mine;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Launch launch = new Launch(args);
         int number = Integer.parseInt(launch.option("srfi"));
         String mode = launch.option("mode");
-        Result r = check(launch, Dirs.of(launch), number, mode);
+        Shard shard = Shard.ofTest();
+        String what = "SRFI " + number + " (" + mode + ")" + (shard.total() == 1 ? "" : ", shard " + (shard.index() + 1) + " of " + shard.total());
+        Result r = check(launch, Dirs.of(launch), number, mode, shard);
         String json = String.format(Locale.ROOT, "{\"complete\": %s, \"expected\": %d, \"mode\": \"%s\", \"pass\": %d, \"srfi\": %d, \"total\": %d}%n",
                         r.problems().isEmpty(), r.expected(), mode, r.pass(), number, r.total());
         String outputs = System.getenv("TEST_UNDECLARED_OUTPUTS_DIR");
         if (outputs != null) {
             Files.writeString(Path.of(outputs, "result.json"), json);
         }
-        Launch.log("SRFI " + number + " (" + mode + "): " + r.pass() + "/" + r.total() + ", " + r.expected() + " expected");
+        Launch.log(what + ": " + r.pass() + "/" + r.total() + ", " + r.expected() + " expected");
         if (!r.problems().isEmpty()) {
-            throw Launch.fail("SRFI " + number + " (" + mode + "): " + String.join("\n", r.problems()) + "\n\n" + Launch.tail(r.output(), 40));
+            throw Launch.fail(what + ": " + String.join("\n", r.problems()) + "\n\n" + Launch.tail(r.output(), 40));
         }
     }
 
-    /** Runs SRFI number's tests in a mode and judges them. */
-    static Result check(Launch launch, Dirs dirs, int number, String mode) throws IOException, InterruptedException {
+    /**
+     * Runs a shard of SRFI number's tests in a mode and judges them. What the manifests say of the
+     * whole SRFI (parts that add up) every shard checks.
+     */
+    static Result check(Launch launch, Dirs dirs, int number, String mode, Shard shard) throws IOException, InterruptedException {
         Path vendored = dirs.vendored().resolve(String.valueOf(number));
         Path ours = dirs.ours().resolve(String.valueOf(number));
         List<String> problems = new ArrayList<>();
-        List<TestFile> files = files(number, vendored, ours, problems);
-        if (files.isEmpty()) {
+        List<TestFile> all = files(number, vendored, ours, problems);
+        if (all.isEmpty()) {
             throw Launch.fail("SRFI " + number + ": no test to run in " + vendored + " or " + ours);
         }
+        List<String> listed = exceptions(dirs.readme()).getOrDefault(number, List.of());
+        if (all.size() < shard.total()) {
+            problems.add(shard.total() + " shards for " + all.size() + " files: a shard would run nothing");
+            return new Result(0, 0, 0, problems, "");
+        }
+        if (shard.total() > 1 && !listed.isEmpty()) {
+            problems.add("a SRFI with rows in tests/srfi/README.md's Exceptions table can't run in shards: " +
+                            "a row doesn't name its test's file, so no shard could tell a listed test that passes from another shard's");
+            return new Result(0, 0, 0, problems, "");
+        }
+        List<TestFile> files = shard.of(all);
 
         // A fresh working directory that links the test directories' files, as chibi runs them from
         // the top of theirs; and lib/, where the library path finds a chibi-test as (srfi N test).
@@ -163,7 +214,7 @@ public final class Srfi {
         if (r.status() != 0 || messages.size() != files.size()) {
             throw Launch.fail("ConformanceRunner failed (exit " + r.status() + "); " + messages.size() + " of " + files.size() + " files ran:\n" + output);
         }
-        Result judged = judge(files, outputs, messages, exceptions(dirs.readme()).getOrDefault(number, List.of()), output);
+        Result judged = judge(files, outputs, messages, listed, output);
         problems.addAll(judged.problems());
         return new Result(judged.pass(), judged.total(), judged.expected(), problems, output);
     }
