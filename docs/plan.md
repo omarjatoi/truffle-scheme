@@ -3981,7 +3981,7 @@ or commented on from here: docs/upstream.md only.
     the largest causes are fixed with a test and measured with an A/A pair
     (native and JIT, first iteration and steady state), or recorded there
     with their numbers.
-- [ ] **M17-10 · Bignums: square roots, powers and overflow** *(early)*
+- [x] **M17-10 · Bignums: square roots, powers and overflow** *(early)*
   - `pi` takes 7.1 / 5.1 ×fastest in the steady state (JIT / native) and
     24.3 / 7.4 in the first iteration, `chudnovsky` 3.9 / 4.0 and 24.1 /
     6.6. Guile, the fastest, uses GMP, which isn't a library we add. Since

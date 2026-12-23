@@ -392,7 +392,7 @@ final class NumberPrimitives {
         if (!Arithmetic.isExactInteger(k) || Arithmetic.numerator(k).signum() < 0) {
             throw Arithmetic.notA("exact-integer-sqrt", 1, "non-negative exact integer", k);
         }
-        java.math.BigInteger[] sr = Arithmetic.numerator(k).sqrtAndRemainder();
+        java.math.BigInteger[] sr = ArithmeticSqrt.sqrtAndRemainder(Arithmetic.numerator(k));
         return new MultipleValues(new Object[]{SBigInteger.normalize(sr[0]), SBigInteger.normalize(sr[1])});
     }
 
