@@ -391,6 +391,8 @@ class _Implementation:
 # comparable number, the best of the rest the steady state. The native launcher (`native`,
 # `bazel build //:scheme-native`) keeps the Graal JIT, so it needs the iterations as much.
 _ITERATED = ('jit', 'native')
+# Ours: the columns --rounds and --reruns apply to (M17-13).
+_OURS = ('jit', 'native', 'interpreter')
 
 # In the bench script's order of speed in ecraven's tables, roughly: the column order of the report.
 _IMPLEMENTATIONS = [
@@ -666,8 +668,9 @@ def _input_count(text):
     return int(m.group(1))
 
 
-def _run_one(impl, words, lude, bench_set, program, count, options, root):
-    """Runs one program on one implementation, in a fresh directory. Returns its outcome."""
+def _run_one(impl, words, lude, bench_set, program, count, options, root, live=True):
+    """Runs one program on one implementation, in a fresh directory. Returns its outcome. With
+    live, our JIT's runs also measure the live heap (--live-every), in a second run."""
     workdir = tempfile.mkdtemp(prefix=f'{impl.key}-{program}-', dir=root)
     try:
         os.symlink(join(bench_set.dir, 'inputs'), join(workdir, 'inputs'))
@@ -695,7 +698,7 @@ def _run_one(impl, words, lude, bench_set, program, count, options, root):
             gc_log = join(workdir, 'gc.log')
             argv = RUNTIME[0].launcher([src], _BENCH_MODES[impl.key][0] + _gc_log_vm_args(gc_log))
             result = _outcome(_run_measured(argv, workdir, stdin_path, None, timeout, gc_log), iterations)
-            if impl.key == 'jit' and options.live_every and result['status'] == 'ok':
+            if impl.key == 'jit' and live and options.live_every and result['status'] == 'ok':
                 # The live heap, in a JVM of its own: its full collections would change the times.
                 argv = RUNTIME[0].launcher([src], _BENCH_MODES[impl.key][0])
                 measured = _run_measured(argv, workdir, stdin_path, None, timeout, live_every=options.live_every)
@@ -741,6 +744,65 @@ def _host_description():
     return f'{platform.system()} {platform.release()} ({platform.machine()}), {cpu}, {os.cpu_count()} CPUs{memory}'
 
 
+def _loud(result):
+    """Whether the 1-minute load passed _LOAD_LIMIT during a run (the load rule)."""
+    return result.get('load', {}).get('max', 0) > _LOAD_LIMIT
+
+
+def _run_rounds(programs, runnable, rounds, reruns, run, done=None):
+    """bench-report's schedule (M17-13). The first round runs each program on every implementation,
+    in an order rotated from one program to the next, so that the machine's load drifting over the
+    run spreads evenly over them; each later round runs every program again on ours alone (the
+    others run once), its rotation one further, and leaves out an implementation that failed the
+    program in an earlier round. A run of ours during which the load passed _LOAD_LIMIT is run
+    again, at once, up to `reruns` times. `run(impl, program, round)` runs once and returns the
+    result, with its `load`; `done(program, runs)` is called after each program in each round.
+    Returns {program: {key: [[result, re-runs...] per round]}}."""
+    runs = {program: {impl.key: [] for impl in runnable} for program in programs}
+    for round_index in range(rounds):
+        for i, program in enumerate(programs):
+            impls = [impl for impl in runnable
+                     if round_index == 0 or (impl.name is None and all(attempts[-1]['status'] == 'ok'
+                                                                       for attempts in runs[program][impl.key]))]
+            k = (i + round_index) % len(impls) if impls else 0
+            for impl in impls[k:] + impls[:k]:
+                attempts = [run(impl, program, round_index)]
+                while impl.name is None and len(attempts) <= reruns and _loud(attempts[-1]):
+                    attempts.append(run(impl, program, round_index))
+                runs[program][impl.key].append(attempts)
+            if done:
+                done(program, runs)
+    return runs
+
+
+def _combined(rounds):
+    """One implementation's result for a program, from its runs in each round ([[result,
+    re-runs...] per round]: _run_rounds). Each round's last run counts. With one round and no
+    re-run, it is that run's result. Otherwise, if every round's run is ok, its times are the
+    medians of the rounds' (first iteration, steady state and native with startup, each on its own)
+    and the rest is the first round's (memory, and its live heap, measured in it alone); if not, the
+    first failure's. Its load spans the runs that count, and it says how many rounds it had, how
+    many were re-run (`rerun`, with `reruns` re-runs in all) and how many of those never got a
+    quiet run (`unquiet`)."""
+    kept = [attempts[-1] for attempts in rounds]
+    if len(rounds) == 1 and len(rounds[0]) == 1:
+        return kept[0]
+    failed = next((result for result in kept if result['status'] != 'ok'), None)
+    result = dict(failed or kept[0])
+    if failed is None:
+        for field in ('seconds', 'steady_seconds', 'process_seconds'):
+            values = [r[field] for r in kept if field in r]
+            if len(values) == len(kept):
+                result[field] = _median(values)
+                result['round_' + field] = values
+    result['load'] = _merged_load([r['load'] for r in kept])
+    result['rounds'] = len(kept)
+    result['rerun'] = sum(1 for attempts in rounds if len(attempts) > 1)
+    result['reruns'] = sum(len(attempts) - 1 for attempts in rounds)
+    result['unquiet'] = sum(1 for attempts in rounds if len(attempts) > 1 and _loud(attempts[-1]))
+    return result
+
+
 def r7rs_bench_report(args):
     """run ecraven's benchmarks on us and on other R7RS implementations, and write docs/benchmarks.md (M5-02)"""
     keys = [impl.key for impl in _IMPLEMENTATIONS]
@@ -762,6 +824,12 @@ def r7rs_bench_report(args):
     parser.add_argument('--live-every', type=float, default=0.5, metavar='SECONDS',
                         help="our JIT's live heap: run each program again, collecting the whole heap and measuring "
                              "what is live this often (default 0.5; 0: don't)")
+    parser.add_argument('--rounds', type=int, default=1, metavar='N',
+                        help="run our implementations' programs in N rounds, interleaved, and report each time's median; "
+                             'the others run once (default 1)')
+    parser.add_argument('--reruns', type=int, metavar='N',
+                        help=f'run a run of ours again, at once, up to N times while the 1-minute load passes {_LOAD_LIMIT} '
+                             'during it (default 3 with --rounds above 1, else 0)')
     parser.add_argument('--native', default=join(repo_root(), 'bazel-bin', 'scheme-native'), metavar='FILE',
                         help='the native launcher, for the native column (default: bazel-bin/scheme-native, '
                              'which `bazel build //:scheme-native` builds)')
@@ -773,6 +841,8 @@ def r7rs_bench_report(args):
     options.interpreter_timeout = options.interpreter_timeout or options.timeout
     options.native = os.path.abspath(options.native)
     if options.render_only:
+        if options.rounds != 1 or options.reruns is not None:
+            fail('bench-report: --rounds and --reruns run programs, which --render-only does not')
         with open(options.json, encoding='utf-8') as f:
             report = json.load(f)
         _write_report_markdown(report, options.output)
@@ -781,6 +851,12 @@ def r7rs_bench_report(args):
     unknown = [k for k in selected if k not in keys]
     if unknown:
         fail(f'bench-report: unknown implementation(s) {unknown}; choose from {keys}')
+    if options.rounds < 1 or (options.reruns is not None and options.reruns < 0):
+        fail('bench-report: --rounds must be at least 1, --reruns at least 0')
+    if options.reruns is None:
+        options.reruns = 3 if options.rounds > 1 else 0
+    if (options.rounds > 1 or options.reruns) and not any(key in _OURS for key in selected):
+        fail('bench-report: --rounds and --reruns apply to our implementations (' + ', '.join(_OURS) + '), and none is selected')
     all_programs = [program for program, _ in bench_set.benchmarks()]
     programs = options.benchmarks.split(',') if options.benchmarks else all_programs
     unknown = [p for p in programs if p not in all_programs]
@@ -805,6 +881,7 @@ def r7rs_bench_report(args):
         'interpreter_timeout': options.interpreter_timeout,
         'heap_vm_args': BENCH_HEAP_VM_ARGS,
         'live_every': options.live_every,
+        **({'rounds': options.rounds, 'reruns': options.reruns} if options.rounds > 1 or options.reruns else {}),
         'implementations': {},
         'programs': {},
     }
@@ -849,43 +926,51 @@ def r7rs_bench_report(args):
         runnable = [impl for impl in impls if 'unavailable' not in report['implementations'][impl.key]]
         start = time.time()
         loads = []
-        for i, program in enumerate(programs):
+        for program in programs:
             with open(join(bench_set.dir, 'inputs', program + '.input'), encoding='utf-8') as f:
                 full = _input_count(f.read())
-            count = max(1, round(full * options.scale))
-            entry = {'count': count, 'program_count': full, 'results': {}}
-            report['programs'][program] = entry
-            # Each program runs every implementation, in an order rotated from one program to the
-            # next, so that the machine's load drifting over the run spreads evenly over them.
-            order = runnable[i % len(runnable):] + runnable[:i % len(runnable)] if runnable else []
-            for impl in order:
-                run_count = max(1, round(count * options.interpreter_scale)) if impl.key == 'interpreter' else count
-                # The 1-minute load average during the run (_LoadSampler), which the report gives
-                # next to its time.
-                with _LoadSampler() as sampler:
-                    try:
-                        result = _run_one(impl, words, ludes.get(impl.key), bench_set, program, run_count, options, root)
-                    except _ReportError as e:
-                        result = {'status': 'error', 'times': [], 'detail': str(e)}
-                result['count'] = run_count
-                result['load'] = sampler.summary()
-                loads.append(result['load'])
-                if result['status'] == 'ok':
-                    # The comparable number: the first (or only) run in a fresh process, as in
-                    # ecraven's tables; the interpreter's scaled up to the count the rest ran.
-                    result['seconds'] = result['times'][0] * count / run_count
-                    if impl.key in _ITERATED and len(result['times']) > 1:
-                        result['steady_seconds'] = min(result['times'][1:])
-                    if 'version' in result:
-                        report['implementations'][impl.key].setdefault('version', result['version'])
-                entry['results'][impl.key] = result
-                shown = f'{result["seconds"]:.3f}s' if result['status'] == 'ok' else result['status']
-                log(f'bench-report: [{i + 1}/{len(programs)}, {(time.time() - start) / 60:.0f} min] '
-                       f'{program} on {impl.title} (count {run_count}): {shown}, 1-minute load {_load_text(result["load"])}')
+            report['programs'][program] = {'count': max(1, round(full * options.scale)), 'program_count': full, 'results': {}}
+
+        def run(impl, program, round_index):
+            entry = report['programs'][program]
+            count = entry['count']
+            run_count = max(1, round(count * options.interpreter_scale)) if impl.key == 'interpreter' else count
+            # The 1-minute load average during the run (_LoadSampler), which the report gives
+            # next to its time.
+            with _LoadSampler() as sampler:
+                try:
+                    result = _run_one(impl, words, ludes.get(impl.key), bench_set, program, run_count, options, root,
+                                      live=round_index == 0)
+                except _ReportError as e:
+                    result = {'status': 'error', 'times': [], 'detail': str(e)}
+            result['count'] = run_count
+            result['load'] = sampler.summary()
+            loads.append(result['load'])
+            if result['status'] == 'ok':
+                # The comparable number: the first (or only) run in a fresh process, as in
+                # ecraven's tables; the interpreter's scaled up to the count the rest ran.
+                result['seconds'] = result['times'][0] * count / run_count
+                if impl.key in _ITERATED and len(result['times']) > 1:
+                    result['steady_seconds'] = min(result['times'][1:])
+                if 'version' in result:
+                    report['implementations'][impl.key].setdefault('version', result['version'])
+            shown = f'{result["seconds"]:.3f}s' if result['status'] == 'ok' else result['status']
+            position = f'{programs.index(program) + 1}/{len(programs)}'
+            if options.rounds > 1:
+                position += f', round {round_index + 1}/{options.rounds}'
+            log(f'bench-report: [{position}, {(time.time() - start) / 60:.0f} min] '
+                f'{program} on {impl.title} (count {run_count}): {shown}, 1-minute load {_load_text(result["load"])}')
+            return result
+
+        def done(program, runs):
+            entry = report['programs'][program]
+            entry['results'] = {key: _combined(rounds) for key, rounds in runs[program].items() if rounds}
             entry['load'] = _merged_load([result['load'] for result in entry['results'].values()])
             if loads:
                 report['load'] = {'start': loads[0]['start'], 'max': max(load['max'] for load in loads)}
             _write_json(report, options.json)
+
+        _run_rounds(programs, runnable, options.rounds, options.reruns, run, done)
         report['minutes'] = round((time.time() - start) / 60, 1)
         end = round(os.getloadavg()[0], 2)
         report['load'] = {'start': loads[0]['start'] if loads else end, 'max': max([end] + [load['max'] for load in loads]),
@@ -1010,6 +1095,20 @@ def _write_report_markdown(report, path):
             if 'heap_vm_args' in report else
             'Our JVMs run with the default heap limits (no `-Xmx`), so theirs is as much as the JVM\'s default '
             'ergonomics let the heap grow.'))
+    if 'rounds' in report:
+        ours = [result for entry in programs.values() for key, result in entry['results'].items() if key in _OURS]
+        rounds = report['rounds']
+        out(f'- Ours: {rounds} rounds, interleaved: the first runs every implementation, each later one every program '
+            'again on ours alone (the others run once), and each of our times is the median of its rounds\' (the first '
+            'iteration\'s, the steady state\'s and the native launcher\'s with startup, each on its own; its memory is the '
+            'first round\'s).' if rounds > 1 else '- Ours: one round.')
+        if report['reruns']:
+            out(f'  A run of ours during which the 1-minute load passed {_LOAD_LIMIT} was run again, at once, up to '
+                f'{report["reruns"]} times: {sum(r.get("rerun", 0) for r in ours)} of {sum(r.get("rounds", 1) for r in ours)} '
+                f'runs were re-run ({sum(r.get("reruns", 0) for r in ours)} re-runs in all), and '
+                f'{sum(r.get("unquiet", 0) for r in ours)} never got a quiet run (marked ‡ in the Time table).')
+        else:
+            out(f'  No run was run again when the 1-minute load passed {_LOAD_LIMIT} during it (`--reruns 0`).')
     load = report.get('load')
     # Since M13-01, the load during each run, next to its time; before, only before each program.
     sampled = any('load' in entry for entry in programs.values())
