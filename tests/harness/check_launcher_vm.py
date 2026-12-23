@@ -343,6 +343,37 @@ OSR_PROGRAM = """(import (scheme base) (scheme write))
 """
 
 
+# A procedure called 500 times: past Truffle's own first-tier threshold (400) and the launcher's.
+CALLS_PROGRAM = """(import (scheme base) (scheme write))
+(define (f x) (* x 2))
+(define (go i) (if (> i 0) (begin (f i) (go (- i 1)))))
+(go 500)
+(display "done")
+"""
+
+
+def first_tier_threshold(o):
+    """design.md D17 "The first tier's threshold": the launcher compiles a procedure at the first tier
+    after 100 calls and iterations, not Truffle's 400; the user's own value takes its place; an
+    experimental option on the command line still needs --experimental-options; and with Truffle's
+    fallback runtime, which has no such option, programs run."""
+    runtime = Runtime.from_manifest(o.runtime)
+    program = os.path.join(tempfile.mkdtemp(dir=os.environ.get('TEST_TMPDIR')), 'calls.scm')
+    with open(program, 'w', encoding='utf-8') as f:
+        f.write(CALLS_PROGRAM)
+    option = 'engine.FirstTierCompilationThreshold'
+    for args, threshold in ([], '100'), ([f'--{option}=300'], '300'), ([f'--vm.Dpolyglot.{option}=200'], '200'):
+        out, _ = run(runtime, ['--experimental-options', '--engine.TraceCompilationDetails', '--engine.BackgroundCompilation=false'] + args + [program])
+        m = re.search(r'opt queued\s.*\sf\s+\|Tier 1\|Count/Thres\s+\d+/\s*(\d+)\|', out)
+        check(m and m.group(1) == threshold, f'with {args}, f should be compiled at the first tier at a threshold of {threshold}:\n{out}')
+    out, _ = run(runtime, [f'--{option}=300', program], status=1)
+    check('must be enabled via \'--experimental-options\'' in out, f'--{option} without --experimental-options should be an error:\n{out}')
+    for vm_option in ('--vm.XX:-EnableJVMCI', '--vm.Xint'):
+        out, _ = run(runtime, [vm_option, program])
+        check(out.endswith('done') and 'fallback runtime' in out, f'{vm_option}: the program should run on the fallback runtime:\n{out}')
+    log('the first tier\'s threshold: 100, or the user\'s; the fallback runtime runs without it')
+
+
 def option_classes(o):
     """plan.md M10-04, docs/usage.md "Options": every class of option through bazel-bin/scheme takes
     effect or fails clearly, with a clear message and status."""
@@ -472,5 +503,6 @@ if __name__ == '__main__':
     aot_cache(options)
     vm_options(options)
     argument_files(options)
+    first_tier_threshold(options)
     option_classes(options)
     module_path(options)

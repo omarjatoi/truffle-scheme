@@ -3732,7 +3732,7 @@ or commented on from here: docs/upstream.md only.
     launcher's, and each against its steady state) are split among those
     causes, and M17-02's candidates ranked by what each could save,
     estimated from these numbers. No code changes are needed.
-- [ ] **M17-02 · Shorter first iterations** *(early)*
+- [x] **M17-02 · Shorter first iterations** *(early)*
   - Depends on M17-01. Candidates where M17-01 finds their cause,
     GraalVM's and Truffle's mechanisms first. M17-01's split
     (bench/README.md "Where the first iteration goes") estimates what half
@@ -3770,6 +3770,14 @@ or commented on from here: docs/upstream.md only.
     D17 ("The JIT warm-up", or the native launcher's sections) with its
     numbers; a kept change that costs the steady state says why in D17;
     `bench-check` passes, `startup` included.
+  - *Done:* `FirstTierCompilationThreshold` 100 on the JVM launcher, decided
+    in D17 first (#448): the first iteration 0.963 times, the steady state
+    1.002, the whole process 0.983, the peak RSS 1.000, `startup` unchanged.
+    The other candidates are in D17 with their numbers, none of them faster
+    than its A/A pair's spread, so the JIT's first iteration moves 0.96
+    times, not the 0.86 (3.44, within this milestone's target of 3.5) that
+    half of three causes would have given, and the native launcher's not at
+    all.
 - [ ] **M17-03 · The compile hold's retries** *(early)*
   - M9-01 (design.md "A first descent isn't compiled"): while 8 or more
     interpreted frames wait in a call site's first descent, the procedure's

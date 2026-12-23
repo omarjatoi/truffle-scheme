@@ -697,7 +697,8 @@ steps' neighbours, with A/A pairs, at 1.8-8.8. In ms:
   two-argument call, `scheme.scm` line 795), invalidated during its warm-up
   where 25.5 invalidated none, and 159 first-tier compilations instead of
   134. On the JVM, with more compiler threads, the first iteration didn't
-  change (1.00). Left to M17-02 (splits that double a compilation).
+  change (1.00). M17-02 measured it without splitting: 0.87 times, and its
+  steady state 1.19 times, so splitting stays.
 - `quicksort`'s native steady state: no one step. The builds' medians are
   88-98 ms and move with each native image, `928c821` 90 and `c4bcf4b` 94
   next to each other, and the exact-class check above took `main` from 100
@@ -1085,6 +1086,13 @@ experimental options), and most code below them is run a few times only. Half of
 warm-up, the queue and on-stack replacement together would take the JIT's first iteration to 0.86
 (3.44), within plan.md's target of 3.5, which stays; half of the queue, first-tier code and
 on-stack replacement natively to 0.87 (2.53), within its 2.55.
+
+M17-02 measured them. One is kept, against this ranking: a first-tier threshold of 100 on the JVM
+launcher, which makes these programs' first iterations 0.96 times as long (design.md D17, "The
+first tier's threshold"). No wider warm-up of the host, smaller first-tier code, fewer first-tier
+compilations, earlier last tier or earlier on-stack replacement made the geometric mean shorter by
+more than an A/A pair differs, on either launcher; D17, "Shorter first iterations: what else M17-02
+measured", has each one's numbers.
 
 ### M14's first-iteration follow-ups (#418)
 
