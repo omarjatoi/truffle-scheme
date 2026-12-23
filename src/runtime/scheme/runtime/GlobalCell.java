@@ -1,6 +1,7 @@
 package scheme.runtime;
 
 import com.oracle.truffle.api.Assumption;
+import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.Truffle;
 
@@ -17,6 +18,11 @@ public final class GlobalCell {
     /** null while unbound. */
     private Object value;
     private final Assumption stable;
+    /**
+     * The value while {@link #stable} holds, a constant in compiled code; null while unbound, and
+     * once the assumption is invalid, so that nothing keeps the old value (design.md D7).
+     */
+    @CompilationFinal private Object stableValue;
     /** See {@link #isFixed()}. */
     private boolean fixed;
 
@@ -46,6 +52,11 @@ public final class GlobalCell {
         fixed = true;
     }
 
+    /** The value if the variable is bound and {@link #getStable()} is valid, a compile-time constant; else null. */
+    Object stableValue() {
+        return stableValue;
+    }
+
     /** The value, or null if unbound. */
     public Object valueOrNull() {
         return value;
@@ -64,8 +75,11 @@ public final class GlobalCell {
         if (fixed) {
             throw fixedChanged();
         }
-        if (value != null) {
-            stable.invalidate("redefined");
+        if (value == null) {
+            // Unbound, so nothing has read a stable value yet: a variable that is bound stays bound.
+            stableValue = newValue;
+        } else {
+            invalidate("redefined");
         }
         value = newValue;
     }
@@ -94,6 +108,7 @@ public final class GlobalCell {
     @TruffleBoundary
     private void invalidate(String reason) {
         stable.invalidate(reason);
+        stableValue = null;
     }
 
     /** An internal error, never a Scheme one (design.md D8): the expander lets no code change it. */

@@ -417,9 +417,9 @@ test_suite(
 
 # design.md D8, "Running out of memory": tests/memory's programs under a 64 MB heap, through the JVM
 # launcher, as programs and as the REPL's input; each ends with a message and a nonzero status, not
-# a Java stack trace, and the REPL goes on. //tests:memory_native runs them through the native
-# launcher, only when named, like the other native tests. (A suite: a test named `memory` would be
-# a file where the runfiles have the directory.)
+# a Java stack trace, and the REPL goes on, or runs to its end if what it holds at any one time fits.
+# //tests:memory_native runs them through the native launcher, only when named, like the other native
+# tests. (A suite: a test named `memory` would be a file where the runfiles have the directory.)
 _MEMORY_PROGRAMS = glob(["memory/*.scm"])
 
 test_suite(

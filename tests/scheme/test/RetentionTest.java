@@ -1,6 +1,7 @@
 package scheme.test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -122,6 +123,57 @@ public class RetentionTest {
             } finally {
                 context.leave();
             }
+        }
+    }
+
+    /**
+     * M17-15: a global's old value is garbage once the global is assigned, though the code that read
+     * it never runs again, as a top-level form never does (design.md D7): the value a read caches
+     * while nothing assigns the global is held weakly. Read by a top-level form, by a procedure
+     * called once and by one compiled by then; the procedure the test holds keeps their code.
+     */
+    @Test
+    public void aGlobalsOldValueIsCollectedThoughItsReadersNeverRunAgain() {
+        try (Context context = Context.create(SCHEME)) {
+            Value drop = context.eval(SCHEME, """
+                            (import (scheme base))
+                            (define top (string->symbol "m17-15-top"))
+                            (define once (string->symbol "m17-15-once"))
+                            (define hot (string->symbol "m17-15-hot"))
+                            (define (read-once) (symbol? once))
+                            (define (read-hot) (symbol? hot))
+                            (define read-all
+                              (and (symbol? top)
+                                   (read-once)
+                                   (let loop ((i 0)) (or (= i 100000) (and (read-hot) (loop (+ i 1)))))))
+                            (define (drop!) (set! top #f) (set! once #f) (set! hot #f) read-all)
+                            drop!
+                            """);
+            List<WeakReference<SSymbol>> values = symbols(context, "m17-15-top", "m17-15-once", "m17-15-hot");
+            collectGarbage();
+            for (WeakReference<SSymbol> value : values) {
+                assertNotNull("collected though a global holds it", value.get());
+            }
+            assertTrue(drop.execute().asBoolean());
+            for (WeakReference<SSymbol> value : values) {
+                assertCollected(value);
+            }
+            assertTrue(drop.execute().asBoolean());
+        }
+    }
+
+    /** Weak references to the context's symbols of these names. */
+    private static List<WeakReference<SSymbol>> symbols(Context context, String... names) {
+        context.enter();
+        try {
+            SymbolTable symbols = SchemeContext.get(null).symbols;
+            List<WeakReference<SSymbol>> refs = new ArrayList<>();
+            for (String name : names) {
+                refs.add(new WeakReference<>(symbols.intern(name)));
+            }
+            return refs;
+        } finally {
+            context.leave();
         }
     }
 
