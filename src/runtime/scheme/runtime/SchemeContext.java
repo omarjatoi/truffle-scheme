@@ -144,8 +144,8 @@ public final class SchemeContext {
      * continuations captured and invoked on either side of them (design.md D20, {@link Foreign}).
      */
     int foreignDepth;
-    /** One Scheme object per Java object that crosses in (design.md D10). */
-    final HostObjects hostObjects = new HostObjects();
+    /** One Scheme object per identity of the foreign values that cross in (design.md D10). */
+    final ForeignIdentities foreignIdentities = new ForeignIdentities();
     /** Torture-mode captures completed (M2-06), for tests. */
     public long tortureCaptures;
     /** Where allocations go to listeners such as {@code --memtracer} ({@link Allocations}). */

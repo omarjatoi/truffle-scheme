@@ -254,7 +254,8 @@ public final class Foreign {
             throw new SchemeError(new SErrorObject(SString.of("java-type: this native image has no reflection metadata for the class (reachability-metadata.json), so it has none of its " +
                             "constructors, methods or fields"), new SPair(SString.of(name), SConstant.EMPTY_LIST), SErrorObject.Kind.OTHER));
         }
-        return type;
+        // A new value each lookup: the same class is the same Scheme object (D10).
+        return context.foreignIdentities.canonical(type);
     }
 
     /**

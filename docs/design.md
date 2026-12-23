@@ -8743,8 +8743,9 @@ over, behind a boundary.
   above. The result comes in through `ForeignNodes.IncomingNode`, which
   takes a `long`, `double`, `boolean` or `int`, and a foreign boolean or
   number that fits in a `long`, in compiled code, and leaves the rest
-  (strings, big numbers, Java objects, which keep their identity through
-  a table) to `InteropValues.toScheme`, behind its boundary.
+  (strings, big numbers, values with identity, such as Java objects and
+  proxies, which keep it through a table, D10) to `InteropValues.toScheme`,
+  behind its boundary.
 - *The `foreign-*` procedures.* Each is a node of the runtime's
   (`ForeignNodes`: `ReadNode`, `WriteNode`, `LengthNode`, `InvokeNode`,
   `InstantiateNode`, `IsInstanceNode`, `IsNullNode`, `ElementsNode`), a

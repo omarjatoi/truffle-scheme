@@ -88,10 +88,10 @@ public final class ForeignNodes {
      * {@link InteropValues#toScheme} makes of it, with the common cases in compiled code. A
      * {@code long}, {@code double} or {@code boolean} is itself and an {@code int} a fixnum; a foreign
      * object that is a boolean or a number that fits in a {@code long} is read through its cached
-     * library, and one that is none of a boolean, a string, a number or a Java object is itself.
-     * The rest (strings, which become fresh Scheme strings, big numbers, Java objects, which keep
-     * their identity through a table, and other Java primitives) go to {@code toScheme}, behind
-     * its boundary.
+     * library, and one that is none of a boolean, a string, a number or a value with identity is
+     * itself. The rest (strings, which become fresh Scheme strings, big numbers, values with
+     * identity, such as Java objects and proxies, which keep it through a table, and other Java
+     * primitives) go to {@code toScheme}, behind its boundary.
      */
     @GenerateInline(false)
     @Introspectable
@@ -137,7 +137,7 @@ public final class ForeignNodes {
                 if (interop.isNumber(value)) {
                     return interop.fitsInLong(value) ? interop.asLong(value) : Foreign.incoming(value);
                 }
-                if (interop.isHostObject(value)) {
+                if (interop.hasIdentity(value)) {
                     return Foreign.incoming(value);
                 }
             } catch (UnsupportedMessageException e) {

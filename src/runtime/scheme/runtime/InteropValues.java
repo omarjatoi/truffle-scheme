@@ -3,7 +3,6 @@ package scheme.runtime;
 import java.math.BigInteger;
 
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
-import com.oracle.truffle.api.interop.HeapIsolationException;
 import com.oracle.truffle.api.interop.InteropLibrary;
 import com.oracle.truffle.api.interop.UnsupportedMessageException;
 import com.oracle.truffle.api.interop.UnsupportedTypeException;
@@ -24,8 +23,9 @@ import scheme.runtime.value.SchemeType;
  * bindings) becomes the one Scheme representation of it (D1): interop's primitives, and foreign
  * numbers, strings and booleans (a host {@code BigInteger}, say). Anything else, a foreign null
  * included, stays a foreign object: Scheme can store it, return it and compare it with {@code eq?},
- * and a primitive that gets one raises a Scheme error (D8). A Java object is the same Scheme object
- * each time it comes in ({@link HostObjects}).
+ * and a primitive that gets one raises a Scheme error (D8). A foreign value with identity (a Java
+ * object, a proxy, a class) is the same Scheme object each time it comes in
+ * ({@link ForeignIdentities}).
  */
 public final class InteropValues {
 
@@ -74,18 +74,12 @@ public final class InteropValues {
                     return interop.asDouble(v);
                 }
             }
-            if (interop.isHostObject(v)) {
-                // Wrapped afresh at each crossing: the same Java object is the same Scheme object.
-                return SchemeContext.get(null).hostObjects.canonical(v, interop.asHostObject(v));
-            }
         } catch (UnsupportedMessageException e) {
             // The value said it fits, then refused: a bug in the other language.
             throw new IllegalStateException(e);
-        } catch (HeapIsolationException e) {
-            // A host object in another heap: no Java object to key it on here.
-            return v;
         }
-        return v;
+        // Wrapped afresh at each crossing: the same identity is the same Scheme object.
+        return SchemeContext.get(null).foreignIdentities.canonical(v);
     }
 
     /**

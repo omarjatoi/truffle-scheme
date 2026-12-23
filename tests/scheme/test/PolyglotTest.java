@@ -2,6 +2,7 @@ package scheme.test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -11,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -429,6 +431,113 @@ public class PolyglotTest {
         }
     }
 
+    /**
+     * M17-17: a foreign value is the same Scheme object each time it comes in when interop says it
+     * is the same value ({@code isIdentical}), not only a Java object (design.md D10).
+     */
+    @Test
+    public void aProxyKeepsItsIdentity() {
+        ProxyObject proxy = ProxyObject.fromMap(Map.of("x", 5));
+        try (Context context = context()) {
+            Value same = run(context, "(lambda (a b) (eq? a b))");
+            assertTrue(same.execute(proxy, proxy).asBoolean());
+            assertFalse(same.execute(proxy, ProxyObject.fromMap(Map.of("x", 5))).asBoolean());
+            // Kept by Scheme between two calls, and handed back to Java as itself.
+            Value keep = run(context, "(define kept #f) (lambda (p) (if kept (eq? p kept) (begin (set! kept p) 'kept)))");
+            assertEquals("kept", keep.execute(proxy).toString());
+            assertTrue(keep.execute(proxy).asBoolean());
+            assertSame(proxy, run(context, "(lambda (p) p)").execute(proxy).asProxyObject());
+        }
+    }
+
+    @Test
+    public void javaTypeIsTheSameObjectEachTime() {
+        try (Context context = context()) {
+            assertEquals("(#t #f)", show(context, """
+                            (list (eq? (java-type "java.lang.String") (java-type "java.lang.String"))
+                                  (eq? (java-type "java.lang.String") (java-type "java.lang.Integer")))
+                            """));
+            // So is a method read as a member: the same method of the same object.
+            assertEquals("(#t #f #f)", show(context, """
+                            (define a (foreign-new (java-type "java.util.ArrayList")))
+                            (define b (foreign-new (java-type "java.util.ArrayList")))
+                            (list (eq? (foreign-ref a 'size) (foreign-ref a 'size)) (eq? (foreign-ref a 'size) (foreign-ref b 'size))
+                                  (eq? (foreign-ref a 'size) (foreign-ref a 'isEmpty)))
+                            """));
+        }
+    }
+
+    @Test
+    public void aClassAndItsStaticViewAreTwoObjects() {
+        // The class java.util.List, an object, and its static members, the same Java object:
+        // interop tells them apart, so Scheme does.
+        try (Context context = context()) {
+            assertEquals("(#f #t #t (1 2))", show(context, """
+                            (define c (foreign-ref (java-type "java.util.List") 'class))
+                            (define s (foreign-ref c "static"))
+                            (list (eq? c s) (eq? s (java-type "java.util.List")) (eq? c (foreign-ref s 'class))
+                                  (foreign->list (foreign-invoke s 'of 1 2)))
+                            """));
+        }
+    }
+
+    @Test
+    public void eqHashTablesFindAProxy() {
+        ProxyObject proxy = ProxyObject.fromMap(Map.of("x", 5));
+        try (Context context = context()) {
+            Value tables = context.eval(SCHEME, """
+                            (import (scheme base) (prefix (srfi 69) s69:) (prefix (srfi 125) s125:))
+                            (define t69 (s69:make-hash-table eq?))
+                            (define t125 (s125:make-hash-table eq?))
+                            (lambda (p)
+                              (let ((found (list (s69:hash-table-ref/default t69 p #f) (s125:hash-table-ref/default t125 p #f)
+                                                 (and (assq p (list (cons p 'assq))) 'assq))))
+                                (s69:hash-table-set! t69 p 'srfi-69)
+                                (s125:hash-table-set! t125 p 'srfi-125)
+                                found))
+                            """);
+            assertEquals("(#f #f assq)", tables.execute(proxy).toString());
+            assertEquals("(srfi-69 srfi-125 assq)", tables.execute(proxy).toString());
+            assertEquals("(#f #f assq)", tables.execute(ProxyObject.fromMap(Map.of("x", 5))).toString());
+        }
+    }
+
+    @Test
+    public void foreignIdentityIsTheContexts() {
+        // Two contexts of one engine each keep their own wrapper of the same proxy and Java object.
+        ProxyObject proxy = ProxyObject.fromMap(Map.of("x", 5));
+        List<Object> list = new ArrayList<>();
+        try (Engine engine = Engine.newBuilder().out(OutputStream.nullOutputStream()).err(OutputStream.nullOutputStream()).build();
+                        Context one = Context.newBuilder(SCHEME).engine(engine).allowHostAccess(HostAccess.ALL).build();
+                        Context two = Context.newBuilder(SCHEME).engine(engine).allowHostAccess(HostAccess.ALL).build()) {
+            for (Context context : List.of(one, two, one)) {
+                Value same = context.eval(SCHEME, "(import (scheme base)) (lambda (a b c d) (list (eq? a b) (eq? c d) (eq? a c)))");
+                assertEquals("(#t #t #f)", same.execute(proxy, proxy, list, list).toString());
+            }
+        }
+    }
+
+    @Test
+    public void aForeignValueSchemeDroppedIsCollected() {
+        // The context's table holds what it has seen weakly: neither the wrapper nor the proxy or
+        // Java object it wraps stays alive once Scheme has dropped it.
+        try (Context context = context()) {
+            Value same = run(context, "(lambda (a b) (eq? a b))");
+            WeakReference<Object> proxy = passTwice(same, ProxyObject.fromMap(Map.of("x", 5)));
+            WeakReference<Object> list = passTwice(same, new ArrayList<>());
+            for (int i = 0; i < 100 && (proxy.get() != null || list.get() != null); i++) {
+                System.gc();
+            }
+            assertNull("the proxy is collected", proxy.get());
+            assertNull("the Java object is collected", list.get());
+        }
+    }
+
+    private static WeakReference<Object> passTwice(Value same, Object value) {
+        assertTrue(same.execute(value, value).asBoolean());
+        return new WeakReference<>(value);
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Permissions and the sandbox
 
@@ -781,6 +890,20 @@ public class PolyglotTest {
                     assertEquals("(#t 5 (\"x\") 3 (1 2 3) #t 42 20 (#t \"from the host, with 0 arguments\") \"foreign-length: not supported by this foreign value\")", probe.execute(
                                     ProxyObject.fromMap(Map.of("x", 5)),
                                     ProxyArray.fromArray(1, 2, 3), twice, fail, List.of(1, 2)).toString());
+                }
+            }
+        }
+
+        @Test
+        public void hostValuesKeepTheirIdentityInTheIsolate() {
+            // A Java object, a proxy and a class are handles to the host's objects in the isolate;
+            // interop's identity holds across it (D10).
+            ProxyObject proxy = ProxyObject.fromMap(Map.of("x", 5));
+            List<Object> list = new ArrayList<>();
+            for (Context.Builder builder : List.of(isolated(), untrusted())) {
+                try (Context context = builder.build()) {
+                    Value same = run(context, "(lambda (a b c d) (list (eq? a b) (eq? c d) (eq? a c) (eq? (java-type \"java.lang.String\") (java-type \"java.lang.String\"))))");
+                    assertEquals("(#t #t #f #t)", same.execute(proxy, proxy, list, list).toString());
                 }
             }
         }
