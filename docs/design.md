@@ -8787,6 +8787,15 @@ this decision is what they follow.
   error is raised where that is cheap, and a vendored test that expects a
   result there gets a row in its suite's Exceptions table, with the SRFI's
   text.
+- *A vendored test the SRFI's text contradicts* gets a row too, with the
+  text that gives the other result. The SRFI's document is what D21
+  implements, and a test that disagrees with it is upstream's mistake (SRFI
+  153's `oset4`, #419: its stop predicate ends the unfold an element before
+  the result the test expects). The maintainer decides on each such row. A
+  row must fail in every mode, so when upstream corrects the test the
+  runner asks for the row's removal. *Rejected:* correcting our copy, by
+  hand or by a patch `vendor-srfi` applies: the vendored tests stay
+  upstream's bytes, and patches would need tooling for two tests.
 - *R7RS-large stays out*: no `(scheme list)`, `(scheme comparator)`,
   `(scheme generator)`; a sample implementation that imports one is
   rewritten to import `(srfi 1)`, `(srfi 128)`, `(srfi 158)`. No

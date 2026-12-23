@@ -98,8 +98,12 @@ A vendored test that expects a particular result where the SRFI says "it is
 an error" fails by design, as we signal the error (design.md D8, D21), and
 M15-03's runner requires it to fail. Each row is the SRFI, the test as the
 runner reports it, what the test expects, and the SRFI's text that makes it an
-error. Add a row only with that text; a test that fails for any other reason
-is a bug.
+error. Add a row only with that text.
+
+A vendored test whose expected result the SRFI's own text contradicts is
+upstream's mistake, and is listed too, with the text that gives the other
+result; the maintainer decides on each (design.md D21). A test that fails for
+any other reason is a bug.
 
 | SRFI | Test | Upstream's result | The SRFI |
 |---|---|---|---|

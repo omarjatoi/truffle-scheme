@@ -213,8 +213,9 @@ Benchmarks, the threshold check and the native image are local commands.
 - Edit anything under `tests/r7rs/`, `tests/r7rs-larceny/` or `tests/srfi/`
   (except the `## Exceptions` tables in `tests/r7rs-larceny/README.md` and
   `tests/srfi/README.md`, which list tests that expect a result where R7RS,
-  or the SRFI, says "it is an error"; adding a row needs the text that says
-  so; `bazel run //:r7rs -- vendor-srfi` alone writes `tests/srfi/<N>/`), change or delete an existing case in
+  or the SRFI, says "it is an error", and, by the maintainer's decision on
+  each, SRFI tests that the SRFI's own text contradicts (design.md D21);
+  adding a row needs the text that says so; `bazel run //:r7rs -- vendor-srfi` alone writes `tests/srfi/<N>/`), change or delete an existing case in
   `tests/spec/`, or edit the status block in `docs/plan.md` by hand. `bazel run //:r7rs -- status` regenerates the block, and
   `bazel test //...` fails if it's stale, so commit the regenerated block with your change. If a test looks wrong, explain why in the
   PR and stop.
