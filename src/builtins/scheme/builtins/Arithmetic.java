@@ -6,6 +6,7 @@ import java.math.RoundingMode;
 
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.TruffleSafepoint;
 
 import scheme.runtime.SchemeError;
 import scheme.runtime.value.Numbers;
@@ -426,13 +427,43 @@ final class Arithmetic {
             return compareDoubles(x, y);
         }
         if (a instanceof Double x) {
-            return compareWithExact(x, b);
+            return compareWithExact(who, x, b);
         }
         if (b instanceof Double y) {
-            int c = compareWithExact(y, a);
+            int c = compareWithExact(who, y, a);
             return c == UNORDERED ? c : -c;
         }
-        return numerator(a).multiply(denominator(b)).compareTo(numerator(b).multiply(denominator(a)));
+        return compareExact(who, a, b);
+    }
+
+    /**
+     * Two exact real numbers: a rational by cross-multiplying, unless the signs or the products'
+     * sizes already tell. Products past BigInteger's range are {@link #outOfRange}, so only of two
+     * numbers within a factor of 8 of each other.
+     */
+    private static int compareExact(String who, Object a, Object b) {
+        BigInteger an = numerator(a);
+        BigInteger bn = numerator(b);
+        if (!(a instanceof SRational) && !(b instanceof SRational)) {
+            return an.compareTo(bn);
+        }
+        int sign = an.signum();
+        if (sign != bn.signum()) {
+            return Integer.compare(sign, bn.signum());
+        }
+        BigInteger ad = denominator(a);
+        BigInteger bd = denominator(b);
+        // 2^(bits-2) <= |product| < 2^bits, bits the sum of the factors' (-2^k has k bits, 2^k k+1).
+        long aBits = (long) an.bitLength() + bd.bitLength();
+        long bBits = (long) bn.bitLength() + ad.bitLength();
+        if (Math.abs(aBits - bBits) >= 2) {
+            return aBits > bBits ? sign : -sign;
+        }
+        try {
+            return an.multiply(bd).compareTo(bn.multiply(ad));
+        } catch (ArithmeticException e) {
+            throw outOfRange(who);
+        }
     }
 
     static int compareDoubles(double x, double y) {
@@ -440,7 +471,7 @@ final class Arithmetic {
     }
 
     /** A flonum against an exact number, exactly. */
-    private static int compareWithExact(double x, Object exact) {
+    private static int compareWithExact(String who, double x, Object exact) {
         if (Double.isNaN(x)) {
             return UNORDERED;
         }
@@ -454,8 +485,7 @@ final class Arithmetic {
             // A bignum is outside the fixnums' range, so beyond any flonum below 2^63.
             return -b.value.signum();
         }
-        Object e = exactOfFinite(x);
-        return numerator(e).multiply(denominator(exact)).compareTo(numerator(exact).multiply(denominator(e)));
+        return compareExact(who, exactOfFinite(x), exact);
     }
 
     /**
@@ -562,7 +592,12 @@ final class Arithmetic {
         if (x.signum() == 0 || y.signum() == 0) {
             return 0L;
         }
-        return SBigInteger.normalize(x.divide(x.gcd(y)).multiply(y));
+        try {
+            return SBigInteger.normalize(x.divide(x.gcd(y)).multiply(y));
+        } catch (ArithmeticException e) {
+            // The product, past BigInteger's range, as in real.
+            throw outOfRange("lcm");
+        }
     }
 
     // ------------------------------------------------------------------------------------------
@@ -872,6 +907,64 @@ final class Arithmetic {
         return Math.floor(log2 * power) + 1 > Integer.MAX_VALUE;
     }
 
+    /** An exact complex number to the e, by repeated squaring, polling as {@link #pow} does. */
+    private static Object complexPower(Object base, int e) {
+        Object result = 1L;
+        Object square = base;
+        for (long k = Math.abs((long) e); k > 0; k >>= 1) {
+            TruffleSafepoint.poll(null);
+            if ((k & 1) != 0) {
+                result = mul(result, square);
+            }
+            if (k > 1) {
+                square = mul(square, square);
+            }
+        }
+        return e >= 0 ? result : div(1L, result);
+    }
+
+    /** An exact real number, not 0 if e is negative, to the e: the result is in range (tooLong). */
+    private static Object realPower(Object base, int e) {
+        BigInteger n = pow(numerator(base), e);
+        if (e >= 0 && !(base instanceof SRational)) {
+            return SBigInteger.normalize(n);
+        }
+        BigInteger d = pow(denominator(base), e);
+        return e >= 0 ? SRational.make(n, d) : SRational.make(d, n);
+    }
+
+    /**
+     * x to the |e|, as {@link BigInteger#pow} computes it (the powers of two by a shift, the rest
+     * by squaring from the exponent's top bit), but polling a safepoint before each squaring, so
+     * that an interrupt or a limit stops it there and not minutes later (design.md D17,
+     * "Interrupts"). x to the |e| is within BigInteger's range.
+     */
+    static BigInteger pow(BigInteger x, int e) {
+        if (e == 0) {
+            return BigInteger.ONE;
+        }
+        if (x.signum() == 0) {
+            return x;
+        }
+        int zeros = x.getLowestSetBit();
+        BigInteger odd = x.shiftRight(zeros);
+        BigInteger result = odd;
+        if (odd.abs().equals(BigInteger.ONE)) {
+            // Also for e = -2^31, whose |e| isn't an int: x is 1 or -1 then.
+            result = (e & 1) == 0 ? BigInteger.ONE : odd;
+        } else {
+            int k = Math.abs(e);
+            for (int bit = Integer.highestOneBit(k) >>> 1; bit != 0; bit >>>= 1) {
+                TruffleSafepoint.poll(null);
+                result = result.multiply(result);
+                if ((k & bit) != 0) {
+                    result = result.multiply(odd);
+                }
+            }
+        }
+        return zeros == 0 ? result : result.shiftLeft(zeros * Math.abs(e));
+    }
+
     /** {@code (expt z1 z2)}: exact for an exact base and exact integer power. */
     @TruffleBoundary
     static Object expt(Object base, Object power) {
@@ -895,20 +988,10 @@ final class Arithmetic {
             if (!(base instanceof SComplex) && (tooLong(numerator(base), e) || tooLong(denominator(base), e))) {
                 throw outOfRange("expt");
             }
-            Object result = 1L;
-            Object square = base;
-            for (int k = Math.abs(e); k > 0; k >>= 1) {
-                if ((k & 1) != 0) {
-                    result = mul(result, square);
-                }
-                if (k > 1) {
-                    square = mul(square, square);
-                }
-            }
             if (e < 0 && base instanceof Long l && l == 0) {
                 throw notA("expt", 2, "non-negative exponent of 0", power);
             }
-            return e >= 0 ? result : div(1L, result);
+            return base instanceof SComplex ? complexPower(base, e) : realPower(base, e);
         }
         if (isZero(realPart(base)) && isZero(imagPart(base))) {
             return zeroToThe(isExact(base) && isExact(power), power);

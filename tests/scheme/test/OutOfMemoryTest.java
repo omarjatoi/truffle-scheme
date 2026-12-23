@@ -92,6 +92,28 @@ public class OutOfMemoryTest {
         }
     }
 
+    /**
+     * M17-10: the same error from the arithmetic on numbers already near the range, which expt makes
+     * at once from a power of two: + and * of two, lcm, and a comparison of two rationals close
+     * enough that only their cross products, past the range, would tell. The ones further apart, or
+     * equal, still compare.
+     */
+    @Test
+    public void arithmeticPastTheRangeIsAnError() {
+        try (Context context = Context.create(SCHEME)) {
+            context.eval(SCHEME, "(define big (expt 2 2147483640))");
+            assertEquals("(error \"+: exact result out of range (2^31 bits or more)\")", caught(context, "(let loop ((x big)) (loop (+ x x)))"));
+            assertEquals("(error \"*: exact result out of range (2^31 bits or more)\")", caught(context, "(* big (expt 2 100000))"));
+            assertEquals("(error \"lcm: exact result out of range (2^31 bits or more)\")", caught(context, "(lcm big (expt 3 40))"));
+            context.eval(SCHEME, "(define a (/ big (expt 3 40))) (define b (/ big (+ (expt 3 40) 2)))");
+            for (String compare : new String[]{"<", ">", "<=", ">=", "="}) {
+                assertEquals("(error \"" + compare + ": exact result out of range (2^31 bits or more)\")", caught(context, "(" + compare + " a b)"));
+            }
+            assertEquals("(error \"max: exact result out of range (2^31 bits or more)\")", caught(context, "(max a b)"));
+            assertEquals("(#t #f #t #t #t)", caught(context, "(list (< 1/3 a) (> 1/3 a) (> a -1/3) (< (- a) b) (< 0.5 a))"));
+        }
+    }
+
     /** The heap's cases, in a child JVM with a 64 MB heap; its {@link #main} asserts them. */
     @Test
     public void anEmbedderSeesTheHeapRunOutAndGoesOn() throws IOException, InterruptedException {

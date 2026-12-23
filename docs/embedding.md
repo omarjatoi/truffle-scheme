@@ -194,6 +194,9 @@ or writes too much, and cancel it: `ResourceLimits`' statement limit (each
 expression of a body is a statement), and the `sandbox.MaxCPUTime` and
 `sandbox.MaxOutputStreamSize` options; so do
 `Context.interrupt` and `Context.close(true)` from another thread.
+They take effect between two operations on exact integers, not within one: a
+product of two numbers of 16 million bits holds them off for a second, and
+larger ones for longer (design.md D17, "Interrupts").
 So does `sandbox.MaxStackFrames`, which bounds the depth of Scheme's stack:
 it counts the frames the program will return to, those a deep recursion has
 moved to the heap (design.md "Continuations") as well as those on the Java
