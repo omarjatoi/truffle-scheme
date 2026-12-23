@@ -1,0 +1,4 @@
+# SRFI 226: its repository's tests.sps, an R6RS program for the sample implementation, by a
+# program of ours that runs the tests of the libraries there are (core.scm).
+parts	tests.sps	core.scm
+file	core.scm	r7rs-program	69

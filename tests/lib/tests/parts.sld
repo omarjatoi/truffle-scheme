@@ -11,6 +11,8 @@
 ;;   (run-part "test-1.scm" parts 1 (read-forms "test.scm") test-group-name)
 ;;
 ;; - (read-forms file): the file's data, in order.
+;; - (read-r6rs-forms file): an R6RS program's or library's, its #!r6rs taken as the comment R6RS
+;;   §4.2.3 makes it and its brackets as the parentheses R6RS §4.2.1 makes them (R7RS reserves them).
 ;; - (test-group-name form): a (test-group name ...) form's name, else #f.
 ;; - (part-forms who parts k forms unit-name): forms as part k runs them: every form unit-name
 ;;   gives #f for (what every part needs: imports, definitions, test-begin and test-end), and the
@@ -23,17 +25,75 @@
 ;;   in order.
 
 (define-library (tests parts)
-  (export read-forms test-group-name part-forms run-part)
+  (export read-forms read-r6rs-forms test-group-name part-forms run-part)
   (import (scheme base) (scheme eval) (scheme file) (scheme read) (scheme repl))
   (begin
     (define (read-forms file)
+      (call-with-input-file file read-all))
+
+    (define (read-all in)
+      (let loop ((forms '()))
+        (let ((form (read in)))
+          (if (eof-object? form)
+              (reverse forms)
+              (loop (cons form forms))))))
+
+    (define (read-r6rs-forms file)
+      (read-all (open-input-string (program-text file))))
+
+    ;; The text of the file, a line at a time, with an #!r6rs at the start of a line blanked, and its
+    ;; brackets parentheses.
+    (define (program-text file)
       (call-with-input-file file
         (lambda (in)
-          (let loop ((forms '()))
-            (let ((form (read in)))
-              (if (eof-object? form)
-                  (reverse forms)
-                  (loop (cons form forms))))))))
+          (let ((out (open-output-string)))
+            (let loop ()
+              (let ((line (read-line in)))
+                (unless (eof-object? line)
+                  (write-string (blank-directive line) out)
+                  (newline out)
+                  (loop))))
+            (parenthesize (get-output-string out))))))
+
+    ;; Each [ and ] outside a string, a |symbol|, a character and a comment as ( and ). The state is
+    ;; code, string, bar (a |symbol|), line (a ; comment) or a block comment's depth.
+    (define (parenthesize text)
+      (let loop ((chars (string->list text)) (out '()) (state 'code))
+        (define (next n new-state)
+          (loop (list-tail chars n) (append (reverse (list-head chars n)) out) new-state))
+        (cond ((null? chars) (list->string (reverse out)))
+              ((integer? state)
+               (cond ((starts-with? chars '(#\| #\#)) (next 2 (if (= state 1) 'code (- state 1))))
+                     ((starts-with? chars '(#\# #\|)) (next 2 (+ state 1)))
+                     (else (next 1 state))))
+              ((memq state '(string bar))
+               (let ((end (if (eq? state 'string) #\" #\|)))
+                 (cond ((char=? (car chars) #\\) (next (if (pair? (cdr chars)) 2 1) state))
+                       ((char=? (car chars) end) (next 1 'code))
+                       (else (next 1 state)))))
+              ((eq? state 'line) (next 1 (if (char=? (car chars) #\newline) 'code 'line)))
+              ((starts-with? chars '(#\# #\|)) (next 2 1))
+              ((starts-with? chars '(#\# #\\)) (next (if (pair? (cddr chars)) 3 2) 'code))
+              ((char=? (car chars) #\") (next 1 'string))
+              ((char=? (car chars) #\|) (next 1 'bar))
+              ((char=? (car chars) #\;) (next 1 'line))
+              ((char=? (car chars) #\[) (loop (cdr chars) (cons #\( out) 'code))
+              ((char=? (car chars) #\]) (loop (cdr chars) (cons #\) out) 'code))
+              (else (next 1 'code)))))
+
+    ;; As a list of characters: a loop of string-ref here meets a deoptimization cycle when compiled
+    ;; at once (the PR of plan.md M15-03, "Follow-ups").
+    (define (blank-directive line)
+      (let skip ((chars (string->list line)) (blanks '()))
+        (cond ((and (pair? chars) (memv (car chars) '(#\space #\tab)))
+               (skip (cdr chars) (cons (car chars) blanks)))
+              ((starts-with? chars (string->list "#!r6rs"))
+               (list->string (append (reverse blanks) (string->list "      ") (list-tail chars 6))))
+              (else line))))
+
+    (define (starts-with? chars prefix)
+      (or (null? prefix)
+          (and (pair? chars) (char=? (car chars) (car prefix)) (starts-with? (cdr chars) (cdr prefix)))))
 
     (define (test-group-name form)
       (and (pair? form) (eq? (car form) 'test-group) (pair? (cdr form)) (cadr form)))
