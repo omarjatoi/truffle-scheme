@@ -3098,10 +3098,9 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   head's frame, or by its own frame when nothing is pending.
   - *Representation.* `DynEnv` gains a field, `marks`, the top of a
     persistent chain: a frame that has marks has a node of its own
-    (`MarkFrame`, M15-59), `{owner, marks, below, under}`, its marks a
-    short association list, `under` the environment it was pushed onto.
-    Popping a node restores `under` itself when the winders,
-    parameterization and handlers are still its, so what compares
+    (`MarkFrame`, M15-59), `{owner, marks, below}`, its marks a short
+    association list. Popping a node goes back to the environment it was
+    pushed onto, the one the current one extends, so what compares
     environments by identity (`%call/ec`'s escape) sees no change. The
     current parameterization and handler stack stay fields, read
     in O(1); `call-with-immediate-continuation-mark` reads the top node if
