@@ -58,7 +58,7 @@ public final class EscapeRootNode extends RootNode {
 
     EscapeRootNode(SchemeLanguage language) {
         super(language, PromptDriver.frameDescriptor());
-        this.driver = new PromptDriver();
+        this.driver = new PromptDriver(language);
         this.procedure = new Procedure(language).getCallTarget();
     }
 

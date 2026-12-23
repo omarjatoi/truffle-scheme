@@ -19,7 +19,7 @@ public final class PromptProcedureRootNode extends RootNode {
 
     PromptProcedureRootNode(SchemeLanguage language) {
         super(language, PromptDriver.frameDescriptor());
-        this.driver = new PromptDriver(true);
+        this.driver = new PromptDriver(language, true);
     }
 
     @Override

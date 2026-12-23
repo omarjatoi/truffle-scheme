@@ -37,10 +37,11 @@ import scheme.runtime.value.SConstant;
  */
 final class InteropCallRootNode extends RootNode {
 
-    @Child private PromptDriver driver = new PromptDriver();
+    @Child private PromptDriver driver;
 
     InteropCallRootNode(SchemeLanguage language) {
         super(language, PromptDriver.frameDescriptor());
+        this.driver = new PromptDriver(language);
     }
 
     @Override

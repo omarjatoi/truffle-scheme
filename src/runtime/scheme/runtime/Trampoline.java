@@ -402,9 +402,11 @@ public final class Trampoline extends Node {
         /**
          * A continuation mark's request, which a procedure's tail call returns and only a
          * trampoline sees ({@link Trampoline#mark}). First, so that its type check comes before the
-         * others' once it is active; until then, a program that sets no mark doesn't pay for it.
+         * others' once it is active; until then, a program that sets no mark doesn't pay for it. Cut
+         * from the host's inlining of the interpreter, as {@link #doForeign} is.
          */
         @Specialization
+        @InliningCutoff
         static Object doMark(VirtualFrame frame, MarkFrame.Request request, Object[] arguments,
                         @Bind Node node,
                         @Cached(value = "of(node)", neverDefault = true, adopt = false) Trampoline trampoline) {
