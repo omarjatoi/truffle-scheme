@@ -312,11 +312,11 @@ public class SrfiCtlTest {
     @Test
     public void errorsNameTheProcedureTheProgramCalled() {
         String message = "(define (message thunk) (guard (c (#t (error-object-message c))) (thunk)))";
-        assertEquals("call-with-continuation-prompt: argument 2 is not a continuation prompt tag",
+        assertEquals("\"call-with-continuation-prompt: argument 2 is not a continuation prompt tag\"",
                         eval(message + "(message (lambda () (call-with-continuation-prompt (lambda () 1) 'x)))"));
-        assertEquals("abort-current-continuation: argument 1 is not a continuation prompt tag", eval(message + "(message (lambda () (abort-current-continuation 'x)))"));
-        assertEquals("call-in-continuation: argument 1 is not a continuation", eval(message + "(message (lambda () (call-in-continuation car list)))"));
-        assertEquals("call-in-continuation: argument 2 is not a procedure", eval(message + "(message (lambda () (call-in-continuation (call/cc (lambda (k) k)) 1)))"));
+        assertEquals("\"abort-current-continuation: argument 1 is not a continuation prompt tag\"", eval(message + "(message (lambda () (abort-current-continuation 'x)))"));
+        assertEquals("\"call-in-continuation: argument 1 is not a continuation\"", eval(message + "(message (lambda () (call-in-continuation car list)))"));
+        assertEquals("\"call-in-continuation: argument 2 is not a procedure\"", eval(message + "(message (lambda () (call-in-continuation (call/cc (lambda (k) k)) 1)))"));
         assertEquals("(#t x)", eval("(let ((c (make-continuation-violation 'x))) (list (continuation-violation? c) (continuation-violation-prompt-tag c)))"));
     }
 
