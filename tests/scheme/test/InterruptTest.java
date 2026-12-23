@@ -48,7 +48,12 @@ public class InterruptTest {
                     "(guard (e (#t 'caught)) (with-exception-handler (lambda (e) 'handled) (lambda () (let loop () (loop)))))",
                     "(parameterize ((p 2)) (dynamic-wind (lambda () #f) (lambda () (let loop () (loop))) (lambda () (display \"after\"))))",
                     "(let ((v (make-vector 100000 0))) (let loop () (vector-fill! v 1) (vector->list v) (loop)))",
-                    "(let loop ((k 0)) (call/cc (lambda (c) (c k))) (loop (+ k 1)))");
+                    "(let loop ((k 0)) (call/cc (lambda (c) (c k))) (loop (+ k 1)))",
+                    // One primitive call that would run for minutes: expt polls between its
+                    // multiplications (M17-10).
+                    "(expt 3 1000000000)",
+                    "(expt 2/3 1000000000)",
+                    "(expt 3+2i 500000000)");
 
     @Test
     public void anInterruptStopsTheEvaluationAndTheContextGoesOn() throws Exception {
@@ -71,8 +76,35 @@ public class InterruptTest {
         }
     }
 
-    /** Evaluates {@code text} on a thread of its own, interrupts it once it displays, and returns what it threw. */
+    /**
+     * M17-10: a division of ours polls between its quotient's digits, so an interrupt stops a long
+     * one in its middle: in less than half the time the whole division takes.
+     */
+    @Test
+    public void anInterruptStopsALongDivision() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (Context context = SchemeMain.newContext(List.of()).out(out).build()) {
+            Interrupter interrupter = Interrupter.of(context, () -> {
+            });
+            eval(context, "(define n (- (expt 2 400000000) 1)) (define d (expt 3 5000))");
+            eval(context, "(define q (quotient n d))");
+            long start = System.nanoTime();
+            eval(context, "(set! q (quotient n d))");
+            long whole = System.nanoTime() - start;
+            out.reset();
+            long[] stopped = new long[1];
+            PolyglotException e = interrupt(context, interrupter, out, "(begin (display \"go\") (flush-output-port) (set! q (quotient n d)))", stopped);
+            assertTrue(e.toString(), e.isInterrupted());
+            assertTrue("stopped after " + stopped[0] + " ns of " + whole, stopped[0] < whole / 2);
+        }
+    }
+
     private static PolyglotException interrupt(Context context, Interrupter interrupter, ByteArrayOutputStream out, String text) throws InterruptedException {
+        return interrupt(context, interrupter, out, text, new long[1]);
+    }
+
+    /** Evaluates {@code text} on a thread of its own, interrupts it once it displays, and returns what it threw, and in {@code took} the nanoseconds it took to stop. */
+    private static PolyglotException interrupt(Context context, Interrupter interrupter, ByteArrayOutputStream out, String text, long[] took) throws InterruptedException {
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         interrupter.begin();
         Thread evaluation = new Thread(() -> {
@@ -90,8 +122,10 @@ public class InterruptTest {
             }
             Thread.sleep(10);
         }
+        long requested = System.nanoTime();
         interrupter.request();
         evaluation.join(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
+        took[0] = System.nanoTime() - requested;
         assertFalse(text + ": not interrupted", evaluation.isAlive());
         interrupter.end();
         assertNotNull(text + ": ended without an exception", thrown.get());

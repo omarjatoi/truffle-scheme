@@ -2319,6 +2319,15 @@ Each entry: the decision, why, and what was rejected.
       JDK's: 0.83 to 1.02 times the JDK's time at `pi`'s sizes up to 104
       digits, 0.57 to 0.73 at 125 to 208 (6 calls each per run); not taken
       here, a follow-up.
+  - **Powers (M17-10).** `expt` of an exact real number to an exact integer
+    raises the numerator and the denominator apart, each by
+    `BigInteger.pow`'s algorithm (`Arithmetic.pow`): the powers of two of the
+    base are shifted, and the rest is squared from the exponent's top bit,
+    multiplying by the base alone (not, as before, by ever larger squares).
+    It is our loop, not one call to `pow`, so that it polls a safepoint
+    between multiplications (D17, "Interrupts", with what it gains).
+    `NumbersTest` checks it against `pow` on random bases and exponents of
+    both signs.
 - **Literal pairs are immutable (M10-07).** R7RS §3.4 (*"literal
   constants ... are immutable ... it is an error to attempt to store a new
   value into a location that is denoted by an immutable object"*) and
@@ -3636,11 +3645,16 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     bits or more. `expt` finds its result's size from the base's
     numerator and denominator before multiplying (at least (bits(x) − 1)·|e|
     + 1, and at least |e|·log2 |x| from x's top 53 bits), where `(expt 3
-    1500000000)` squared its way toward BigInteger's internal error (a
-    chain of squarings to a billion bits: `(expt 2 1100000000)`, within the
-    range, hadn't finished after 120 s on this Mac); `+`, `-`,
-    `*` and `/` turn into the error the `ArithmeticException` BigInteger
-    throws for such a result, which it checks before allocating it; and
+    1500000000)` squared its way toward BigInteger's internal error;
+    `+`, `-`, `*`, `/` and `lcm` turn into the error the
+    `ArithmeticException` BigInteger throws for such a result, and so do
+    the comparisons, for the cross products of two rationals (M17-10). They
+    multiply only when the numbers' signs and sizes don't tell: past the
+    range, two rationals within a factor of 8 of each other are an error to
+    compare, and any others compare. (`expt` shifts a base's power of two,
+    M17-10, so `(expt 2 2147483640)` is immediate, and the tests start from
+    it; it squared before, and `(expt 2 1100000000)` hadn't finished after
+    120 s on this Mac.) And
     exact decimal notation whose power of ten is past the range
     (`#e1e-1000000000`, `#e1e1000000000`), read by the reader or by
     `string->number`, is the error, where BigInteger's `ArithmeticException`
@@ -6107,10 +6121,51 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     - The runtime needs nothing for it: Bytecode DSL roots poll at
       back-edges, and Truffle polls when a root returns, so a loop (a
       self tail call is a back-edge), the trampoline's tail calls, a
-      recursion spilled to the heap, and `call/cc` all stop. Primitive loops
-      don't poll, and needn't: each walks data the program built (cycles
-      are detected, D9), so it ends in time proportional to that.
-      Truffle's interrupt exception isn't a `SchemeError`, so no Scheme
+      recursion spilled to the heap, and `call/cc` all stop. Loops of
+      primitives over data the program built don't poll, and needn't (cycles
+      are detected, D9): each ends in time proportional to that data.
+    - **Bignums poll (M17-10).** Their work isn't bounded so: `(expt 3
+      1000000000)` is two small numbers and minutes of multiplying, and an
+      interrupt sent during `(expt 3 30000000)` took effect 3.6 s later
+      (`sandbox.MaxCPUTime=300ms` after 4.0 s). So our own bignum loops poll
+      a safepoint (`TruffleSafepoint.poll`, as Truffle asks of a loop behind
+      a `@TruffleBoundary`): `expt` before each squaring, and the division
+      (D1) each 65,536 digits it multiplies, some tens of microseconds.
+      One `BigInteger` call can't poll, and holds an interrupt, a limit or
+      `close(true)` off until it returns. How long one takes (ms; Apple M3
+      Max, GraalVM 25.6's JIT, random operands of so many bits, the best of up
+      to 3 calls, a 1-minute load of 9.5 before and 7.8 after):
+
+      | Bits | multiply | square | 2n / n bits | square root | gcd | to decimal |
+      |--:|--:|--:|--:|--:|--:|--:|
+      | 1 M | 16 | 15 | 46 | 13 | 9,210 | 67 |
+      | 4 M | 133 | 117 | 347 | 95 | | 490 |
+      | 16 M | 977 | 916 | 2,690 | 745 | | 3,640 |
+      | 64 M | 7,740 | 6,810 | 21,000 | 6,100 | | 29,600 |
+      | 256 M | 60,500 | 56,700 | | 45,900 | | |
+
+      So a product is over within a second for operands of up to 16 million
+      bits, and four times the size takes about eight times as long. At the
+      range's end, extrapolated: about eight minutes for `expt`'s or `*`'s
+      longest call, a product of two numbers of a billion bits, and about 20
+      for a division of 2 billion bits by a billion (the JDK's: ours, which
+      polls, takes divisors of up to 8,192 bits, or a quotient of up to
+      1,280). The gcd, which every rational result takes, is quadratic, and
+      so the longest call there is: nine seconds at a million bits, over two
+      minutes at four million, and without a practical bound past that.
+      - `expt` keeps its own loop for this. JDK 25's `BigInteger.pow` is one
+        call for the whole power, and does the same work: it shifts the
+        base's power of two and squares from the exponent's top bit, as the
+        loop now does, and a poll costs nothing beside a multiplication (D1, "Powers"). Measured
+        (a 1-minute load of 6.4 to 7.3): `(expt 3 30000000)` takes 2.6 s, not
+        3.9; an interrupt sent after 300 ms stops it 0.14 s later (3.8 s
+        before), and one sent after 1 s, in its last squaring, 1.6 s later
+        (2.9 s); `sandbox.MaxCPUTime=300ms` ends the program after 0.5 s
+        (4.0 s).
+      - *Not taken, follow-ups:* splitting the largest products ourselves (a
+        Toom-Cook step of ours above some size, polling between its parts),
+        and a gcd of ours; either would bound the wait.
+    - Truffle's interrupt exception isn't a `SchemeError`, so no Scheme
       handler (`guard`, `with-exception-handler`) catches it.
     - **The after-thunks an interrupt skips don't run**, unlike an uncaught
       error's (D8, M7-06). R7RS doesn't define interrupts. While an

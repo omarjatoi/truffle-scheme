@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -173,6 +174,19 @@ public class SandboxTest {
         // Standard output reaches the limit's stream as its buffer is written (design.md D10).
         PolyglotException output = stopped(constrained().option("sandbox.MaxOutputStreamSize", "10KB"), "(let loop () (display \"hello\") (loop))");
         assertTrue(output.getMessage(), output.isResourceExhausted());
+    }
+
+    /**
+     * M17-10: the CPU limit stops one primitive call too. {@code expt} polls between its
+     * multiplications, and the whole power would take minutes.
+     */
+    @Test
+    public void theCPULimitStopsAPower() {
+        long start = System.nanoTime();
+        PolyglotException time = stopped(constrained().option("sandbox.MaxCPUTime", "300ms"), "(expt 3 1000000000)");
+        long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
+        assertTrue(time.getMessage(), time.isResourceExhausted());
+        assertTrue("stopped after " + seconds + " s", seconds < 30);
     }
 
     // sandbox.MaxStackFrames counts Scheme frames, those a deep recursion keeps on the heap too

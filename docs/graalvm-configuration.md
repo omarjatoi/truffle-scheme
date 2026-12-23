@@ -145,7 +145,7 @@ Source: 25.5:embed-languages.md.
 | `allowHostAccess` / `HostAccess` | `HostAccess.CONSTRAINED` is preset under `CONSTRAINED` | Without `(graalvm polyglot)` (D20), Scheme code never reaches the host: a host object is a foreign value it can store, compare and, if it is executable, call. With it, what Scheme can do with a host object is what the `HostAccess` allows. Values from Java become Scheme values by interop, whatever the host access. | Follow |
 | `allowExperimentalOptions` | experimental options need it | Only the internal `scheme.SpillDepth` is experimental. | Follow |
 | `ResourceLimits` | statement limits count `StatementTag`s | Each expression of a body is a statement (D13's tags), so the limit applies (above). | Follow |
-| `Context.interrupt`, `close(true)` | interrupt stops at a safepoint; `close(true)` cancels | Both stop an endless loop (D17, "Interrupts": Bytecode DSL roots poll at back-edges, Truffle when a root returns). `InterruptTest`, `SandboxTest`. | Follow |
+| `Context.interrupt`, `close(true)` | interrupt stops at a safepoint; `close(true)` cancels | Both stop an endless loop (D17, "Interrupts": Bytecode DSL roots poll at back-edges, Truffle when a root returns, our bignum loops as they go). `InterruptTest`, `SandboxTest`. | Follow |
 | `Value` interop | `InteropLibrary` messages for guest values | D10, "Interop for embedders"; `EmbeddingTest`. | Follow |
 | Internal resources | `polyglot.engine.userResourceCache`, `Engine.copyResources` | None (above), so nothing to unpack or copy. | Follow (not needed) |
 

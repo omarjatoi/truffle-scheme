@@ -6,6 +6,7 @@ import java.math.BigInteger;
 import java.nio.ByteOrder;
 
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.TruffleSafepoint;
 
 /**
  * Division of exact integers (R7RS §6.2.6's {@code quotient}, {@code remainder}, {@code modulo}
@@ -47,6 +48,13 @@ final class ArithmeticDivision {
     static final int JDK_BZ_THRESHOLD = 80;
     static final int JDK_BZ_OFFSET = 40;
     static final int MAX_BZ_DIVISOR_INTS = 256;
+
+    /**
+     * How many digits the division multiplies and subtracts between two polls of a safepoint, some
+     * tens of microseconds' work, so that an interrupt or a limit stops a long division (design.md
+     * D17, "Interrupts") and a short one doesn't poll.
+     */
+    private static final int POLL_DIGITS = 1 << 16;
 
     private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.BIG_ENDIAN);
 
@@ -93,7 +101,13 @@ final class ArithmeticDivision {
         long v1 = v[n - 1];
         long v2 = v[n - 2];
         long inverse = reciprocal(v1);
+        int work = 0;
         for (int j = m; j >= 0; j--) {
+            work += n;
+            if (work >= POLL_DIGITS) {
+                work = 0;
+                TruffleSafepoint.poll(null);
+            }
             long qhat = quotientDigit(u[j + n], u[j + n - 1], u[j + n - 2], v1, v2, inverse);
             // D4: u[j .. j+n] -= q̂ v.
             long borrow = multiplySubtract(u, v, n, j, qhat);

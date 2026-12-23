@@ -1110,6 +1110,89 @@ public class NumbersTest {
         assertEquals(expected.toString(), write("(let () " + program + ")"));
     }
 
+    /**
+     * M17-10: {@code expt} of an exact number to an exact integer (the builtins' {@code
+     * Arithmetic.pow}, which polls between its multiplications) against {@link BigInteger#pow}, on
+     * random bases of both signs, with and without powers of two (shifted, not multiplied), and
+     * exponents of both signs; and of the bases 0, 1 and -1, for every exponent.
+     */
+    @Test
+    public void exactPowersMatchTheJdk() {
+        Random random = new Random(1710);
+        List<BigInteger[]> cases = new ArrayList<>();
+        for (int bits : new int[]{1, 2, 3, 20, 31, 32, 33, 62, 63, 64, 65, 200, 1000}) {
+            for (int e : new int[]{0, 1, 2, 3, 4, 5, 7, 8, 15, 16, 20, 21, 31, 32, 33, 61, 62, 63, 64, 100, 257}) {
+                for (int kind = 0; kind < 4; kind++) {
+                    BigInteger x = operand(random, bits, kind);
+                    BigInteger exponent = BigInteger.valueOf(random.nextInt(4) == 0 ? -e : e);
+                    cases.add(new BigInteger[]{x, BigInteger.ONE, exponent});
+                    cases.add(new BigInteger[]{x.shiftLeft(random.nextInt(70)), BigInteger.ONE, exponent});
+                    if (e < 40) {
+                        cases.add(new BigInteger[]{x, operand(random, 1 + random.nextInt(100), 0).abs(), exponent});
+                    }
+                }
+            }
+        }
+        for (long e : new long[]{0, 1, 2, 3, 1000, 1001, Integer.MAX_VALUE, -1, -2, -3, Integer.MIN_VALUE, Integer.MIN_VALUE + 1}) {
+            for (int x = e < 0 ? 1 : 0; x <= 1; x++) {
+                cases.add(new BigInteger[]{BigInteger.valueOf(x), BigInteger.ONE, BigInteger.valueOf(e)});
+                cases.add(new BigInteger[]{BigInteger.valueOf(e < 0 ? -1 : -x), BigInteger.ONE, BigInteger.valueOf(e)});
+            }
+        }
+        StringBuilder program = new StringBuilder("(map (lambda (c) (expt (car c) (cadr c))) '(");
+        StringBuilder expected = new StringBuilder("(");
+        for (BigInteger[] c : cases) {
+            BigInteger gcd = c[0].gcd(c[1]);
+            BigInteger n = c[0].signum() == 0 ? c[0] : c[0].divide(gcd);
+            BigInteger d = c[0].signum() == 0 ? c[1] : c[1].divide(gcd);
+            program.append('(').append(n).append(d.equals(BigInteger.ONE) ? "" : "/" + d).append(' ').append(c[2]).append(')');
+            // The bases 0, 1 and -1 have the power of an exponent as odd or even, and as positive.
+            BigInteger e = c[2].abs();
+            int k = n.abs().compareTo(BigInteger.ONE) > 0 || !d.equals(BigInteger.ONE) ? e.intValueExact() : e.signum() == 0 ? 0 : e.testBit(0) ? 1 : 2;
+            BigInteger top = c[2].signum() >= 0 ? n.pow(k) : d.pow(k);
+            BigInteger bottom = c[2].signum() >= 0 ? d.pow(k) : n.pow(k);
+            if (bottom.signum() < 0) {
+                top = top.negate();
+                bottom = bottom.negate();
+            }
+            expected.append(expected.length() == 1 ? "" : " ").append(top).append(bottom.equals(BigInteger.ONE) ? "" : "/" + bottom);
+        }
+        assertEquals(expected.append(')').toString(), write(program.append("))").toString()));
+    }
+
+    /**
+     * M17-10: two exact numbers compare by their signs and sizes when those tell, and by their cross
+     * products otherwise: against the cross products, on random rationals of both signs, close to each other
+     * and not.
+     */
+    @Test
+    public void exactComparisonsMatchTheCrossProducts() {
+        Random random = new Random(1711);
+        StringBuilder program = new StringBuilder("(map (lambda (c) (let ((a (car c)) (b (cadr c))) (list (< a b) (= a b) (> a b)))) '(");
+        StringBuilder expected = new StringBuilder("(");
+        for (int i = 0; i < 2000; i++) {
+            BigInteger an = operand(random, 1 + random.nextInt(100), random.nextInt(4));
+            BigInteger ad = operand(random, 1 + random.nextInt(100), random.nextInt(4)).abs();
+            BigInteger bn;
+            BigInteger bd;
+            if (random.nextInt(3) == 0) {
+                bn = operand(random, 1 + random.nextInt(100), random.nextInt(4));
+                bd = operand(random, 1 + random.nextInt(100), random.nextInt(4)).abs();
+            } else {
+                // Close to a, or equal, or a times a power of two.
+                bn = an.shiftLeft(8).add(BigInteger.valueOf(random.nextInt(3) - 1)).shiftLeft(random.nextInt(4));
+                bd = ad.shiftLeft(8 + random.nextInt(4));
+            }
+            if (bn.signum() == 0) {
+                continue;
+            }
+            int c = an.multiply(bd).compareTo(bn.multiply(ad));
+            program.append('(').append(an).append('/').append(ad).append(' ').append(bn).append('/').append(bd).append(')');
+            expected.append(expected.length() == 1 ? "" : " ").append(c < 0 ? "(#t #f #f)" : c == 0 ? "(#f #t #f)" : "(#f #f #t)");
+        }
+        assertEquals(expected.append(')').toString(), write(program.append("))").toString()));
+    }
+
     /** A random integer of {@code bits} bits (at least 1) and either sign, by kind: random, all ones, a power of two, or 2^bits less a small random number. */
     private static BigInteger operand(Random random, int bits, int kind) {
         int n = Math.max(1, bits);
