@@ -8,7 +8,7 @@ spreads the JVMs over the machine's cores.
 load("@rules_python//python:defs.bzl", "py_test")
 load("//bazel:jvm_test.bzl", "java_driver_test")
 
-def harness_test(name, check, args, data, deps = [], size = "medium", tags = []):
+def harness_test(name, check, args, data, deps = [], size = "medium", tags = [], shard_count = None):
     """A py_test running tests/harness/check_<check>.py with these arguments, through run_test.py,
     which writes its result as JUnit XML; `deps`: the harness libraries it imports besides
     harness.py, by name, or other libraries by label (`//tests/fuzz`)."""
@@ -20,6 +20,7 @@ def harness_test(name, check, args, data, deps = [], size = "medium", tags = [])
         main = "//tests/harness:run_test.py",
         args = ["check_" + check] + args,
         data = data,
+        shard_count = shard_count,
         tags = tags,
         deps = ["//tests/harness"] + [d if d.startswith("//") else "//tests/harness:" + d for d in deps],
     )
