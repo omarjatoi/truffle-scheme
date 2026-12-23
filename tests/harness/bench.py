@@ -758,18 +758,18 @@ def _run_rounds(programs, runnable, rounds, reruns, run, done=None):
     again, at once, up to `reruns` times. `run(impl, program, round)` runs once and returns the
     result, with its `load`; `done(program, runs)` is called after each program in each round.
     Returns {program: {key: [[result, re-runs...] per round]}}."""
-    runs = {program: {impl.key: [] for impl in runnable} for program in programs}
+    runs = {program: {} for program in programs}  # each program's in the order they first ran, as the report's results
     for round_index in range(rounds):
         for i, program in enumerate(programs):
             impls = [impl for impl in runnable
                      if round_index == 0 or (impl.name is None and all(attempts[-1]['status'] == 'ok'
-                                                                       for attempts in runs[program][impl.key]))]
+                                                                       for attempts in runs[program].get(impl.key, [])))]
             k = (i + round_index) % len(impls) if impls else 0
             for impl in impls[k:] + impls[:k]:
                 attempts = [run(impl, program, round_index)]
                 while impl.name is None and len(attempts) <= reruns and _loud(attempts[-1]):
                     attempts.append(run(impl, program, round_index))
-                runs[program][impl.key].append(attempts)
+                runs[program].setdefault(impl.key, []).append(attempts)
             if done:
                 done(program, runs)
     return runs
@@ -964,7 +964,7 @@ def r7rs_bench_report(args):
 
         def done(program, runs):
             entry = report['programs'][program]
-            entry['results'] = {key: _combined(rounds) for key, rounds in runs[program].items() if rounds}
+            entry['results'] = {key: _combined(rounds) for key, rounds in runs[program].items()}
             entry['load'] = _merged_load([result['load'] for result in entry['results'].values()])
             if loads:
                 report['load'] = {'start': loads[0]['start'], 'max': max(load['max'] for load in loads)}

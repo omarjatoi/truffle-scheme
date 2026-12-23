@@ -47,7 +47,9 @@ class Schedule(unittest.TestCase):
         # The first round rotates over every implementation from one program to the next, as
         # bench-report always has; later rounds run ours alone, rotated one further each round.
         runs = FakeRuns()
-        bench._run_rounds(['a', 'b'], impls('jit', 'native', 'chez'), 3, 3, runs)
+        result = bench._run_rounds(['a', 'b'], impls('jit', 'native', 'chez'), 3, 3, runs)
+        # A program's results are in the order they first ran, as the report's were.
+        self.assertEqual(list(result['b']), ['native', 'chez', 'jit'])
         self.assertEqual(runs.calls, [
             ('jit', 'a', 0), ('native', 'a', 0), ('chez', 'a', 0),
             ('native', 'b', 0), ('chez', 'b', 0), ('jit', 'b', 0),
