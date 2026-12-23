@@ -203,7 +203,11 @@ public final class SHashTable implements TruffleObject {
         return x instanceof Weak w ? w.get() : x;
     }
 
-    /** The key of entry {@code e}, or null if it was deleted or its key or value was collected. */
+    /**
+     * The key of entry {@code e}, or null if it was deleted or its key or value was collected. The
+     * key it returns stays; the value may be collected at any time after, so whoever reads it next
+     * ({@link #held}) checks it for null.
+     */
     private Object liveKey(int e) {
         Object key = keys[e];
         if (queue == null || key == null) {
@@ -258,8 +262,13 @@ public final class SHashTable implements TruffleObject {
         if (queue != null) {
             expunge();
         }
-        int e = find(key, equivalence.hash(key));
-        return e < 0 ? dflt : held(values[e]);
+        return valueOr(find(key, equivalence.hash(key)), dflt);
+    }
+
+    /** The value of entry {@code e}, or {@code dflt} if {@code e} is -1 or the value was collected since it was found. */
+    private Object valueOr(int e, Object dflt) {
+        Object value = e < 0 ? null : held(values[e]);
+        return value == null ? dflt : value;
     }
 
     /** Associates {@code value} with {@code key}. */
@@ -362,8 +371,7 @@ public final class SHashTable implements TruffleObject {
         if (queue != null) {
             expunge();
         }
-        int e = findStored(stored, hash);
-        return e < 0 ? dflt : held(values[e]);
+        return valueOr(findStored(stored, hash), dflt);
     }
 
     /**
@@ -469,11 +477,15 @@ public final class SHashTable implements TruffleObject {
         allocate(capacityFor(capacity));
     }
 
-    /** Deletes the entry at {@code e}, and returns its key and value. */
+    /** Deletes the entry at {@code e}, and returns its key and value, or null if it isn't live. */
     private Object[] take(int e) {
-        Object[] entry = {held(keys[e]), held(values[e])};
+        Object key = liveKey(e);
+        Object value = held(values[e]);
+        if (key == null || value == null) {
+            return null;
+        }
         delete(e);
-        return entry;
+        return new Object[]{key, value};
     }
 
     /**
@@ -485,9 +497,10 @@ public final class SHashTable implements TruffleObject {
             expunge();
         }
         for (int e = first; e < used; e++) {
-            if (liveKey(e) != null) {
+            Object[] entry = take(e);
+            if (entry != null) {
                 first = e + 1;
-                return take(e);
+                return entry;
             }
         }
         return null;
@@ -503,9 +516,10 @@ public final class SHashTable implements TruffleObject {
             expunge();
         }
         for (int e = end - 1; e >= first; e--) {
-            if (liveKey(e) != null) {
+            Object[] entry = take(e);
+            if (entry != null) {
                 end = e;
-                return take(e);
+                return entry;
             }
         }
         end = first;
@@ -528,8 +542,9 @@ public final class SHashTable implements TruffleObject {
         if (!empty) {
             for (int e = 0; e < used; e++) {
                 Object key = liveKey(e);
-                if (key != null) {
-                    copy.add(copy.holdKey(key), copy.holdValue(held(values[e])), hashes[e]);
+                Object value = held(values[e]);
+                if (key != null && value != null) {
+                    copy.add(copy.holdKey(key), copy.holdValue(value), hashes[e]);
                 }
             }
         }
@@ -546,9 +561,10 @@ public final class SHashTable implements TruffleObject {
         int j = 0;
         for (int e = 0; e < used; e++) {
             Object key = liveKey(e);
-            if (key != null) {
+            Object value = held(values[e]);
+            if (key != null && value != null) {
                 out[j++] = key;
-                out[j++] = held(values[e]);
+                out[j++] = value;
             }
         }
         return new SVector(j == out.length ? out : Arrays.copyOf(out, j));
@@ -561,11 +577,17 @@ public final class SHashTable implements TruffleObject {
         PAIRS
     }
 
-    private Object part(Part part, int e, Object key) {
+    /** The part of entry {@code e}, or null if it isn't live. */
+    private Object part(Part part, int e) {
+        Object key = liveKey(e);
+        Object value = held(values[e]);
+        if (key == null || value == null) {
+            return null;
+        }
         return switch (part) {
             case KEYS -> key;
-            case VALUES -> held(values[e]);
-            case PAIRS -> new SPair(key, held(values[e]));
+            case VALUES -> value;
+            case PAIRS -> new SPair(key, value);
         };
     }
 
@@ -577,9 +599,9 @@ public final class SHashTable implements TruffleObject {
         }
         Object list = SConstant.EMPTY_LIST;
         for (int e = used - 1; e >= 0; e--) {
-            Object key = liveKey(e);
-            if (key != null) {
-                list = new SPair(part(part, e, key), list);
+            Object x = part(part, e);
+            if (x != null) {
+                list = new SPair(x, list);
             }
         }
         return list;
@@ -593,9 +615,9 @@ public final class SHashTable implements TruffleObject {
         }
         Object list = SConstant.EMPTY_LIST;
         for (int e = 0; e < used; e++) {
-            Object key = liveKey(e);
-            if (key != null) {
-                list = new SPair(part(Part.PAIRS, e, key), list);
+            Object pair = part(Part.PAIRS, e);
+            if (pair != null) {
+                list = new SPair(pair, list);
             }
         }
         return list;
@@ -610,9 +632,9 @@ public final class SHashTable implements TruffleObject {
         Object[] out = new Object[size];
         int j = 0;
         for (int e = 0; e < used; e++) {
-            Object key = liveKey(e);
-            if (key != null) {
-                out[j++] = part(part, e, key);
+            Object x = part(part, e);
+            if (x != null) {
+                out[j++] = x;
             }
         }
         return new SVector(j == out.length ? out : Arrays.copyOf(out, j));
