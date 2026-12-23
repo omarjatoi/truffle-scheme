@@ -439,7 +439,7 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
             SchemeContext context = SchemeContext.get(node);
             int use = context.stackUse;
             int nested = use + StackBudget.callCost(context, caller.getFrameDescriptor().getNumberOfSlots());
-            if (StackBudget.checks(context, nested) && spills(node, checked, spilled, use, nested, context)) {
+            if (StackBudget.checks(context, use) && spills(node, checked, spilled, use, nested, context)) {
                 return Capture.spill(arguments, context.getDynamicEnv());
             }
             context.stackUse = nested;
@@ -477,7 +477,7 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
             SchemeContext context = SchemeContext.get(node);
             int use = context.stackUse;
             int nested = use + StackBudget.callCost(context, caller.getFrameDescriptor().getNumberOfSlots());
-            if (StackBudget.checks(context, nested) && spills(node, checked, spilled, use, nested, context)) {
+            if (StackBudget.checks(context, use) && spills(node, checked, spilled, use, nested, context)) {
                 return Capture.spill(arguments, context.getDynamicEnv());
             }
             context.stackUse = nested;
@@ -518,8 +518,8 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
         }
 
         /**
-         * The call would take the stack use past the limit, or, in a native image, past half of
-         * it ({@link StackBudget#checks}): whether it spills (returns a spill capture instead of
+         * The stack use has reached the limit, or, in a native image, half of it
+         * ({@link StackBudget#checks}): whether the call spills (returns a spill capture instead of
          * calling). Within the limit, only if the call is one that checks the stack's real depth
          * ({@link StackBudget#crosses}) and the stack below it is deeper than the limit
          * ({@link StackBudget#pastLimit}). Past it, unless this is the first time on the thread and
@@ -532,29 +532,13 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
          * behind.
          */
         private static boolean spills(Node node, InlinedBranchProfile checked, InlinedBranchProfile spilled, int use, int nested, SchemeContext context) {
-            enter(checked, node, context);
-            if (nested <= context.stackLimit ? !StackBudget.crosses(use, nested) || !StackBudget.pastLimit(context)
-                            : StackBudget.extend(context, nested) && !StackBudget.pastLimit(context)) {
+            checked.enter(node);
+            if (use < context.stackLimit ? !StackBudget.crosses(use, nested) || !StackBudget.pastLimit(context)
+                            : StackBudget.extend(context, use) && !StackBudget.pastLimit(context)) {
                 return false;
             }
-            enter(spilled, node, context);
+            spilled.enter(node);
             return true;
-        }
-
-        /**
-         * Enters one of the spill check's profiles. Compiled code that leaves for the interpreter to
-         * do it writes a field first, so that the interpreter goes on from here and does. Without a
-         * side effect it goes on from the last one: where this is the first call of a level inlined
-         * into another, from the outer level, before a call that had none; and as a call costs it
-         * more of the stack ({@link StackBudget#callCost}), it may be that call that spills. The code
-         * was then compiled again as it was, and left here at the next spill, until Graal took it
-         * for a deoptimization cycle (design.md "A deopt in an inlined level of a recursion").
-         */
-        private static void enter(InlinedBranchProfile profile, Node node, SchemeContext context) {
-            if (CompilerDirectives.inCompiledCode() && !profile.wasEntered(node)) {
-                context.leavesAtSpillCheck = true;
-            }
-            profile.enter(node);
         }
 
         static PrimitiveSpec inPlace(RootCallTarget target) {
