@@ -4171,9 +4171,42 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     `write` shows it as `#<foreign ...>`, and every type predicate is false,
     so a primitive given one raises a Scheme error (D8); calling one is a
     "not a procedure" error unless it is executable, and then a call of it
-    (D20). Truffle wraps a Java object afresh at each
-    crossing, so the context keeps one wrapper per Java object, weakly, and
-    the same object is `eq?` to itself across calls.
+    (D20).
+  - **A foreign value's identity is interop's.** Truffle wraps a Java
+    object or a proxy afresh at each crossing, and `java-type` gets a new
+    value of its class at each lookup. So a foreign value that has identity
+    (`InteropLibrary.hasIdentity`) is the same Scheme object each time it
+    comes in: the context keeps the first value of each identity it sees,
+    in a table keyed on interop's `isIdentical` with `identityHashCode` as
+    its hash, and hands that one out again (M17-17). That covers Java
+    objects, Java's `null`, proxies (the same `ProxyObject`, or other
+    `Proxy`, is the same Scheme object), classes from `java-type`, a Java
+    method read as a member (the same method of the same object), and
+    another language's objects, which mostly come in as themselves anyway.
+    It covers the host's objects, proxies and classes in a polyglot isolate
+    too (`ISOLATED`, `UNTRUSTED`), where they are handles with no Java
+    object on the isolate's side, since interop answers for the handles.
+    A class and its static members (`(foreign-ref c "static")`, and back
+    with `"class"`) wrap the same Java object, but interop tells them
+    apart, so they are two Scheme objects, each the same every time. With
+    one Scheme object per identity, `eq?`, `eqv?` and `equal?` (Java's `==`
+    on a foreign value), `memq` and `assq`, and the `eq?` and `eqv?` hash
+    tables, which hash a foreign value by its `System.identityHashCode`
+    (D21), all agree. The table holds its values weakly: a value Scheme has
+    dropped is collected with what it wraps, and a later crossing gets a
+    new one, which nothing can tell. It is the context's
+    (`SchemeContext`), so two contexts of one engine each have their own,
+    and nothing of one context reaches another through it. A value without
+    identity (one whose language doesn't answer `isIdentical`) comes in as
+    interop hands it, and two of them are `eq?` only when they are the same
+    Java object. `equals` and a language's own
+    equality play no part. Rejected: one wrapper per Java object, keyed on
+    `asHostObject` (until M17-17). It saw only what `isHostObject` answers
+    for, so the same proxy passed twice and two `(java-type
+    "java.lang.String")` were not `eq?`; it gave a class and its static
+    view one wrapper, whichever came first, so `of` wasn't a member of
+    `(foreign-ref c "static")` for `java.util.List`'s class; and it had no
+    key for a host object in a polyglot isolate (`HeapIsolationException`).
   - `context.getBindings("scheme")` (`getScope`) is the interaction
     environment (D15): its bound variables, imported or defined, are members;
     syntactic keywords are not, and `%`-names are readable but not listed.
