@@ -13,6 +13,7 @@
           (rename (only (r7rs %primitives)
                         %call-with-prompt
                         %current-dynamic-env
+                        %srfi-226-use-prompts!
                         %srfi-226-mark-prompt
                         %srfi-226-aborted
                         %srfi-226-abort-env
@@ -41,4 +42,6 @@
           continuation-prompt-tag?
           call-with-continuation-prompt
           abort-current-continuation)
+  ;; From here on the runtime looks for prompts, and call/cc always captures.
+  (begin (%srfi-226-use-prompts!))
   (include "226/prompt.scm"))

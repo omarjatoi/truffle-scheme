@@ -53,6 +53,7 @@ final class SrfiCtlPrimitives {
         MAKE_CONTINUATION_VIOLATION("%srfi-226-make-continuation-violation", 1, 1, Result.NEW_OBJECT),
         IS_CONTINUATION_VIOLATION("%srfi-226-continuation-violation?", 1, 1),
         CONTINUATION_VIOLATION_PROMPT_TAG("%srfi-226-continuation-violation-prompt-tag", 1, 1),
+        USE_PROMPTS("%srfi-226-use-prompts!", 0, 0),
         // Prompts
         MAKE_PROMPT_TAG("%srfi-226-make-continuation-prompt-tag", 0, 1, Result.NEW_OBJECT),
         DEFAULT_PROMPT_TAG("%srfi-226-default-continuation-prompt-tag", 0, 0),
@@ -89,6 +90,8 @@ final class SrfiCtlPrimitives {
         /** The primitive's node, typed {@code Object} as the areas' are (CharStringPrimitives). */
         private Object node() {
             switch (this) {
+                case USE_PROMPTS:
+                    return new UsePrompts();
                 case MARK_PROMPT:
                     return new MarkPrompt();
                 case ABORT:
@@ -201,6 +204,15 @@ final class SrfiCtlPrimitives {
         throw Continuation.violation(who + ": the current continuation has no prompt with this tag", tag);
     }
 
+    /** {@code (srfi 226 prompt)} has been loaded ({@link SchemeLanguage#usePrompts}). */
+    static final class UsePrompts extends PrimitiveNode {
+        @Override
+        public Object invoke(Object[] args) {
+            SchemeLanguage.get(this).usePrompts();
+            return SConstant.UNSPECIFIED;
+        }
+    }
+
     /**
      * {@code (%srfi-226-mark-prompt tag thunk)}: marks the current frame, {@code
      * call-with-continuation-prompt}'s, as the one that waits for {@code tag}'s prompt, and
@@ -210,7 +222,6 @@ final class SrfiCtlPrimitives {
         @Override
         public Object invoke(Object[] args) {
             PromptTag tag = tag("call-with-continuation-prompt", new Object[]{null, null, args[1]}, 2);
-            SchemeLanguage.get(this).usePrompts();
             return new Object[]{MarkFrame.Request.MARK, MarkFrame.PROMPT, tag, args[2]};
         }
     }
@@ -265,7 +276,6 @@ final class SrfiCtlPrimitives {
                 return Capture.full(tag, args[1], env);
             }
             Continuation.checkNoBarrier(env, prompt, tag);
-            SchemeLanguage.get(this).usePrompts();
             return Capture.composable(tag, args[1], env);
         }
     }

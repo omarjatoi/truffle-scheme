@@ -80,14 +80,10 @@
     (%apply-continuation k values)))
 
 ;; Invoking an escape-only continuation (%call/ec, M5-04) from another dynamic environment than its
-;; call/cc's: rewind to that environment first, then invoke it again, which then escapes at once. With
-;; SRFI 226 in use, k's prompt says what that environment is: its driver calls this with #f for k once
-;; k has escaped, for the values (as one object) that it returns.
-(define (%escape k from to values)
-  (%rewind from to)
-  (if k
-      (apply k values)
-      values))
+;; call/cc's: rewind to that environment first, then invoke it again, which then escapes at once.
+(define (%escape k env values)
+  (%rewind (%current-dynamic-env) env)
+  (apply k values))
 
 (%set-escape! %escape)
 

@@ -196,12 +196,11 @@ public final class SchemeLanguage extends TruffleLanguage<SchemeContext> {
      */
     final Assumption noMarks = Assumption.create("no continuation marks set");
     /**
-     * Valid until a prompt of SRFI 226 is installed, or a composable continuation of its captured, in
-     * a context of this language: until then every full continuation is the root prompt's, and every
+     * Valid until a context of this language loads {@code (srfi 226 prompt)}: until then every full continuation is the root prompt's, and every
      * continuation is invoked in the dynamic environment it was captured in, at no cost to look for
      * another (design.md D4, "SRFI 226 and 248").
      */
-    final Assumption noPrompts = Assumption.create("no SRFI 226 prompt or composable continuation");
+    final Assumption noPrompts = Assumption.create("no SRFI 226 prompts");
 
     @Override
     protected SchemeContext createContext(Env env) {

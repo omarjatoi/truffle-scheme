@@ -269,19 +269,23 @@ public class SrfiCtlTest {
     }
 
     @Test
-    public void anEscapeInsideTheContinuationEscapesToItsCopy() {
-        // call/cc used only to escape is %call/ec's (M5-04): return is the copy's, in each application.
-        assertEquals("((got 1 0) (got 2 6) (in out in out))", eval("""
+    public void callCCsContinuationInTheContinuationIsStillCallCCs() {
+        // return is the continuation of the first run, up to the default prompt, not the copy's:
+        // though the compiler sees that it only escapes (M5-04), and with a dynamic-wind, where it doesn't.
+        String program = """
                         (define k #f)
-                        (define (body)
-                          (let ((r (call/cc (lambda (return)
-                                     (dynamic-wind (lambda () (note 'in))
-                                       (lambda () (return (call-with-composable-continuation (lambda (c) (set! k c) 1) tag)) 'not-reached)
-                                       (lambda () (note 'out)))))))
-                            (list 'got r (p))))
-                        (define first (call-with-continuation-prompt body tag))
-                        (define second (parameterize ((p 6)) (k 2)))
-                        (list first second (notes))"""));
+                        (define n 0)
+                        (define (capture) (call-with-composable-continuation (lambda (c) (set! k c) 1) tag))
+                        (define r
+                          (call-with-continuation-prompt
+                            (lambda () (let ((v (call/cc (lambda (return) RECEIVER)))) (list 'got v (p)))) tag))
+                        (note r)
+                        (set! n (+ n 1))
+                        (if (= n 1) (parameterize ((p 6)) (note (list 'returned (k 2)))))
+                        (notes)""";
+        assertEquals("((got 1 0) (got 2 0))", eval(program.replace("RECEIVER", "(let ((v (capture))) (return v) 'not-reached)")));
+        assertEquals("(in out (got 1 0) in out (got 2 0))", eval(program.replace("RECEIVER",
+                        "(dynamic-wind (lambda () (note 'in)) (lambda () (return (capture))) (lambda () (note 'out)))")));
     }
 
     @Test
