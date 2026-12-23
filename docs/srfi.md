@@ -209,7 +209,7 @@ Don't edit it by hand.
 | SRFI 221 | `srfi-221-test.scm` (r7rs-program) | 21 | 21 | 0 |
 | SRFI 222 | `srfi-222-test.scm` (r7rs-program) | 61 | 61 | 0 |
 | SRFI 223 | `test.scm` (r7rs-program), `bisection.scm` (r7rs-program) | 52 | 52 | 0 |
-| SRFI 226 | `core.scm` (r7rs-program) | 69 | 69 | 0 |
+| SRFI 226 | `core-1.scm` (r7rs-program), `core-2.scm` (r7rs-program), `core-3.scm` (r7rs-program) | 69 | 69 | 0 |
 | SRFI 227 | `tests.sps` (r6rs-program), `examples.scm` (r7rs-program) | 37 | 37 | 0 |
 | SRFI 228 | `srfi-228.scm` (r7rs-program) | 34 | 34 | 0 |
 | SRFI 232 | `curried.scm` (r7rs-program) | 25 | 25 | 0 |
