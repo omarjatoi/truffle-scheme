@@ -10,12 +10,7 @@
 
 ;; What the tests left out name. A name goes when its library comes, and its tests then run.
 (define later
-  '(;; (srfi 226 continuation-mark), M15-59's next part
-    with-continuation-mark with-continuation-marks call-with-immediate-continuation-mark
-    current-continuation-marks continuation-marks continuation-mark-set? continuation-mark-set-first
-    continuation-mark-set->list continuation-mark-set->list* make-continuation-mark-key
-    continuation-mark-key? call-with-tail-test
-    ;; M15-60: parameterizations, fluids, initial continuations, promises, conditions
+  '(;; M15-60: parameterizations, fluids, initial continuations, promises, conditions
     parameter? parameterization? current-parameterization call-with-parameterization temporarily
     define-fluid define-thread-fluid define-fluidified fluid-let fluid-let* fluid-parameter
     call-in-initial-continuation uncaught-exception-condition? non-continuable-violation?
@@ -25,11 +20,27 @@
     make-thread make-thread-parameter make-thread-local tlref tlset! thread-join! thread-start!))
 
 ;; And the tests of what is there, but not yet as the SRFI has it: M15-60's guard returns from the
-;; nearest default prompt, if that is nearer than the guard.
+;; nearest default prompt, if that is nearer than the guard, and its parameterize and
+;; with-exception-handler have their bodies in tail position, which R7RS doesn't ask of them.
 (define later-tests
   '((test 43
       (guard (c ((eqv? c 42) c))
-        (+ 1 (call-with-continuation-prompt (lambda () (raise 42))))))))
+        (+ 1 (call-with-continuation-prompt (lambda () (raise 42))))))
+    (test #t (call-with-tail-test
+               (lambda (tail?)
+                 (parameterize ((param 13))
+                   (tail?)))))
+    (test #t (call-with-tail-test
+               (lambda (tail?)
+                 (with-exception-handler
+                   (lambda (con)
+                     #f)
+                   (lambda ()
+                     (tail?))))))
+    (test #t
+      (with-continuation-mark 'in-tail-context? #t
+        (parameterize (((make-parameter 0) 1))
+          (call-with-immediate-continuation-mark 'in-tail-context? values))))))
 
 (define (names-one-of? form names)
   (cond ((pair? form) (or (names-one-of? (car form) names) (names-one-of? (cdr form) names)))
@@ -40,7 +51,8 @@
 
 (for-each (lambda (form) (eval form env))
   '((import (scheme base) (rename (chibi test) (test chibi-test))
-            (srfi 226 prompt) (srfi 226 continuation) (srfi 226 inspection))
+            (srfi 226 prompt) (srfi 226 continuation) (srfi 226 inspection)
+            (srfi 226 continuation-mark))
     ;; (control-features testing)'s: the values of both expressions, the second one's under a prompt
     ;; of its own, as each of the file's tests aborts to the default one or captures up to it.
     (define-syntax test

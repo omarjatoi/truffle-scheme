@@ -10,6 +10,7 @@ import scheme.runtime.Capture;
 import scheme.runtime.Continuation;
 import scheme.runtime.DynEnv;
 import scheme.runtime.MarkFrame;
+import scheme.runtime.MarkSet;
 import scheme.runtime.PrimitiveNode;
 import scheme.runtime.PrimitiveSpec;
 import scheme.runtime.PrimitiveSpec.Result;
@@ -69,7 +70,14 @@ final class SrfiCtlPrimitives {
         CALL_IN("%srfi-226-call-in", 3, 3, Result.TRANSFERS_CONTROL),
         IS_PROMPT_AVAILABLE("%srfi-226-continuation-prompt-available?", 1, 2),
         IS_CONTINUATION("%srfi-226-continuation?", 1, 1),
-        IS_NON_COMPOSABLE_CONTINUATION("%srfi-226-non-composable-continuation?", 1, 1);
+        IS_NON_COMPOSABLE_CONTINUATION("%srfi-226-non-composable-continuation?", 1, 1),
+        // Continuation marks
+        CONTINUATION_MARKS("%srfi-226-continuation-marks", 1, 2),
+        CURRENT_CONTINUATION_MARKS("%srfi-226-current-continuation-marks", 0, 1),
+        IS_MARK_SET("%srfi-226-continuation-mark-set?", 1, 1),
+        MARK_SET_TO_LIST("%srfi-226-continuation-mark-set->list", 2, 3, Result.NEW_OBJECT),
+        MARK_SET_TO_VECTORS("%srfi-226-continuation-mark-set->list*", 2, 4, Result.NEW_OBJECT),
+        MARK_SET_FIRST("%srfi-226-continuation-mark-set-first", 2, 4);
 
         final PrimitiveSpec spec;
 
@@ -165,29 +173,62 @@ final class SrfiCtlPrimitives {
                 case ABORT_ENV:
                     return promptEnv("abort-current-continuation", tag("abort-current-continuation", args, 1), context.getDynamicEnv());
                 case CONTINUATION_OF:
-                    Continuation k = Continuation.of(x, context);
-                    if (k == null) {
-                        throw ControlPrimitives.notA(((SSymbol) args[2]).toString(), 1, "continuation", x);
-                    }
-                    return k;
+                    return continuation(((SSymbol) args[2]).toString(), 1, x, context);
                 case IS_PROMPT_AVAILABLE:
                     PromptTag tag = tag("continuation-prompt-available?", args, 1);
                     if (args.length == 2) {
                         return Continuation.hasPrompt(tag, context.getDynamicEnv());
                     }
-                    Continuation cont = Continuation.of(args[2], context);
-                    if (cont == null) {
-                        throw ControlPrimitives.notA("continuation-prompt-available?", 2, "continuation", args[2]);
-                    }
-                    return cont.hasPrompt(tag);
+                    return continuation("continuation-prompt-available?", 2, args[2], context).hasPrompt(tag);
                 case IS_CONTINUATION:
                     return Continuation.of(x, context) != null;
                 case IS_NON_COMPOSABLE_CONTINUATION:
                     return Continuation.of(x, context) instanceof Continuation c && !c.composable;
+                case CONTINUATION_MARKS:
+                    return continuation("continuation-marks", 1, x, context).marks(tag("continuation-marks", args, 2));
+                case CURRENT_CONTINUATION_MARKS:
+                    DynEnv env = context.getDynamicEnv();
+                    return MarkSet.of(env, promptEnv("current-continuation-marks", tag("current-continuation-marks", args, 1), env));
+                case IS_MARK_SET:
+                    return x instanceof MarkSet;
+                case MARK_SET_TO_LIST: {
+                    PromptTag end = tag("continuation-mark-set->list", args, 3);
+                    return markSet("continuation-mark-set->list", x, end, context).values(args[2], end);
+                }
+                case MARK_SET_TO_VECTORS: {
+                    PromptTag end = tag("continuation-mark-set->list*", args, 4);
+                    Object[] keys = Lists.toArray("continuation-mark-set->list*", 2, args[2]);
+                    return markSet("continuation-mark-set->list*", x, end, context).vectors(keys, args.length > 3 ? args[3] : Boolean.FALSE, end);
+                }
+                case MARK_SET_FIRST: {
+                    PromptTag end = tag("continuation-mark-set-first", args, 4);
+                    return markSet("continuation-mark-set-first", x, end, context).first(args[2], args.length > 3 ? args[3] : Boolean.FALSE, end);
+                }
                 default:
                     throw new IllegalStateException(primitive.name());
             }
         }
+    }
+
+    /** The continuation {@code x} is the procedure of, or an error about argument {@code i}. */
+    private static Continuation continuation(String who, int i, Object x, SchemeContext context) {
+        Continuation k = Continuation.of(x, context);
+        if (k == null) {
+            throw ControlPrimitives.notA(who, i, "continuation", x);
+        }
+        return k;
+    }
+
+    /** {@code x}, a mark set, or if it is #f, one of the current marks that serves up to {@code tag}'s prompt. */
+    private static MarkSet markSet(String who, Object x, PromptTag tag, SchemeContext context) {
+        if (x instanceof MarkSet set) {
+            return set;
+        }
+        if (!Boolean.FALSE.equals(x)) {
+            throw ControlPrimitives.notA(who, 1, "continuation mark set or #f", x);
+        }
+        DynEnv env = context.getDynamicEnv();
+        return tag == PromptTag.DEFAULT ? MarkSet.all(env) : MarkSet.of(env, promptEnv(who, tag, env));
     }
 
     /** The environment {@code tag}'s nearest prompt was entered in, or a violation if there is none. */

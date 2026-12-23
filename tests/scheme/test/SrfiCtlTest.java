@@ -402,4 +402,90 @@ public class SrfiCtlTest {
             assertEquals("(7 #t)", call.execute(foreign).toString());
         }
     }
+
+    // Continuation marks.
+
+    private static final String MARKS = """
+                    (import (srfi 226 continuation-mark))
+                    (define (marks) (continuation-mark-set->list #f 'k))
+                    """;
+
+    @Test
+    public void aMarkSetEndsAtItsPromptAndAQueryAtItsOwn() {
+        String set = MARKS + """
+                        (define set
+                          (with-continuation-mark 'k 'outside
+                            (car (list (call-with-continuation-prompt
+                              (lambda ()
+                                (with-continuation-mark 'k 'outer
+                                  (car (list (call-with-continuation-prompt
+                                    (lambda ()
+                                      (with-continuation-mark 'k 'inner
+                                        (car (list (current-continuation-marks)))))
+                                    tag)))))
+                              (default-continuation-prompt-tag))))))
+                        """;
+        assertEquals("(inner outer)", eval(set + "(continuation-mark-set->list set 'k)"));
+        assertEquals("(inner)", eval(set + "(continuation-mark-set->list set 'k tag)"));
+        assertEquals("(inner none)", eval(set + "(list (continuation-mark-set-first set 'k) (continuation-mark-set-first set 'j 'none))"));
+        assertEquals("(#(inner -) #(outer -))", eval(set + "(continuation-mark-set->list* set '(k j) '-)"));
+        assertEquals("(#(inner) #(outer))", eval(set + """
+                        (let rebuild ((iterator (continuation-mark-set->iterator set '(k))))
+                          (let-values (((head next) (iterator))) (if head (cons head (rebuild next)) '())))"""));
+        assertEquals("#t", eval(set + "(guard (c ((error-object? c) #t)) (let-values (((head next) ((continuation-mark-set->iterator set '())))) (next)))"));
+    }
+
+    @Test
+    public void aContinuationsMarksAreThoseOfItsFrames() {
+        String k = MARKS + """
+                        (define (capture call . tags)
+                          (with-continuation-mark 'k 'outside
+                            (car (list (call-with-continuation-prompt
+                              (lambda () (with-continuation-mark 'k 'inside (car (list (apply call values tags)))))
+                              tag)))))
+                        """;
+        assertEquals("(inside outside)", eval(k + "(continuation-mark-set->list (continuation-marks (capture call/cc)) 'k)"));
+        assertEquals("(inside)", eval(k + "(continuation-mark-set->list (continuation-marks (capture call/cc) tag) 'k)"));
+        assertEquals("(inside)", eval(k + "(continuation-mark-set->list (continuation-marks (capture call-with-composable-continuation tag) tag) 'k)"));
+        assertEquals("default", eval(k + "(violation (lambda () (continuation-marks (capture call-with-composable-continuation tag))))"));
+        assertEquals("tag", eval(k + "(violation (lambda () (continuation-marks (call/cc values) tag)))"));
+        assertEquals("tag", eval(k + "(violation (lambda () (current-continuation-marks tag)))"));
+        assertEquals("tag", eval(k + "(violation (lambda () (continuation-mark-set-first #f 'k 'none tag)))"));
+    }
+
+    @Test
+    public void anAppliedContinuationsMarksGoOverTheApplications() {
+        assertEquals("((inside there) (inside here there))", eval(MARKS + """
+                        (define k
+                          (call-with-continuation-prompt
+                            (lambda ()
+                              (with-continuation-mark 'k 'inside
+                                (car (list ((call-with-composable-continuation (lambda (k) (abort-current-continuation tag k)) tag))))))
+                            tag values))
+                        (with-continuation-mark 'k 'there
+                          (list (k marks) (with-continuation-mark 'k 'here (car (list (k marks))))))"""));
+        // In tail position, of a frame that has a mark of its own: the continuation's frames are others.
+        assertEquals("(inside there)", eval(MARKS + """
+                        (define k
+                          (call-with-continuation-prompt
+                            (lambda ()
+                              (with-continuation-mark 'k 'inside
+                                (car (list ((call-with-composable-continuation (lambda (k) (abort-current-continuation tag k)) tag))))))
+                            tag values))
+                        (with-continuation-mark 'k 'there (k marks))"""));
+    }
+
+    @Test
+    public void aFrameHasOneMarkForAKey() {
+        assertEquals("(2)", eval(MARKS + "(with-continuation-marks (('k 1) ('j 1)) (with-continuation-mark 'k 2 (marks)))"));
+        assertEquals("(no #f 3)", eval(MARKS + """
+                        (with-continuation-mark 'k 1
+                          (list (call-with-immediate-continuation-mark 'k values 'no)
+                                (with-continuation-mark 'k 2 #f)
+                                (with-continuation-mark 'k 3 (call-with-immediate-continuation-mark 'k values))))"""));
+        assertEquals("(#t #f #f)", eval(MARKS + """
+                        (define key (make-continuation-mark-key 'name))
+                        (list (continuation-mark-key? key) (continuation-mark-key? 'k) (equal? key (make-continuation-mark-key 'name)))"""));
+        assertEquals("#<continuation-mark-set>", eval(MARKS + "(current-continuation-marks)"));
+    }
 }
