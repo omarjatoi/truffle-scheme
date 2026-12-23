@@ -301,10 +301,17 @@ public final class Trampoline extends Node {
         // for this one: it keeps nothing alive (design.md "Tail calls keep nothing alive").
         frame.setAuxiliarySlot(loopBody.slot(frame), thunk);
         thunk = null;
+        // This loop's Java frames, under the trampoline's own, count toward the stack use (StackBudget).
+        int use = context.stackUse;
+        context.stackUse = use + StackBudget.callCost(context, 0);
         Object result;
-        do {
-            result = loopBody.executeRepeatingWithValue(frame);
-        } while (result == RepeatingNode.CONTINUE_LOOP_STATUS);
+        try {
+            do {
+                result = loopBody.executeRepeatingWithValue(frame);
+            } while (result == RepeatingNode.CONTINUE_LOOP_STATUS);
+        } finally {
+            context.stackUse = use;
+        }
         if (!(result instanceof Capture)) {
             MarkFrame.pop(context, owner);
         }

@@ -262,6 +262,15 @@ space_test(
     all_modes = True,
 )
 
+# M15-59: a 1M-deep non-tail recursion that marks every frame (AGENTS.md rule 4).
+space_test(
+    name = "space_marks_deep",
+    src = "space/marks-deep.scm",
+    expect = "1000000",
+    limits = "-Xss256k -Xmx1g",
+    module = "//:launcher_module",
+)
+
 # 1M-deep non-tail recursions through `apply`, and through `apply`, `map`, `call-with-values`,
 # `dynamic-wind`, `guard` and `with-exception-handler`, under a 256k Java stack.
 space_test(
@@ -377,6 +386,8 @@ test_suite(
         ":space_deep_recursion_1m",
         ":space_let_syntax_deep",
         ":space_loop_10m",
+        ":space_marks_deep",
+        ":space_marks_tail",
         ":space_srfi_101_long",
         ":space_srfi_115_1m",
         ":space_srfi_116_deep",
@@ -444,6 +455,7 @@ _SPACE_NATIVE_PROGRAMS = [
     "space/deep-apply-1m.scm",
     "space/deep-mixed-1m.scm",
     "space/deep-recursion-1m.scm",
+    "space/marks-deep.scm",
 ]
 
 harness_test(
