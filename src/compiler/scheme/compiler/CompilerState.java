@@ -66,7 +66,7 @@ final class CompilerState {
     List<LibraryBody> recordedBodies;
 
     CompilerState() {
-        this(new Scope(), new GlobalEnvironment());
+        this(Scope.topLevel(), new GlobalEnvironment());
     }
 
     CompilerState(Scope interactionScope, GlobalEnvironment interaction) {

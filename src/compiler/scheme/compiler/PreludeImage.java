@@ -37,7 +37,7 @@ import com.oracle.truffle.api.bytecode.serialization.SerializationUtils;
 import com.oracle.truffle.api.source.Source;
 import com.oracle.truffle.api.source.SourceSection;
 
-import scheme.compiler.SyntacticEnvironment.Entry;
+import scheme.compiler.Bindings.Entry;
 import scheme.compiler.SyntacticEnvironment.Macro;
 import scheme.reader.Scope;
 import scheme.reader.ScopeSet;
@@ -102,7 +102,7 @@ final class PreludeImage {
 
     private static final int MAGIC = 0x52375049;
     /** The format's version: change it whenever what the image holds or how it is written changes. */
-    private static final int FORMAT = 3;
+    private static final int FORMAT = 4;
 
     /** Contexts initialized the normal way so far. */
     private static final AtomicInteger NORMAL_INITIALIZATIONS = new AtomicInteger();
@@ -533,8 +533,9 @@ final class PreludeImage {
         PreludeImage write(List<CompilerState.LibraryBody> libraryBodies) throws IOException {
             namespace(context.globals);
             namespace(compilerState.interaction);
-            for (GlobalEnvironment namespace : compilerState.top.namespaces().values()) {
-                namespace(namespace);
+            // Every library with a body; one without defines nothing, so nothing refers to its namespace.
+            for (CompilerState.LibraryBody body : libraryBodies) {
+                namespace(body.topLevel().namespace());
             }
 
             // The bytecode first: its constants become value records.
@@ -558,22 +559,6 @@ final class PreludeImage {
             ByteArrayOutputStream rest = new ByteArrayOutputStream();
             DataOutputStream out = new DataOutputStream(rest);
             out.writeInt(scope(compilerState.interactionScope));
-            Map<Scope, GlobalEnvironment> registered = compilerState.top.namespaces();
-            out.writeInt(registered.size());
-            for (Map.Entry<Scope, GlobalEnvironment> e : registered.entrySet()) {
-                out.writeInt(scope(e.getKey()));
-                out.writeInt(namespaceId(e.getValue()));
-            }
-            Map<SSymbol, List<Entry>> entries = compilerState.top.entries();
-            out.writeInt(entries.size());
-            for (Map.Entry<SSymbol, List<Entry>> e : entries.entrySet()) {
-                out.writeInt(value(e.getKey()));
-                out.writeInt(e.getValue().size());
-                for (Entry entry : e.getValue()) {
-                    out.writeInt(scopeSet(entry.scopes()));
-                    binding(out, entry.binding());
-                }
-            }
             // (r7rs %primitives) too: its exports are the primitives' cells when Libraries was made.
             out.writeInt(compilerState.libraries.loaded().size());
             for (Libraries.Library library : compilerState.libraries.loaded().values()) {
@@ -583,6 +568,10 @@ final class PreludeImage {
                     out.writeInt(value(e.getKey()));
                     binding(out, e.getValue());
                 }
+            }
+            // What each scope keeps, last: of the scopes found so far, and of those that finds.
+            for (int i = 0; i < scopes.size(); i++) {
+                kept(out, scopes.get(i));
             }
 
             // Scopes are made again in the order of their ids, so scope sets keep their order.
@@ -598,6 +587,7 @@ final class PreludeImage {
             for (Scope scope : scopes) {
                 imageOut.writeInt(rank.get(scope));
                 imageOut.writeBoolean(scope.isIntroduction());
+                imageOut.writeBoolean(scope.keepsBindings());
             }
             imageOut.writeInt(scopeSets.size());
             for (ScopeSet set : scopeSets) {
@@ -636,6 +626,25 @@ final class PreludeImage {
             Collections.sort(primitives);
             return new PreludeImage(primitives.toArray(new String[0]), new LinkedHashMap<>(compilerState.libraries.resources().read()), sources.toArray(new Source[0]),
                             all.toByteArray(), bytecodeBytes.toByteArray(), libraryBodies.size());
+        }
+
+        /** What a scope keeps ({@link Scope#bindings}): its namespace's id or -1, and its bindings. */
+        private void kept(DataOutput out, Scope scope) throws IOException {
+            if (!(scope.bindings instanceof SyntacticEnvironment.ScopeBindings kept)) {
+                out.writeInt(-1);
+                out.writeInt(0);
+                return;
+            }
+            out.writeInt(kept.namespace == null ? -1 : namespaceId(kept.namespace));
+            out.writeInt(kept.entries().size());
+            for (Map.Entry<SSymbol, List<Entry>> e : kept.entries().entrySet()) {
+                out.writeInt(value(e.getKey()));
+                out.writeInt(e.getValue().size());
+                for (Entry entry : e.getValue()) {
+                    out.writeInt(scopeSet(entry.scopes()));
+                    binding(out, entry.binding());
+                }
+            }
         }
 
         private void namespace(GlobalEnvironment namespace) {
@@ -944,13 +953,15 @@ final class PreludeImage {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(state));
             int[] ranks = new int[in.readInt()];
             boolean[] introductionByRank = new boolean[ranks.length];
+            boolean[] keepsBindingsByRank = new boolean[ranks.length];
             for (int i = 0; i < ranks.length; i++) {
                 ranks[i] = in.readInt();
                 introductionByRank[ranks[i]] = in.readBoolean();
+                keepsBindingsByRank[ranks[i]] = in.readBoolean();
             }
             Scope[] byRank = new Scope[ranks.length];
             for (int i = 0; i < byRank.length; i++) {
-                byRank[i] = introductionByRank[i] ? Scope.introduction() : new Scope();
+                byRank[i] = introductionByRank[i] ? Scope.introduction() : keepsBindingsByRank[i] ? Scope.topLevel() : new Scope();
             }
             scopes = new Scope[ranks.length];
             for (int i = 0; i < ranks.length; i++) {
@@ -1006,20 +1017,6 @@ final class PreludeImage {
                 macros[i] = new Macro(new Uncompiled(values[m[0]], definer, ellipsis, underscore));
             }
             for (int n = in.readInt(); n > 0; n--) {
-                Scope scope = scopes[in.readInt()];
-                GlobalEnvironment namespace = namespaces[in.readInt()];
-                if (namespace != compilerState.interaction) {
-                    compilerState.top.registerNamespace(scope, namespace);
-                }
-            }
-            for (int n = in.readInt(); n > 0; n--) {
-                SSymbol name = (SSymbol) values[in.readInt()];
-                for (int k = in.readInt(); k > 0; k--) {
-                    ScopeSet set = scopeSets[in.readInt()];
-                    compilerState.top.restore(name, set, readBinding(in));
-                }
-            }
-            for (int n = in.readInt(); n > 0; n--) {
                 String name = readString(in);
                 Map<SSymbol, Object> exports = new LinkedHashMap<>();
                 for (int k = in.readInt(); k > 0; k--) {
@@ -1027,6 +1024,24 @@ final class PreludeImage {
                     exports.put(symbol, readBinding(in));
                 }
                 compilerState.libraries.restore(new Libraries.Library(name, exports));
+            }
+            for (Scope scope : scopes) {
+                int namespace = in.readInt();
+                int symbols = in.readInt();
+                if (namespace < 0 && symbols == 0) {
+                    continue;
+                }
+                SyntacticEnvironment.ScopeBindings kept = SyntacticEnvironment.at(scope);
+                kept.namespace = namespace < 0 ? null : namespaces[namespace];
+                for (int n = symbols; n > 0; n--) {
+                    SSymbol name = (SSymbol) values[in.readInt()];
+                    List<Entry> bindings = new ArrayList<>(1);
+                    for (int k = in.readInt(); k > 0; k--) {
+                        ScopeSet set = scopeSets[in.readInt()];
+                        bindings.add(new Entry(set, readBinding(in)));
+                    }
+                    kept.entries().put(name, bindings);
+                }
             }
 
             Object[] contextValues = values;

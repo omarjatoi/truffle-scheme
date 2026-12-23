@@ -4119,7 +4119,7 @@ or commented on from here: docs/upstream.md only.
     and the number of compilations) and kept, or recorded in design.md
     ("Inline caches for tail calls, and splitting") with its numbers;
     every torture mode passes; `bench-check` passes.
-- [ ] **M17-15 · What a context keeps of finished programs** *(early)*
+- [x] **M17-15 · What a context keeps of finished programs** *(early)*
   - M17-15 to M17-17, and M17-10's safepoints, come from checking the
     runtime against Truffle's [language implementation
     guidelines](https://github.com/oracle/graal/blob/5af550902a02cb4b9cab6a632d406f72c03cfc5f/truffle/docs/TruffleGuidelines.md)

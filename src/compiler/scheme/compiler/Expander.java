@@ -18,8 +18,8 @@ import com.oracle.truffle.api.source.SourceSection;
 import scheme.compiler.Ast.Expr;
 import scheme.compiler.Ast.Lambda;
 import scheme.compiler.Ast.Var;
+import scheme.compiler.Bindings.Entry;
 import scheme.compiler.SyntacticEnvironment.AuxiliarySyntax;
-import scheme.compiler.SyntacticEnvironment.Entry;
 import scheme.compiler.SyntacticEnvironment.Macro;
 import scheme.compiler.SyntacticEnvironment.SyntaxParameter;
 import scheme.reader.Reader;
@@ -89,7 +89,7 @@ public final class Expander {
     /** Persistent top-level bindings. */
     private final SyntacticEnvironment top;
     /** Lexical bindings of this expansion: each one's scopes include a fresh binding scope. */
-    private final SyntacticEnvironment local = new SyntacticEnvironment();
+    private final Bindings local = new Bindings();
     private final Map<SSymbol, CoreForm> core = new HashMap<>();
     private final SSymbol callWithPrompt;
     private final SSymbol ellipsis;
@@ -199,8 +199,8 @@ public final class Expander {
         ScopeSet scopes = scopes(id);
         Entry best = null;
         boolean ambiguous = false;
-        for (SyntacticEnvironment env : new SyntacticEnvironment[]{local, top}) {
-            for (Entry entry : env.candidates(name)) {
+        for (List<Entry> candidates : List.of(local.candidates(name), top.candidates(name, scopes))) {
+            for (Entry entry : candidates) {
                 if (!entry.scopes().isSubsetOf(scopes)) {
                     continue;
                 }
@@ -230,7 +230,7 @@ public final class Expander {
         if (topScope != null && scopes.contains(topScope)) {
             return namespace;
         }
-        GlobalEnvironment other = top.namespaceOf(scopes);
+        GlobalEnvironment other = SyntacticEnvironment.namespaceOf(scopes);
         return other != null ? other : namespace;
     }
 
@@ -263,8 +263,8 @@ public final class Expander {
         }
         SSymbol name = symbol(id);
         ScopeSet scopes = scopes(id);
-        for (SyntacticEnvironment env : new SyntacticEnvironment[]{local, top}) {
-            for (Entry entry : env.candidates(name)) {
+        for (List<Entry> candidates : List.of(local.candidates(name), top.candidates(name, scopes))) {
+            for (Entry entry : candidates) {
                 if (entry.scopes().isSubsetOf(scopes)) {
                     return false;
                 }
@@ -1626,7 +1626,7 @@ public final class Expander {
                 if (spliced == null && (binding == CoreForm.SPLICING_LET_SYNTAX || binding == CoreForm.SPLICING_LETREC_SYNTAX)) {
                     Scope splicing = new Scope();
                     useSites = useSites.add(splicing);
-                    spliced = splicing((CoreForm) binding, form, splicing, local, binder.bindings);
+                    spliced = splicing((CoreForm) binding, form, splicing, binder.bindings);
                 }
                 if (spliced != null) {
                     for (int i = spliced.size() - 1; i >= 0; i--) {
@@ -1857,32 +1857,31 @@ public final class Expander {
             throw syntax(c.shown + " needs bindings and a body", form);
         }
         Scope scope = new Scope();
-        bindKeywords(f.get(1), form, c == CoreForm.LETREC_SYNTAX || c == CoreForm.SPLICING_LETREC_SYNTAX, scope, local, null);
+        bindKeywords(f.get(1), form, c == CoreForm.LETREC_SYNTAX || c == CoreForm.SPLICING_LETREC_SYNTAX, scope, null);
         return new BodyFrame(addScope(f.subList(2, f.size()), scope), lambda, form);
     }
 
     /**
      * (splicing-let-syntax ((keyword spec) ...) form ...) and splicing-letrec-syntax in a body or
      * at the top level (SRFI 188, design.md D3): binds the keywords as let-syntax does, with
-     * {@code scope}, in {@code env} (the persistent bindings at the top level, where a macro
-     * defined among the forms may be used by other units), and returns the forms with the scope,
-     * to splice where the form is, as begin's are. The caller adds the scope to those its
-     * definitions drop.
+     * {@code scope} (a {@linkplain Scope#topLevel() top level's} there, where a macro defined among
+     * the forms may be used by other units), and returns the forms with the scope, to splice where
+     * the form is, as begin's are. The caller adds the scope to those its definitions drop.
      */
-    private List<Object> splicing(CoreForm c, Object form, Scope scope, SyntacticEnvironment env, Set<Object> bound) {
+    private List<Object> splicing(CoreForm c, Object form, Scope scope, Set<Object> bound) {
         List<Object> f = list(form);
         if (f.size() < 2) {
             throw syntax(c.shown + " needs bindings", form);
         }
-        bindKeywords(f.get(1), form, c == CoreForm.SPLICING_LETREC_SYNTAX, scope, env, bound);
+        bindKeywords(f.get(1), form, c == CoreForm.SPLICING_LETREC_SYNTAX, scope, bound);
         return addScope(f.subList(2, f.size()), scope);
     }
 
     /**
-     * Binds each (keyword spec) with {@code scope} in {@code env}; letrec-syntax's specs get the scope
+     * Binds each (keyword spec) with {@code scope}; letrec-syntax's specs get the scope
      * too. Adds the macros to {@code bound}, if any: a body's, whose uses get use-site scopes.
      */
-    private void bindKeywords(Object bindings, Object form, boolean recursive, Scope scope, SyntacticEnvironment env, Set<Object> bound) {
+    private void bindKeywords(Object bindings, Object form, boolean recursive, Scope scope, Set<Object> bound) {
         Binder binder = new Binder();
         List<Object[]> specs = new ArrayList<>();
         for (Object binding : list(bindings)) {
@@ -1897,11 +1896,11 @@ public final class Expander {
         if (recursive) {
             // Every keyword is bound (to a placeholder) before any spec is evaluated.
             for (Object[] spec : specs) {
-                env.bind(symbol(spec[0]), scopes(spec[0]), new Macro(null));
+                bindKeyword(spec[0], new Macro(null), scope);
             }
             for (Object[] spec : specs) {
                 Macro macro = transformer(spec[1]);
-                env.bind(symbol(spec[0]), scopes(spec[0]), macro);
+                bindKeyword(spec[0], macro, scope);
                 if (bound != null) {
                     bound.add(macro);
                 }
@@ -1912,11 +1911,20 @@ public final class Expander {
                 macros.add(transformer(spec[1]));
             }
             for (int i = 0; i < specs.size(); i++) {
-                env.bind(symbol(specs.get(i)[0]), scopes(specs.get(i)[0]), macros.get(i));
+                bindKeyword(specs.get(i)[0], macros.get(i), scope);
             }
             if (bound != null) {
                 bound.addAll(macros);
             }
+        }
+    }
+
+    /** Binds a keyword of a binding form with {@code scope}: at the top level if the scope is one's, else lexically. */
+    private void bindKeyword(Object keyword, Macro macro, Scope scope) {
+        if (scope.keepsBindings()) {
+            top.bind(symbol(keyword), scopes(keyword), macro);
+        } else {
+            local.bind(symbol(keyword), scopes(keyword), macro);
         }
     }
 
@@ -2198,9 +2206,9 @@ public final class Expander {
                 }
                 List<Object> spliced = splice(binding, form);
                 if (spliced == null && (binding == CoreForm.SPLICING_LET_SYNTAX || binding == CoreForm.SPLICING_LETREC_SYNTAX)) {
-                    Scope splicing = new Scope();
+                    Scope splicing = Scope.topLevel();
                     splicingScopes = splicingScopes.add(splicing);
-                    spliced = splicing((CoreForm) binding, form, splicing, top, null);
+                    spliced = splicing((CoreForm) binding, form, splicing, null);
                 }
                 if (spliced != null) {
                     for (int i = spliced.size() - 1; i >= 0; i--) {

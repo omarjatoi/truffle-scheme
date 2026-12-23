@@ -3325,9 +3325,11 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   runs again, as a top-level form's never does, kept after the global was
   assigned.
   - *Rejected:* the value cached weakly (`@Cached(weak = true)`). It folds
-    to the same compiled code, but it is a `WeakReference` for every read in
-    the program's code, which each collection processes, and one more load
-    in the interpreter, for what one field of the cell does.
+    to the same compiled code and is as fast (over 14 of ecraven's programs,
+    first iterations and steady states within 0.02 of the field's, JIT and
+    native), but it is a `WeakReference` for every read in the program's
+    code, which each collection processes, for what one field of the cell
+    does.
 - Standard libraries are `.sld` files under `src/prelude/`, built on an
   internal primitive library `(r7rs %primitives)`. User libraries are found on
   a search path (`-I dir`).
@@ -6107,9 +6109,29 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   imported stay instantiated (D7). So does, up to an inline cache's limit,
   the code of programs that passed procedures to a library's: the call in
   the library that ran them has them cached. That is bounded (4 programs a
-  call, 12 for a tail call after the first), where the namespaces and bindings, kept in the
-  context's tables until M17-15, grew with every program, and the time a
-  lookup took with them.
+  call, 12 for a tail call after the first), where the namespaces and
+  bindings, kept in the context's tables until M17-15, grew with every
+  program, and the time a lookup took with them.
+  Measured: 5,000 small distinct programs in one context (each imports two
+  libraries and defines a record type, three variables and a procedure), in
+  a JVM with `-Xmx1g` and the serial collector, three interleaved runs with
+  the JIT and two interpreted, this machine at a 1-minute load of 6.5 to
+  8.2:
+
+  | | 1st 1,000 programs | 2nd | 3rd | 4th | 5th | live heap after the 5th |
+  |---|---:|---:|---:|---:|---:|---:|
+  | JIT, before | 1.16-1.20 s | 2.17-2.24 | 4.72-4.84 | 9.08-9.13 | 9.98-10.09 | 189 MB |
+  | JIT, after | 0.56-0.59 s | 0.25-0.26 | 0.21-0.22 | 0.18-0.19 | 0.17-0.19 | 43-44 MB |
+  | interpreter, before | 1.12 s | 2.12-2.28 | 4.68-4.88 | 8.72-8.73 | 9.73-9.80 | 187 MB |
+  | interpreter, after | 0.53 s | 0.26 | 0.21-0.22 | 0.19-0.20 | 0.17-0.18 | 42 MB |
+
+  So a program takes 0.2 ms once the expander is warm, where the 5,000th
+  took 10. One program's expansion takes as long as before (interpreted,
+  medians of 6 interleaved runs, before, before again and after, load 5.7
+  to 10): 4.20, 4.16 and 3.99 s for 3,000 procedures, 773, 771 and 763 ms
+  for SRFI 148's tests, 2.29, 2.29 and 2.39 s for 20,000 nested
+  `let-syntax` forms, where a lookup finds the one scope that keeps
+  bindings among as many that don't.
 
 ### D16. Macro-introduced top-level definitions are hygienic
 

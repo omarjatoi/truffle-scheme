@@ -306,9 +306,9 @@ final class Libraries {
 
     /** Processes a define-library's declarations, expands and runs its body, and collects its exports. */
     private Library define(String key, Declared declaration, Expander errors) {
-        Scope scope = new Scope();
+        Scope scope = Scope.topLevel();
         GlobalEnvironment namespace = new GlobalEnvironment();
-        top.registerNamespace(scope, namespace);
+        SyntacticEnvironment.registerNamespace(scope, namespace);
         Expander expander = new Expander(symbols, namespace, top, scope, this, declaration.dir());
         List<Object> f = expander.list(declaration.form());
         Deque<Object> declarations = new ArrayDeque<>(f.subList(2, f.size()));

@@ -162,6 +162,49 @@ public class RetentionTest {
         }
     }
 
+    /**
+     * M17-15: a finished program's top level (its globals, imports and macros) is garbage with its
+     * code, though the context lives on (design.md D15), and a procedure it returned keeps what it
+     * uses: the context used to keep every program's namespace and bindings. What a macro defined
+     * there goes too. The programs pass no procedure to a library's: the call in the library that runs
+     * it would keep its code, up to its inline cache's limit (design.md D15).
+     */
+    @Test
+    public void aFinishedProgramsGlobalsAreCollected() {
+        try (Context context = Context.create(SCHEME)) {
+            Value counter = context.eval(SCHEME, program("m17-15-returned", """
+                            (define-syntax add! (syntax-rules () ((_ v n) (begin (set! v (+ v n)) v))))
+                            (define count 40)
+                            (lambda () (add! count 1) (if (eq? (point-x p) x) count #f))
+                            """));
+            context.eval(SCHEME, program("m17-15-finished", "(eq? (point-x p) x)"));
+            WeakReference<SSymbol> returned = symbols(context, "m17-15-returned").get(0);
+            WeakReference<SSymbol> finished = symbols(context, "m17-15-finished").get(0);
+            // The engine's source cache drops a program whose Source is garbage when it looks up another.
+            collectGarbage();
+            context.eval(SCHEME, "(import (scheme base)) (define y 1) y");
+            assertCollected(finished);
+            assertNotNull("collected though the program's procedure uses it", returned.get());
+            assertEquals(41, counter.execute().asInt());
+            assertEquals(42, counter.execute().asInt());
+            // Its code and macros still expand and run beside later programs.
+            assertEquals(43, counter.execute().asInt());
+        }
+    }
+
+    /** A program whose globals {@code x}, {@code y} and {@code p}, and one a macro introduced, hold the symbol {@code name}, then {@code forms}. */
+    private static String program(String name, String forms) {
+        return """
+                        (import (scheme base))
+                        (define-record-type point (make-point x y) point? (x point-x) (y point-y))
+                        (define-syntax define-both
+                          (syntax-rules () ((_ a b v) (begin (define hidden v) (define a hidden) (define b hidden)))))
+                        (define-both x y (string->symbol "%s"))
+                        (define p (make-point x y))
+                        %s
+                        """.formatted(name, forms);
+    }
+
     /** Weak references to the context's symbols of these names. */
     private static List<WeakReference<SSymbol>> symbols(Context context, String... names) {
         context.enter();

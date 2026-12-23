@@ -2,12 +2,12 @@ package scheme.compiler;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 
+import scheme.compiler.Bindings.Entry;
 import scheme.reader.Scope;
 import scheme.reader.ScopeSet;
 import scheme.runtime.GlobalCell;
@@ -15,13 +15,16 @@ import scheme.runtime.GlobalEnvironment;
 import scheme.runtime.value.SSymbol;
 
 /**
- * Bindings (Flatt 2016): for each symbol, the scope sets it is bound with and what each binding is.
- * One instance per context holds the top-level bindings of every library and of the interaction
- * environment (imports, definitions, macros), each under that unit's own top-level scope; it
- * persists from one program to the next.
+ * The top-level bindings of a context (design.md D3): every library's, program's and the interaction
+ * environment's imports, definitions and macros, each under that unit's own top-level scope. They
+ * persist from one program to the next, and each is kept at the newest of its scopes that keeps
+ * bindings ({@link Scope#bindings}), as Racket's expander keeps them, not in a table of the
+ * context's: a finished program's go with the last of its code and syntax, and a lookup sees only
+ * those its identifier's scopes have, however many programs ran before (design.md D15).
  *
  * <p>A binding is a {@link CoreForm}, a lexical {@link Ast.Var}, a {@link Macro}, a
- * {@link SyntaxParameter}, an {@link AuxiliarySyntax}, or a {@link GlobalCell}. Core forms are bindings like any other, exported by (r7rs %primitives)
+ * {@link SyntaxParameter}, an {@link AuxiliarySyntax}, or a {@link GlobalCell}. Core forms are
+ * bindings like any other, exported by (r7rs %primitives)
  * (design.md D15). An identifier bound to nothing is the cell of that name in the namespace of its
  * top-level scope ({@link #namespaceOf}); only in the {@link #interaction} environment is it first a
  * core form if its name is one.
@@ -64,21 +67,21 @@ public final class SyntacticEnvironment {
         }
     }
 
-    record Entry(ScopeSet scopes, Object binding) {
+    /** What a scope keeps ({@link Scope#bindings}): bindings, and a unit's namespace at its top-level scope. */
+    static final class ScopeBindings extends Bindings {
+        /** null at a scope that isn't a unit's top-level scope. */
+        GlobalEnvironment namespace;
     }
 
-    // Insertion order, so the prelude image written from them is the same on every build (it caches).
-    private final Map<SSymbol, List<Entry>> entries = new LinkedHashMap<>();
-    /** Each library's and the interaction environment's top-level scope, and its namespace. */
-    private final Map<Scope, GlobalEnvironment> namespaces = new LinkedHashMap<>();
-
+    /** The bindings with no scope that keeps bindings, which only tests make. */
+    private final Bindings unscoped = new Bindings();
     /** The interaction environment's namespace, the one where core forms are found by name (D15). */
     private GlobalEnvironment interaction;
     /** The auxiliary syntax of each name but R7RS's, made on first use (SRFI 206). */
     private final Map<SSymbol, AuxiliarySyntax> auxiliaries = new HashMap<>();
 
-    void registerNamespace(Scope scope, GlobalEnvironment namespace) {
-        namespaces.put(scope, namespace);
+    static void registerNamespace(Scope scope, GlobalEnvironment namespace) {
+        at(scope).namespace = namespace;
     }
 
     void registerInteraction(Scope scope, GlobalEnvironment namespace) {
@@ -91,14 +94,21 @@ public final class SyntacticEnvironment {
     }
 
     /** The namespace of the first top-level scope among {@code scopes}, or null. */
-    GlobalEnvironment namespaceOf(ScopeSet scopes) {
-        for (Scope scope : scopes.scopes()) {
-            GlobalEnvironment namespace = namespaces.get(scope);
-            if (namespace != null) {
-                return namespace;
+    static GlobalEnvironment namespaceOf(ScopeSet scopes) {
+        for (Scope scope : scopes.bindingScopes()) {
+            if (scope.bindings instanceof ScopeBindings kept && kept.namespace != null) {
+                return kept.namespace;
             }
         }
         return null;
+    }
+
+    /** What the scope keeps, empty at first. */
+    static ScopeBindings at(Scope scope) {
+        if (scope.bindings == null) {
+            scope.bindings = new ScopeBindings();
+        }
+        return (ScopeBindings) scope.bindings;
     }
 
     /**
@@ -124,33 +134,13 @@ public final class SyntacticEnvironment {
      */
     @TruffleBoundary
     Object bind(SSymbol name, ScopeSet scopes, Object binding) {
-        List<Entry> list = entries.get(name);
-        if (list == null) {
-            list = new ArrayList<>(1);
-            entries.put(name, list);
-        }
-        for (int i = 0; i < list.size(); i++) {
-            if (list.get(i).scopes().equals(scopes)) {
-                return list.set(i, new Entry(scopes, binding)).binding();
-            }
-        }
-        list.add(new Entry(scopes, binding));
-        return null;
-    }
-
-    /** Removes the symbol's binding with exactly these scopes, if any. */
-    @TruffleBoundary
-    void unbind(SSymbol name, ScopeSet scopes) {
-        List<Entry> list = entries.get(name);
-        if (list != null) {
-            list.removeIf(entry -> entry.scopes().equals(scopes));
-        }
+        return keptAt(scopes).bind(name, scopes, binding);
     }
 
     /** The symbol's binding with exactly these scopes, or null. */
     @TruffleBoundary
     Object bindingWith(SSymbol name, ScopeSet scopes) {
-        for (Entry entry : candidates(name)) {
+        for (Entry entry : keptAt(scopes).candidates(name)) {
             if (entry.scopes().equals(scopes)) {
                 return entry.binding();
             }
@@ -158,29 +148,34 @@ public final class SyntacticEnvironment {
         return null;
     }
 
-    /** Every symbol's bindings, for {@link PreludeImage}. */
-    Map<SSymbol, List<Entry>> entries() {
-        return entries;
+    /** Where bindings with these scopes are kept: the newest scope that keeps any. */
+    private Bindings keptAt(ScopeSet scopes) {
+        List<Scope> keepers = scopes.bindingScopes();
+        return keepers.isEmpty() ? unscoped : at(keepers.get(keepers.size() - 1));
     }
 
-    /** Every top-level scope and its namespace, for {@link PreludeImage}. */
-    Map<Scope, GlobalEnvironment> namespaces() {
-        return namespaces;
-    }
-
-    /** Adds a binding that {@link PreludeImage} saved, after the symbol's others, without looking for one to replace. */
-    void restore(SSymbol name, ScopeSet scopes, Object binding) {
-        List<Entry> list = entries.get(name);
-        if (list == null) {
-            list = new ArrayList<>(1);
-            entries.put(name, list);
+    /**
+     * Every binding of the symbol that an identifier with these scopes may refer to: those kept at
+     * one of them, since a binding's scopes are all among those of an identifier that refers to it.
+     */
+    List<Entry> candidates(SSymbol name, ScopeSet scopes) {
+        List<Entry> found = unscoped.candidates(name);
+        boolean copied = false;
+        for (Scope scope : scopes.bindingScopes()) {
+            if (!(scope.bindings instanceof ScopeBindings kept)) {
+                continue;
+            }
+            List<Entry> more = kept.candidates(name);
+            if (found.isEmpty()) {
+                found = more;
+            } else if (!more.isEmpty()) {
+                if (!copied) {
+                    found = new ArrayList<>(found);
+                    copied = true;
+                }
+                found.addAll(more);
+            }
         }
-        list.add(new Entry(scopes, binding));
-    }
-
-    /** Every binding of the symbol, or an empty list. */
-    List<Entry> candidates(SSymbol name) {
-        List<Entry> list = entries.get(name);
-        return list == null ? List.of() : list;
+        return found;
     }
 }
