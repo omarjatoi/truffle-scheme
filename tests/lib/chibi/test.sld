@@ -21,7 +21,7 @@
 (define-library (chibi test)
   (export test test-equal test-assert test-not test-values test-error
           test-begin test-end test-group test-exit test-equal? current-test-epsilon
-          current-test-verbosity)
+          current-test-verbosity current-test-comparator)
   (import (scheme base) (scheme case-lambda) (scheme write) (scheme complex) (scheme process-context))
   (begin
 
@@ -58,6 +58,14 @@
                    (complex? expect)
                    (test-equal? (real-part expect) (real-part res))
                    (test-equal? (imag-part expect) (imag-part res))))))
+
+    ;; chibi's current-test-comparator, the comparison test uses: called with a procedure, it
+    ;; sets it, as calling one of chibi's parameters with a value does (SRFI 153's test does).
+    (define test-comparator test-equal?)
+    (define current-test-comparator
+      (case-lambda
+        (() test-comparator)
+        ((compare) (set! test-comparator compare))))
 
     (define (->string x)
       (let ((out (open-output-string)))
@@ -105,9 +113,9 @@
     (define-syntax test
       (syntax-rules ()
         ((_ expect expr)
-         (run-test #f 'expr (lambda () expect) (lambda () expr) test-equal?))
+         (run-test #f 'expr (lambda () expect) (lambda () expr) (current-test-comparator)))
         ((_ name expect expr)
-         (run-test name 'expr (lambda () expect) (lambda () expr) test-equal?))))
+         (run-test name 'expr (lambda () expect) (lambda () expr) (current-test-comparator)))))
 
     (define-syntax test-equal
       (syntax-rules ()
