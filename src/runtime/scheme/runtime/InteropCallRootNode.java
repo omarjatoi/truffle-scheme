@@ -37,10 +37,11 @@ import scheme.runtime.value.SConstant;
  */
 final class InteropCallRootNode extends RootNode {
 
-    @Child private PromptDriver driver = new PromptDriver();
+    @Child private PromptDriver driver;
 
     InteropCallRootNode(SchemeLanguage language) {
         super(language, PromptDriver.frameDescriptor());
+        this.driver = new PromptDriver(language);
     }
 
     @Override
@@ -57,7 +58,7 @@ final class InteropCallRootNode extends RootNode {
         StackBudget.enterRoot(context);
         try {
             DynEnv promptEnv = context.getDynamicEnv();
-            Object first = driver.callWithProcedure(arguments[0], arguments);
+            Object first = driver.callWithProcedure(frame, arguments[0], arguments);
             return driver.run(frame, Capture.ROOT_TAG, first, null, promptEnv, context);
         } catch (SchemeError e) {
             return driver.leave(frame, e, caller, context);

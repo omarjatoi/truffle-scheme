@@ -19,7 +19,7 @@ public final class PromptProcedureRootNode extends RootNode {
 
     PromptProcedureRootNode(SchemeLanguage language) {
         super(language, PromptDriver.frameDescriptor());
-        this.driver = new PromptDriver(true);
+        this.driver = new PromptDriver(language, true);
     }
 
     @Override
@@ -34,7 +34,7 @@ public final class PromptProcedureRootNode extends RootNode {
         context.stackUse = use + StackBudget.promptCost(context);
         try {
             DynEnv promptEnv = context.getDynamicEnv();
-            Object first = driver.callThunkInside(arguments[2], context);
+            Object first = driver.callThunkInside(frame, arguments[2], context);
             return driver.run(frame, arguments[1], first, null, promptEnv, context);
         } finally {
             context.stackUse = use;

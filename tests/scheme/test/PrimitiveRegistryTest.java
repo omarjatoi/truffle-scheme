@@ -327,6 +327,10 @@ public class PrimitiveRegistryTest {
                     %record-predicate (point? 1)
                     %record-accessor (point-x (make-point 1 2))
                     %record-modifier (set-point-x! (make-point 1 2) (any 3))
+                    %mark-frame -- with-continuation-mark's request, of any key and value and a thunk, which only a trampoline performs
+                    %immediate-mark -- call-with-immediate-continuation-mark's request, of any key and default and a procedure, which only a trampoline performs
+                    %continuation-mark-list -- the marks' tests, of any key
+                    %marks-depth -- a counter for tests, no arguments
                     %stdout-port -- the initial current output port, no arguments
                     %stderr-port -- the initial current error port, no arguments
                     %stdin-port -- the initial current input port, no arguments

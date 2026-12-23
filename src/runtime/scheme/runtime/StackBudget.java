@@ -12,7 +12,7 @@ import org.graalvm.word.PointerBase;
  *
  * <p>{@link SchemeContext#stackUse} estimates, in bytes, the Java stack the non-tail calls nested
  * since the root prompt use: each call adds what its caller's frame costs while it waits
- * ({@link #callCost}), and takes it off when it returns. A call that would take it past
+ * ({@link #callCost}), and takes it off when it returns. A call made once it has reached
  * {@link SchemeContext#stackLimit} spills. The costs are upper bounds measured on HotSpot
  * (aarch64), with a margin:
  * <ul>
@@ -156,14 +156,21 @@ final class StackBudget {
     }
 
     /**
-     * Whether a call to stack use {@code nested} may have to spill: it passes the limit, or, in a
-     * native image, half of it, past which calls check the stack's real depth ({@link #crosses}).
+     * Whether a call from stack use {@code use} may have to spill: that has reached the limit, or, in
+     * a native image, half of it, past which calls check the stack's real depth ({@link #crosses}).
      * Rarely: compiled code takes it as a slow path, and on HotSpot it is the comparison with the
      * limit alone.
+     *
+     * <p>What the call itself adds doesn't count, so every call a procedure makes gives the same
+     * answer, compiled or not, and its first one spills. Were it counted, compiled code that left at
+     * the first call of a level inlined into another could go on in the interpreter from the outer
+     * level, where the next call, which costs more there, spilled instead; so the first call's
+     * profile stayed unset, and the code compiled again left there again (design.md "A deopt in an
+     * inlined level of a recursion"). The one call past the limit is within the {@link #RESERVE}.
      */
-    static boolean checks(SchemeContext context, int nested) {
+    static boolean checks(SchemeContext context, int use) {
         int from = READS_STACK ? context.stackLimit >> 1 : context.stackLimit;
-        return CompilerDirectives.injectBranchProbability(CompilerDirectives.SLOWPATH_PROBABILITY, nested > from);
+        return CompilerDirectives.injectBranchProbability(CompilerDirectives.SLOWPATH_PROBABILITY, use >= from);
     }
 
     /**
@@ -224,8 +231,8 @@ final class StackBudget {
     }
 
     /**
-     * A call would take the stack use to {@code use}, past the limit. If the thread's stack hasn't
-     * been measured yet, measures it and raises the limit; returns whether the call fits now.
+     * The stack use, {@code use}, has reached the limit. If the thread's stack hasn't been measured
+     * yet, measures it and raises the limit; returns whether a call fits now.
      */
     static boolean extend(SchemeContext context, int use) {
         if (context.stackMeasured) {
@@ -239,7 +246,7 @@ final class StackBudget {
         if (Thread.currentThread() == context.sizedThread) {
             context.stackLimit = context.sizedThreadLimit;
             context.stackMeasured = true;
-            return use <= context.stackLimit;
+            return use < context.stackLimit;
         }
         Integer measured = MEASURED.get();
         if (measured == null) {
@@ -256,7 +263,7 @@ final class StackBudget {
         }
         context.stackLimit = measured;
         context.stackMeasured = true;
-        return use <= measured;
+        return use < measured;
     }
 
     /**

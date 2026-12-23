@@ -25,7 +25,7 @@ public final class PromptRootNode extends RootNode {
     public PromptRootNode(SchemeLanguage language, CallTarget body) {
         super(language, PromptDriver.frameDescriptor());
         this.body = DirectCallNode.create(body);
-        this.driver = new PromptDriver();
+        this.driver = new PromptDriver(language);
     }
 
     /** The program's own source section (design.md D13), so the prompt's frame has a location too. */

@@ -3034,10 +3034,14 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   from a copy, under torture or a re-entered continuation, is still the
   frame that set its marks. A driver's own calls are owned by its pending
   head's frame, or by its own frame when nothing is pending.
-  - *Representation.* `DynEnv` becomes a persistent chain: a frame that
-    has marks has a node of its own, `{owner, marks, winders,
-    parameterization, handlers, below}`, its marks a short association
-    list. The current parameterization and handler stack stay fields, read
+  - *Representation.* `DynEnv` gains a field, `marks`, the top of a
+    persistent chain: a frame that has marks has a node of its own
+    (`MarkFrame`, M15-59), `{owner, marks, below, under}`, its marks a
+    short association list, `under` the environment it was pushed onto.
+    Popping a node restores `under` itself when the winders,
+    parameterization and handlers are still its, so what compares
+    environments by identity (`%call/ec`'s escape) sees no change. The
+    current parameterization and handler stack stay fields, read
     in O(1); `call-with-immediate-continuation-mark` reads the top node if
     its owner is the current frame; `current-continuation-marks` walks the
     nodes down to the nearest default-tag prompt's (O(frames with marks),
@@ -3047,13 +3051,17 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   - *Setting one.* `with-continuation-mark` is a tail call of the primitive
     `%mark-frame key value thunk`, which returns a request whose element 0
     is a sentinel, not a procedure: only a trampoline, the one making the
-    current frame's tail calls, ever sees it (a specialization of its
-    `TailCalls`, ahead of the others). If the top node is the frame's own,
+    current frame's tail calls, ever sees it (its `TailCalls` tells it from a
+    foreign executable, on that specialization's path alone). If the top
+    node is the frame's own,
     it replaces the key's mark and goes on with the thunk in the same loop,
     so a tail loop that sets a mark in every iteration keeps one node (rule
     5 with marks, a `tests/space/` case in M15-59). Otherwise it pushes a
     node and runs the thunk and its tail calls in a loop of its own, which
-    pops the node when a value comes back.
+    pops the node when a value comes back. A mark set in that loop finds the
+    node on top; partial evaluation can't tell, and inlined the loop into
+    itself until Graal gave up ("Too deep inlining"), so compiled code there
+    leaves for the interpreter instead of pushing.
   - *Popping one.* When a value comes back to the frame: in that loop, or,
     for a frame that suspended, when the driver resumes its segment (the
     node whose owner is the resumed frame's goes). A capture pops nothing:
@@ -3068,17 +3076,29 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     torture; a deep recursion that marks every frame spills, and resumes
     the same way (rule 4). M15-59 adds marks to `tests/spec` and runs
     226's tests in every mode, as every suite does.
-  - *What a program that sets no mark may pay: nothing* (the bar M15-59
-    is held to: first runs and steady state, JIT and native, interleaved,
-    no slower, continuation-heavy programs included). By design, calls,
-    tail calls and returns are as before: the request's specialization is
-    inactive until a mark is set (a DSL state bit compiled code folds), the
-    foreign-call specialization gains a guard on its own path only, and
-    each frame's owner is an argument (`frame.getArguments()`) the
-    trampoline already has; a driver resuming a segment tests the top node
-    for null. The prototype meets this for programs that capture nothing,
-    and not yet for those that capture or escape a lot (below): closing
-    that gap is part of M15-59.
+  - *What a program that sets no mark pays: nothing we could measure* (the
+    bar M15-59 was held to: first runs and steady state, JIT and native, interleaved, no
+    slower, continuation-heavy programs included). All that marks need
+    waits on one assumption, `SchemeLanguage.noMarks`, valid until the first
+    mark: the pops of the drivers and of `raiseHere`, and the owner a
+    flattened prompt's marker records (before any mark, the marker stands
+    for its frame). The root prompt's driver runs as host code, so a driver
+    keeps the assumption in a field. The prototype below was slower where
+    programs capture because its driver's loop read the prompt frame's
+    arguments for every marker: an object that may escape in a loop is
+    allocated before it, so a prompt inlined into its caller allocated an
+    arguments array. And the request's own specialization, inlined by the
+    host compiler, made the native image's first caught `raise` loop 1.16
+    times slower; the foreign-call one is cut from host inlining.
+    Measured against `main` with a second copy of it as the control, 1-minute
+    load 6.1-9.9, medians of 9 to 26 interleaved runs a build on the JIT and
+    of 4 on the native image (`fib`, `tak`, `deriv`, `cpstak`, `ctak`,
+    `fibc`, and loops of caught `raise`s, `parameterize` and a generator),
+    geometric means (the control's in brackets): JIT, first iteration 1.004
+    (0.997), steady state 1.005 (1.001); native, 0.990 (1.001) and 0.995
+    (1.006). Bootstrapped 95% intervals against both copies of `main`: the
+    JIT's 1.000-1.014 and 0.999-1.011, so a cost of 1% isn't excluded, but
+    no program's own interval excludes 1.
   - *Rejected:* a mark position counter bumped by every non-tail call
     (Racket BC's `cont_mark_pos`): a cost on every call (M9-02's stack-use
     counter alone made `fib` 1.06 times slower until its inlined check
@@ -3160,7 +3180,7 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   parameterization of its creator, as a 226 promise does. Until then
   `(srfi 226)` exports every name but these, and `(srfi 226 parameter)`
   and `(srfi 226 fluid)` all but the thread ones.
-- *The prototype* (branch `M15-58-marks-prototype`, not merged): `DynEnv`'s
+- *The prototype of M15-58* (branch `M15-58-marks-prototype`, not merged): `DynEnv`'s
   node chain, owners, `%mark-frame` and `%immediate-mark` as above, enough
   for `with-continuation-mark`, `call-with-immediate-continuation-mark`
   and a mark list. Its checks pass interpreted, compiled immediately and
