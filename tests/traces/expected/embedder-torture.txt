@@ -29,7 +29,7 @@ callcc-escape emergency-exit: exit 3 at callcc-escape.scm:5 (emergency-exit 3) |
 guard-reraise error: error at guard-reraise.scm:4 (guard (e ((string? e) 'no)) (list (car 'x))) | f guard-reraise.scm:4, g guard-reraise.scm:6, <program> guard-reraise.scm:7, <prompt> guard-reraise.scm:1
 guard-reraise raise: error at guard-reraise.scm:5 (raise 'boom) | <lambda@guard-reraise.scm:4:9> guard-reraise.scm:5, f guard-reraise.scm:4, g guard-reraise.scm:6, <program> guard-reraise.scm:7, <prompt> guard-reraise.scm:1
 guard-reraise exit: exit 3 at guard-reraise.scm:5 (exit 3) | exit ?, <prompt> guard-reraise.scm:1
-guard-reraise emergency-exit: exit 3 at guard-reraise.scm:5 (emergency-exit 3) | <lambda@guard-reraise.scm:4:9> ?, <prompt> guard-reraise.scm:1
+guard-reraise emergency-exit: exit 3 at guard-reraise.scm:5 (emergency-exit 3) | <lambda@guard-reraise.scm:4:9> ?, ~run prelude/control.scm:168, <prompt> guard-reraise.scm:1
 wind-before error: error at wind-before.scm:4 (car 'x) | <lambda@wind-before.scm:4:23> wind-before.scm:4, f wind-before.scm:4, g wind-before.scm:5, <program> wind-before.scm:6, <prompt> wind-before.scm:1
 wind-before raise: error at wind-before.scm:4 (raise 'boom) | <lambda@wind-before.scm:4:23> wind-before.scm:4, f wind-before.scm:4, g wind-before.scm:5, <program> wind-before.scm:6, <prompt> wind-before.scm:1
 wind-before exit: exit 3 at wind-before.scm:4 (exit 3) | exit ?, <prompt> wind-before.scm:1
@@ -42,18 +42,18 @@ wind-after error: error at wind-after.scm:4 (car 'x) | <lambda@wind-after.scm:4:
 wind-after raise: error at wind-after.scm:4 (raise 'boom) | <lambda@wind-after.scm:4:51> wind-after.scm:4, ~dynamic-wind prelude/control.scm:18, f wind-after.scm:4, g wind-after.scm:5, <program> wind-after.scm:6, <prompt> wind-after.scm:1
 wind-after exit: exit 3 at wind-after.scm:4 (exit 3) | exit ?, <prompt> wind-after.scm:1
 wind-after emergency-exit: exit 3 at wind-after.scm:4 (emergency-exit 3) | <lambda@wind-after.scm:4:51> ?, ~dynamic-wind prelude/control.scm:18, <prompt> wind-after.scm:1
-handler-raise error: error at handler-raise.scm:5 (car 'x) | <lambda@handler-raise.scm:5:11> handler-raise.scm:5, ~raise prelude/control.scm:123, <lambda@handler-raise.scm:6:11> handler-raise.scm:6, f handler-raise.scm:4, g handler-raise.scm:7, <program> handler-raise.scm:8, <prompt> handler-raise.scm:1
-handler-raise raise: error at handler-raise.scm:5 (raise 'boom) | <lambda@handler-raise.scm:5:11> handler-raise.scm:5, ~raise prelude/control.scm:123, <lambda@handler-raise.scm:6:11> handler-raise.scm:6, f handler-raise.scm:4, g handler-raise.scm:7, <program> handler-raise.scm:8, <prompt> handler-raise.scm:1
+handler-raise error: error at handler-raise.scm:5 (car 'x) | <lambda@handler-raise.scm:5:11> handler-raise.scm:5, ~raise prelude/control.scm:130, <lambda@handler-raise.scm:6:11> handler-raise.scm:6, f handler-raise.scm:4, g handler-raise.scm:7, <program> handler-raise.scm:8, <prompt> handler-raise.scm:1
+handler-raise raise: error at handler-raise.scm:5 (raise 'boom) | <lambda@handler-raise.scm:5:11> handler-raise.scm:5, ~raise prelude/control.scm:130, <lambda@handler-raise.scm:6:11> handler-raise.scm:6, f handler-raise.scm:4, g handler-raise.scm:7, <program> handler-raise.scm:8, <prompt> handler-raise.scm:1
 handler-raise exit: exit 3 at handler-raise.scm:5 (exit 3) | exit ?, <prompt> handler-raise.scm:1
-handler-raise emergency-exit: exit 3 at handler-raise.scm:5 (emergency-exit 3) | <lambda@handler-raise.scm:5:11> ?, ~raise prelude/control.scm:123, <prompt> handler-raise.scm:1
+handler-raise emergency-exit: exit 3 at handler-raise.scm:5 (emergency-exit 3) | <lambda@handler-raise.scm:5:11> ?, ~raise prelude/control.scm:130, <prompt> handler-raise.scm:1
 handler-continuable error: error at handler-continuable.scm:5 (car 'x) | <lambda@handler-continuable.scm:5:11> handler-continuable.scm:5, <lambda@handler-continuable.scm:6:11> handler-continuable.scm:6, f handler-continuable.scm:4, g handler-continuable.scm:7, <program> handler-continuable.scm:8, <prompt> handler-continuable.scm:1
 handler-continuable raise: error at handler-continuable.scm:5 (raise 'boom) | <lambda@handler-continuable.scm:5:11> handler-continuable.scm:5, <lambda@handler-continuable.scm:6:11> handler-continuable.scm:6, f handler-continuable.scm:4, g handler-continuable.scm:7, <program> handler-continuable.scm:8, <prompt> handler-continuable.scm:1
 handler-continuable exit: exit 3 at handler-continuable.scm:5 (exit 3) | exit ?, <prompt> handler-continuable.scm:1
 handler-continuable emergency-exit: exit 3 at handler-continuable.scm:5 (emergency-exit 3) | <lambda@handler-continuable.scm:5:11> ?, <prompt> handler-continuable.scm:1
-handler-intrinsic error: error at handler-intrinsic.scm:5 (car 'x) | <lambda@handler-intrinsic.scm:5:11> handler-intrinsic.scm:5, ~raise prelude/control.scm:123, f handler-intrinsic.scm:4, g handler-intrinsic.scm:7, <program> handler-intrinsic.scm:8, <prompt> handler-intrinsic.scm:1
-handler-intrinsic raise: error at handler-intrinsic.scm:5 (raise 'boom) | <lambda@handler-intrinsic.scm:5:11> handler-intrinsic.scm:5, ~raise prelude/control.scm:123, f handler-intrinsic.scm:4, g handler-intrinsic.scm:7, <program> handler-intrinsic.scm:8, <prompt> handler-intrinsic.scm:1
+handler-intrinsic error: error at handler-intrinsic.scm:5 (car 'x) | <lambda@handler-intrinsic.scm:5:11> handler-intrinsic.scm:5, ~raise prelude/control.scm:130, f handler-intrinsic.scm:4, g handler-intrinsic.scm:7, <program> handler-intrinsic.scm:8, <prompt> handler-intrinsic.scm:1
+handler-intrinsic raise: error at handler-intrinsic.scm:5 (raise 'boom) | <lambda@handler-intrinsic.scm:5:11> handler-intrinsic.scm:5, ~raise prelude/control.scm:130, f handler-intrinsic.scm:4, g handler-intrinsic.scm:7, <program> handler-intrinsic.scm:8, <prompt> handler-intrinsic.scm:1
 handler-intrinsic exit: exit 3 at handler-intrinsic.scm:5 (exit 3) | exit ?, <prompt> handler-intrinsic.scm:1
-handler-intrinsic emergency-exit: exit 3 at handler-intrinsic.scm:5 (emergency-exit 3) | <lambda@handler-intrinsic.scm:5:11> ?, ~raise prelude/control.scm:123, <prompt> handler-intrinsic.scm:1
+handler-intrinsic emergency-exit: exit 3 at handler-intrinsic.scm:5 (emergency-exit 3) | <lambda@handler-intrinsic.scm:5:11> ?, ~raise prelude/control.scm:130, <prompt> handler-intrinsic.scm:1
 map error: error at map.scm:4 (car 'x) | <lambda@map.scm:4:14> map.scm:4, f map.scm:4, g map.scm:5, <program> map.scm:6, <prompt> map.scm:1
 map raise: error at map.scm:4 (raise 'boom) | <lambda@map.scm:4:14> map.scm:4, f map.scm:4, g map.scm:5, <program> map.scm:6, <prompt> map.scm:1
 map exit: exit 3 at map.scm:4 (exit 3) | exit ?, <prompt> map.scm:1
@@ -78,10 +78,10 @@ parameterize error: error at parameterize.scm:5 (car 'x) | <lambda@parameterize.
 parameterize raise: error at parameterize.scm:5 (raise 'boom) | <lambda@parameterize.scm:5:9> parameterize.scm:5, f parameterize.scm:5, g parameterize.scm:6, <program> parameterize.scm:7, <prompt> parameterize.scm:1
 parameterize exit: exit 3 at parameterize.scm:5 (exit 3) | exit ?, <prompt> parameterize.scm:1
 parameterize emergency-exit: exit 3 at parameterize.scm:5 (emergency-exit 3) | <lambda@parameterize.scm:5:9> ?, <prompt> parameterize.scm:1
-converter error: error at converter.scm:3 (car 'x) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:214:25> prelude/control.scm:216, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
-converter raise: error at converter.scm:3 (raise 'boom) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:214:25> prelude/control.scm:216, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
+converter error: error at converter.scm:3 (car 'x) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:221:25> prelude/control.scm:223, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
+converter raise: error at converter.scm:3 (raise 'boom) | <lambda@converter.scm:3:29> converter.scm:3, ~<lambda@prelude/control.scm:221:25> prelude/control.scm:223, f converter.scm:5, g converter.scm:6, <program> converter.scm:7, <prompt> converter.scm:1
 converter exit: exit 3 at converter.scm:3 (exit 3) | exit ?, <prompt> converter.scm:1
-converter emergency-exit: exit 3 at converter.scm:3 (emergency-exit 3) | <lambda@converter.scm:3:29> ?, ~<lambda@prelude/control.scm:214:25> prelude/control.scm:216, <prompt> converter.scm:1
+converter emergency-exit: exit 3 at converter.scm:3 (emergency-exit 3) | <lambda@converter.scm:3:29> ?, ~<lambda@prelude/control.scm:221:25> prelude/control.scm:223, <prompt> converter.scm:1
 eval error: error at eval.scm:3 (car 'x) | h eval.scm:3, f eval.scm:5, g eval.scm:6, <program> eval.scm:7, <prompt> eval.scm:1
 eval raise: error at eval.scm:3 (raise 'boom) | h eval.scm:3, f eval.scm:5, g eval.scm:6, <program> eval.scm:7, <prompt> eval.scm:1
 eval exit: exit 3 at eval.scm:3 (exit 3) | exit ?, <prompt> eval.scm:1
@@ -102,10 +102,10 @@ library-file error: error at file.sld:4 (car 'x) | h file.sld:4, <program> file.
 library-file raise: error at file.sld:4 (raise 'boom) | h file.sld:4, <program> file.sld:5, <prompt> file.sld:1
 library-file exit: exit 3 at file.sld:4 (exit 3) | exit ?, <prompt> file.sld:1
 library-file emergency-exit: exit 3 at file.sld:4 (emergency-exit 3) | h ?, <program> file.sld:5, <prompt> file.sld:1
-after-replaces error: error at after-replaces.scm:4 (car 'x) | <lambda@after-replaces.scm:4:69> after-replaces.scm:4, ~unwind prelude/control.scm:41, <prompt> after-replaces.scm:1
-after-replaces raise: error at after-replaces.scm:4 (raise 'boom) | <lambda@after-replaces.scm:4:69> after-replaces.scm:4, ~unwind prelude/control.scm:41, <prompt> after-replaces.scm:1
+after-replaces error: error at after-replaces.scm:4 (car 'x) | <lambda@after-replaces.scm:4:69> after-replaces.scm:4, ~unwind prelude/control.scm:46, <prompt> after-replaces.scm:1
+after-replaces raise: error at after-replaces.scm:4 (raise 'boom) | <lambda@after-replaces.scm:4:69> after-replaces.scm:4, ~unwind prelude/control.scm:46, <prompt> after-replaces.scm:1
 after-replaces exit: exit 3 at after-replaces.scm:4 (exit 3) | exit ?, <prompt> after-replaces.scm:1
-after-replaces emergency-exit: exit 3 at after-replaces.scm:4 (emergency-exit 3) | <lambda@after-replaces.scm:4:69> ?, ~unwind prelude/control.scm:41, <prompt> after-replaces.scm:1
+after-replaces emergency-exit: exit 3 at after-replaces.scm:4 (emergency-exit 3) | <lambda@after-replaces.scm:4:69> ?, ~unwind prelude/control.scm:46, <prompt> after-replaces.scm:1
 trampoline error: error at trampoline.scm:4 (apply car (list 'x)) | f trampoline.scm:4, g trampoline.scm:5, <program> trampoline.scm:6, <prompt> trampoline.scm:1
 trampoline raise: error at trampoline.scm:4 (apply raise (list 'boom)) | f trampoline.scm:4, g trampoline.scm:5, <program> trampoline.scm:6, <prompt> trampoline.scm:1
 trampoline exit: exit 3 at trampoline.scm:4 (apply exit (list 3)) | exit ?, <prompt> trampoline.scm:1
