@@ -900,7 +900,16 @@ final class PromptDriver extends Node {
         @Specialization(replaces = "doDirect")
         static Object doIndirect(ContinuationRootNode root, MaterializedFrame frame, Resumption value,
                         @Cached IndirectCallNode callNode) {
-            return callNode.call(root.getCallTarget(), frame, value);
+            return callNode.call(callTarget(root), frame, value);
+        }
+
+        /**
+         * Behind a boundary: compiled, a root that has no call target yet, as one resumed for the
+         * first time, would leave the driver's code and invalidate it, and there is no end of those.
+         */
+        @TruffleBoundary
+        private static RootCallTarget callTarget(ContinuationRootNode root) {
+            return root.getCallTarget();
         }
     }
 }

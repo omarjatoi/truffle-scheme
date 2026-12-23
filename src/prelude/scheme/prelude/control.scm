@@ -5,11 +5,6 @@
 ;; A winder is (before . (after . outer)): its thunks, and the dynamic environment outside it, in
 ;; which both thunks run. DynEnv.winders is a list of winders, innermost first; nothing but
 ;; dynamic-wind and %rewind changes it.
-;;
-;; A form that installs a dynamic environment for a body (dynamic-wind, with-exception-handler,
-;; parameterize, guard, raise-continuable) goes back, when the body returns, to the one that extends:
-;; %leave-dynamic-env!. Not to a variable of its own: a composable continuation (SRFI 226) that holds
-;; the form's frame may be applied in another dynamic environment (design.md D4, "SRFI 226 and 248").
 
 (define (dynamic-wind before thunk after)
   (before)
@@ -24,6 +19,11 @@
         result)
       (thunk)))
    (%current-dynamic-env)))
+
+;; A form that installs a dynamic environment for a body (dynamic-wind, with-exception-handler,
+;; parameterize, guard, raise-continuable) goes back, when the body returns, to the one that extends:
+;; %leave-dynamic-env!. Not to a variable of its own: a composable continuation (SRFI 226) that holds
+;; the form's frame may be applied in another dynamic environment (design.md D4, "SRFI 226 and 248").
 
 ;; Every change of control goes through here: run the after-thunks from `from` up to the common
 ;; ancestor (innermost first), then the before-thunks down to `to` (outermost first), each in its own

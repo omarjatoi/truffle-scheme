@@ -29,3 +29,4 @@
 (display (aborts n))
 (display ",")
 (display (captures n))
+(newline)
