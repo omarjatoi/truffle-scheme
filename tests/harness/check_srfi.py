@@ -4,6 +4,7 @@ launcher (`native FILE`); and harness.py's runner judges the runner's fixtures
 (tests/srfi-ours/fixtures) as tests/driver's SrfiRunner expects Srfi to (`runner`)."""
 
 import argparse
+import os
 import sys
 from os.path import join
 
@@ -49,8 +50,12 @@ def report(results, mode):
 
 
 def srfi_native(o):
-    """Test: every SRFI's tests pass through the native launcher, interpreted and compiled at once."""
-    suites = [harness.SrfiSuite(n) for n in harness.srfi_numbers()]
+    """Test: every SRFI's tests pass through the native launcher, interpreted and compiled at once.
+    Each of Bazel's shards runs its share of the SRFIs, whole ones."""
+    if 'TEST_SHARD_STATUS_FILE' in os.environ:
+        open(os.environ['TEST_SHARD_STATUS_FILE'], 'w').close()  # this test knows about sharding
+    index, total = int(os.environ.get('TEST_SHARD_INDEX', '0')), int(os.environ.get('TEST_TOTAL_SHARDS', '1'))
+    suites = [harness.SrfiSuite(n) for n in harness.srfi_numbers()[index::total]]
     problems = []
     for compile in (False, True):
         mode = 'compiled at once' if compile else 'interpreted'

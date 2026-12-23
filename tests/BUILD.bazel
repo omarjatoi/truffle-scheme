@@ -626,7 +626,8 @@ test_suite(
 )
 
 # Every SRFI's tests through the native launcher, interpreted and compiled at once, only when
-# named, like the other native tests.
+# named, like the other native tests. Each shard runs whole SRFIs: they take over 15 minutes, a large
+# test's limit, on one executor.
 harness_test(
     name = "srfi_native",
     check = "srfi",
@@ -644,6 +645,7 @@ harness_test(
         ":srfi_common",
         "//:scheme-native",
     ],
+    shard_count = 8,
     size = "large",
     tags = [
         "cpu:4",
