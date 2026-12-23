@@ -29,6 +29,8 @@ import org.graalvm.polyglot.SourceSection;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.io.IOAccess;
 
+import com.sun.management.HotSpotDiagnosticMXBean;
+
 /**
  * The {@code scheme} launcher (design.md D17), on GraalVM's launcher framework:
  *
@@ -149,6 +151,13 @@ public final class SchemeMain extends AbstractLanguageLauncher {
      * warm-up's engine, created after the program's, would set it back.
      */
     private static final String PROFILING_OPTION = "engine.Profiling";
+    /**
+     * The calls and loop iterations of a procedure before Truffle compiles it at its first tier: the
+     * JVM launcher's default is {@value #FIRST_TIER_THRESHOLD}, not Truffle's 400, which makes a
+     * program's first iteration 0.96 times as long (design.md D17, "The first tier's threshold").
+     */
+    private static final String FIRST_TIER_OPTION = "engine.FirstTierCompilationThreshold";
+    private static final String FIRST_TIER_THRESHOLD = "100";
     /**
      * The compiler's instrumentation, which prints its profile as the process ends. On the JVM,
      * GraalVM's compiler in libgraal (25.5 and 25.6) fails every compilation it instruments (a
@@ -493,6 +502,9 @@ public final class SchemeMain extends AbstractLanguageLauncher {
                 }
             }
         }
+        if (compilation && option(polyglotOptions, FIRST_TIER_OPTION) == null && !isAOT() && compiles()) {
+            polyglotOptions.put(FIRST_TIER_OPTION, FIRST_TIER_THRESHOLD);
+        }
         String given = polyglotOptions.remove(LIBRARY_PATH_OPTION);
         if (given == null) {
             // The launcher sets the option itself, which a system property doesn't override.
@@ -507,6 +519,16 @@ public final class SchemeMain extends AbstractLanguageLauncher {
     private static String option(Map<String, String> polyglotOptions, String name) {
         String value = polyglotOptions.get(name);
         return value != null ? value : System.getProperty("polyglot." + name);
+    }
+
+    /**
+     * Whether Truffle's runtime compiles on this JVM. Its fallback runtime, for a JVM without JVMCI
+     * ({@code -XX:-EnableJVMCI}, {@code -Xint}) or chosen by {@code truffle.TruffleRuntime}, has no
+     * options for compilations, and rejects one that is given.
+     */
+    private static boolean compiles() {
+        return System.getProperty("truffle.TruffleRuntime") == null &&
+                        Boolean.parseBoolean(ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class).getVMOption("EnableJVMCI").getValue());
     }
 
     /**
@@ -640,7 +662,7 @@ public final class SchemeMain extends AbstractLanguageLauncher {
      * line, and its failures are dropped.
      */
     private static void startWarmUp() {
-        Thread thread = new Thread(() -> warmUp(Context.newBuilder(LANGUAGE)), "scheme-warm-up");
+        Thread thread = new Thread(() -> warmUp(Context.newBuilder(LANGUAGE).allowExperimentalOptions(true).option(FIRST_TIER_OPTION, FIRST_TIER_THRESHOLD)), "scheme-warm-up");
         thread.setDaemon(true);
         thread.start();
     }

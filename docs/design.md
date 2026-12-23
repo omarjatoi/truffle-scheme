@@ -6500,6 +6500,15 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     0.992), the whole process 0.983 and 0.981 (1.005 and 1.003) and the peak
     RSS 1.002 and 1.007 (1.002 and 1.006), at a load of 5.6-10.0 and
     7.3-10.0.
+  - *What it gives, as the launcher sets it.* Against the `main` it was
+    built on, the same programs and way of measuring (3 rounds, 307 runs at
+    a load of 7.7-10.0, 26 left out): the first iteration 0.963 times the
+    mean of the A/A pair (standard error 0.009; 0.973 and 0.962 against
+    each build, which were 1.010 times one another), 28 of 36 programs
+    faster (`nucleic` 0.84, `simplex` and `maze` 0.90, `puzzle` 0.90), the
+    steady state 1.002 (0.006), the whole process 0.983 (0.006) and the
+    peak RSS 1.000 (0.005). A hello-world program takes as long: 296.4 ms
+    against 298.4 and 294.9 (medians of 25 rounds, load 7.5-7.7).
   - *It opens no other option.* `--experimental-options` is checked by
     GraalVM's launcher as it parses the command line
     (`Launcher.parsePolyglotOption`), not by the engine: the context it
@@ -6524,6 +6533,67 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
     steady state 1.017. It counts only calls, not loop iterations, and
     Truffle scales its own threshold with the queue's load, but not what a
     language reports.
+- **Shorter first iterations: what else M17-02 measured.** The candidates
+  M17-01 ranks (bench/README.md "M17-02's candidates, ranked"), against
+  `main` on its 37 programs at the report's counts (`--scale 0.1`,
+  `-Xmx2g`), 3 iterations in a fresh process, 2 rounds unless it says
+  otherwise, interleaved in a rotating order with an A/A pair; an Apple M3
+  Max shared with other agents, runs whose 1-minute load passed 10 left
+  out. Each cell is four geometric means of the programs' median ratios:
+  the first iteration, the steady state, the whole process, the peak RSS.
+  None but the first tier's threshold (above) is faster by more than its
+  A/A pair differs, so none is kept.
+
+  | Change | JIT | JIT, A/A | Native | Native, A/A | Load |
+  |---|--:|--:|--:|--:|--:|
+  | The warm-up runs 71 of `continueAt`'s handlers, not 42 (3 rounds) | 1.025, 1.018, 1.012, 1.005 | first 0.993 | – | – | 5.4-9.7 |
+  | libgraal compiles what the profile never saw, not a trap (`-Djdk.graal.RemoveNeverExecutedCode=false`) | 1.030, 1.015, 1.005, 0.998 | 1.018, 0.996, 1.005, 0.991 | – | – | 5.6-10.0 |
+  | `@InliningCutoff` on `MakeTailCall`, `MakeClosure` and `RestList` | 1.010, 0.987, 1.016, 0.999 | the same pair | – | – | 5.6-10.0 |
+  | Small leaf procedures inlined at the first tier (`RootNode.isTrivial`) | 1.021, 0.988, 1.094, 1.011 | 1.002, 1.008, 1.005, 1.002 | 1.041, 1.012, 1.073, 1.020 | 0.988, 1.008, 0.994, 0.995 | 5.6-10.0 |
+  | First-tier code calls the trampoline, which stays in Java | 1.009, 0.992, 1.078, 1.004 | the same pair | 1.082, 1.050, 1.129, 1.004 | the same pair | 5.6-10.0 |
+  | `LastTierCompilationThreshold` 2,000, not 10,000 | 1.035, 0.997, 1.070, 1.015 | the same pair | 1.050, 1.038, 1.088, 1.025 | the same pair | 5.6-10.0 |
+  | On-stack replacement after 10,240 back edges, not 100,352 | 0.996, 1.010, 1.001, 0.998 | 1.012, 1.015, 1.008, 0.995 | 1.008, 0.992, 0.999, 1.018 | 1.005, 0.990, 0.992, 1.001 | 4.8-9.9 |
+
+  - *The host's warm-up.* HotSpot compiles `continueAt` again at each
+    handler its profile hadn't seen, but a wider profile makes the one
+    compilation it starts from larger (3,824-8,262 nodes after inlining,
+    24-182 ms), and the program waits for that one.
+    `CompileThresholdScaling` 0.1 and 0.3 for `continueAt` were 1.080 and
+    1.078 on 14 of the programs (A/A 1.016).
+  - *First-tier code.* It inlines nothing, so each site's trampoline
+    (its caches' calls and its loop) is a fifth of its graphs, and the
+    prologue's release of the caller's arguments a loop in every one. With
+    the trampoline behind a boundary `scheme`'s first-tier code is 304 kB,
+    not 493, and takes the compiler 1.07 s, not 1.66, but its first
+    iteration isn't shorter. The boundary must let an exception leave the
+    compiled code (Truffle's default): with an edge for it, each site's
+    handler, `raiseHere` with trampolines of its own, is compiled too, and
+    the code is larger than before (554 kB).
+  - *Trivial procedures.* Of at most six expressions, with no call and no
+    loop. In `compiler` the first tier inlined 469 calls and compiled 421
+    procedures, not 456. Graal's limit for a trivial root is 500 nodes
+    after partial evaluation, and it warns on the program's standard error
+    past it, which the release's loop made every one do.
+  - *On-stack replacement.* The language can bring it forward without an
+    option, by reporting back edges when a loop starts
+    (`BytecodeOSRNode.pollOSRBackEdge`). It shortens the loops M17-01
+    names on the JVM (`array1` 0.88 times, `wc`, `cat` and `fft`
+    0.89) and nothing else; 4,096 and 2,048 back edges gave the 37
+    programs 0.993 and 0.983 (A/A 1.018), and natively ten programs of
+    loops 0.988 and 0.985 (4 rounds, A/A 1.006, load 3.9-4.8).
+  - *The queue.* On the 14 programs that queue most (2 rounds, load
+    3.1-10.0), against each build of the A/A pair, whose first iterations
+    were 0.961 times one another on the JVM and 1.019 natively:
+    `Splitting=false` 0.998 and 0.940 on the JVM, 0.982 and 0.994 natively;
+    `TraversingQueueFirstTierBonus=1` 1.027 and 0.981, 1.052 and 1.069;
+    `CompilerThreads=10` 1.030 and 0.984, 1.031 and 1.047, with 1.18 and
+    1.32 times the memory. Without splitting
+    `scheme`'s native first iteration, which GraalVM 25.6's splits made
+    longer (M14-14), is 0.87 times as long and its steady state 1.19 times
+    (3 rounds, load 9.3-10.0).
+  - *Not measured:* fewer invalidations, whose upper bound (0.98 on the
+    JVM, 1.00 natively, all of them gone) is within an A/A pair's spread,
+    and the native launcher's exit, which takes 2 ms (M17-01).
 - **The collector (M8-05).** The JVM launcher (`bazel-bin/scheme`, and so the
   benchmark harness, which runs it) starts the JVM with the serial collector,
   `-XX:+UseSerialGC`, unless its JVM options already choose one (`tests/harness/harness.py`,

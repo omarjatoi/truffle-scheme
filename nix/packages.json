@@ -170,6 +170,7 @@
         "org.graalvm.truffle",
         "org.graalvm.word",
         "java.management",
+        "jdk.management",
         "org.graalvm.launcher",
         "org.graalvm.shadowed.jline",
         "org.graalvm.truffle.compiler",

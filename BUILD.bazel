@@ -86,6 +86,8 @@ java_module_jar(
     requires = _SDK_MODULES + [
         # The JVM's arguments: whether it was given a stack size (EvaluationThread).
         "java.management",
+        # The JVM's flags: whether Truffle compiles on it (SchemeMain).
+        "jdk.management",
         "org.graalvm.launcher",
         "org.graalvm.shadowed.jline",
         "org.graalvm.truffle.compiler",
