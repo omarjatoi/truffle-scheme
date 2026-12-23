@@ -1,5 +1,11 @@
-# SRFI 153: ours, beside its repository's tests/srfi/153/oset-tests.scm, which chibi-scheme, having
-# no (srfi 153), didn't count (tests/srfi-ours/README.md); and what that leaves out, with the four
-# procedures the sample got wrong (osets.scm).
+# SRFI 153: its repository's test, which chibi-scheme, having no (srfi 153), didn't count, run by
+# ours in five parts (oset-tests-part.scm says how; tests/srfi-ours/README.md); and what it leaves
+# out, with the four procedures the sample got wrong (osets.scm).
 tests	oset-tests.scm	93
+parts	oset-tests.scm	oset-tests-1.scm	oset-tests-2.scm	oset-tests-3.scm	oset-tests-4.scm	oset-tests-5.scm
+file	oset-tests-1.scm	r7rs-program	35
+file	oset-tests-2.scm	r7rs-program	16
+file	oset-tests-3.scm	r7rs-program	17
+file	oset-tests-4.scm	r7rs-program	14
+file	oset-tests-5.scm	r7rs-program	11
 file	osets.scm	r7rs-program	38
