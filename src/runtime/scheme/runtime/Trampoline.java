@@ -399,20 +399,6 @@ public final class Trampoline extends Node {
         /** {@code frame}: the frame of the root the trampoline is in. */
         abstract Object execute(VirtualFrame frame, Object procedure, Object[] arguments);
 
-        /**
-         * A continuation mark's request, which a procedure's tail call returns and only a
-         * trampoline sees ({@link Trampoline#mark}). First, so that its type check comes before the
-         * others' once it is active; until then, a program that sets no mark doesn't pay for it. Cut
-         * from the host's inlining of the interpreter, as {@link #doForeign} is.
-         */
-        @Specialization
-        @InliningCutoff
-        static Object doMark(VirtualFrame frame, MarkFrame.Request request, Object[] arguments,
-                        @Bind Node node,
-                        @Cached(value = "of(node)", neverDefault = true, adopt = false) Trampoline trampoline) {
-            return trampoline.mark(frame, request, arguments);
-        }
-
         @NeverDefault
         IndirectCallNode megamorphic() {
             if (reports) {
@@ -455,23 +441,27 @@ public final class Trampoline extends Node {
         }
 
         /**
-         * A foreign executable is a procedure (design.md D20); anything else is not. This cache's
-         * own node calls it, with an inline cache of interop libraries
-         * ({@link ForeignNodes.CallNode}); cut from the host's inlining, as at a call site.
+         * What isn't a procedure. A foreign executable (design.md D10), or the "not a procedure"
+         * error: a node of its own calls it, with an inline cache of interop libraries
+         * ({@link ForeignNodes.CallNode}). Or a continuation mark's request, which a procedure's
+         * tail call returns and only a trampoline sees ({@link Trampoline#mark}): not a
+         * specialization of its own, whose tests every program's calls would be compiled with. Cut
+         * from the host's inlining, as at a call site.
          */
-        @Specialization(guards = {"!isClosure(procedure)", "!isMarkRequest(procedure)"})
+        @Specialization(guards = "!isClosure(procedure)")
         @InliningCutoff
-        static Object doForeign(Object procedure, Object[] arguments,
+        static Object doForeign(VirtualFrame frame, Object procedure, Object[] arguments,
+                        @Bind Node node,
+                        @Cached(value = "of(node)", neverDefault = true, adopt = false) Trampoline trampoline,
                         @Cached ForeignNodes.CallNode foreign) {
+            if (procedure instanceof MarkFrame.Request request) {
+                return trampoline.mark(frame, request, arguments);
+            }
             return foreign.execute(procedure, arguments);
         }
 
         static boolean isClosure(Object procedure) {
             return procedure instanceof SClosure;
-        }
-
-        static boolean isMarkRequest(Object procedure) {
-            return procedure instanceof MarkFrame.Request;
         }
 
         static Trampoline of(Node node) {
