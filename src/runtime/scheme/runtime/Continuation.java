@@ -58,7 +58,7 @@ public final class Continuation implements TruffleObject {
 
     /**
      * The continuation a {@code %receive}'s procedure reinstates (control.scm's
-     * {@code %make-continuation}, the one kind of procedure that is a continuation), or null.
+     * {@code %receive}, the one kind of procedure that is a continuation), or null.
      */
     public static Continuation of(Object procedure, SchemeContext context) {
         return procedure instanceof SClosure c && c.callTarget == context.continuationTarget ? (Continuation) c.captured[0] : null;

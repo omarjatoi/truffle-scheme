@@ -572,7 +572,7 @@ final class ControlPrimitives {
         }
     }
 
-    /** Installs the code of every continuation's procedure (control.scm's %make-continuation). */
+    /** Installs the code of every continuation's procedure (control.scm's %receive). */
     static final class SetContinuation extends PrimitiveNode {
         @Override
         public Object invoke(Object[] args) {

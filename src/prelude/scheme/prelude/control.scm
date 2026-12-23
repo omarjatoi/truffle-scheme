@@ -58,17 +58,17 @@
 ;; Called by the prompt driver to hand a captured continuation k to the receiver of call/cc or
 ;; %capture-to-prompt: rewinds from the environment at capture time to the one the receiver runs in
 ;; (they differ when a capture aborts to a prompt), then calls the receiver with a procedure for k.
+;; Every continuation's procedure is made here, and holds k alone: so the runtime knows one, and its
+;; k (Continuation.of, for SRFI 226), by its code, which %set-continuation! gives it. Not made by a
+;; procedure of its own: that call, for every capture, made a loop of caught raises slower.
 (define (%receive receiver k from to)
-  (%rewind from to)
-  (receiver (%make-continuation k)))
-
-;; Every continuation's procedure is this one's, and holds k alone: so the runtime knows one, and its
-;; k (Continuation.of, for SRFI 226).
-(define (%make-continuation k)
   (define (continuation . values) (%continue k values))
-  continuation)
+  (%rewind from to)
+  (receiver continuation))
 
-(%set-continuation! (%make-continuation #f))
+(%set-continuation!
+ (let ((env (%current-dynamic-env)))
+   (%receive (lambda (continuation) continuation) #f env env)))
 
 ;; Invoking a continuation: rewind into its environment, then jump. A full continuation (call/cc)
 ;; replaces the current one; a composable one (D4) goes on top of it, and leaves the environment
