@@ -3,7 +3,10 @@
 ;; the SRFI from the sample implementation's (control-features), so no driver runs it as it is: this
 ;; one reads it as data and evaluates its forms, in order, in the interaction environment, but those
 ;; that name what isn't there yet.
-(import (scheme base) (scheme eval) (scheme repl) (tests parts))
+;;
+;; core-<k>.scm includes this and calls (run-core-part k): compiled at once, the tests take a minute
+;; together, so they run in three parts, each in a fresh context. A unit is a test, named by its
+;; index among those that run; the other forms (definitions, test-begin and test-end) are in every part.
 
 ;; What the tests left out name. A name goes when its library comes, and its tests then run.
 (define later
@@ -56,8 +59,18 @@
       (let ((port (open-output-string)))
         (values port (lambda () (get-output-string port)))))))
 
-;; The first form is the import.
-(for-each (lambda (form)
-            (unless (or (names-one-of? form later) (member form later-tests))
-              (eval form env)))
-          (cdr (read-r6rs-forms "tests.sps")))
+;; The file's forms that run, each test as (begin 'index test). The first form is the import.
+(define (core-forms)
+  (let loop ((forms (cdr (read-r6rs-forms "tests.sps"))) (i 0) (acc '()))
+    (cond ((null? forms) (reverse acc))
+          ((or (names-one-of? (car forms) later) (member (car forms) later-tests))
+           (loop (cdr forms) i acc))
+          ((and (pair? (car forms)) (eq? (caar forms) 'test))
+           (loop (cdr forms) (+ i 1) (cons `(begin ',i ,(car forms)) acc)))
+          (else (loop (cdr forms) i (cons (car forms) acc))))))
+
+(define (test-index form)
+  (and (pair? form) (eq? (car form) 'begin) (cadr (cadr form))))
+
+(define (run-core-part k)
+  (run-part "core-part.scm" 3 k (core-forms) test-index))
