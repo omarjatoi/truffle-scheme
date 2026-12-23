@@ -445,7 +445,7 @@ public final class Trampoline extends Node {
          * error: a node of its own calls it, with an inline cache of interop libraries
          * ({@link ForeignNodes.CallNode}). Or a continuation mark's request, which a procedure's
          * tail call returns and only a trampoline sees ({@link Trampoline#mark}): not a
-         * specialization of its own, whose tests every program's calls would be compiled with. Cut
+         * specialization of its own, so the code that picks one is the same as without marks. Cut
          * from the host's inlining, as at a call site.
          */
         @Specialization(guards = "!isClosure(procedure)")
