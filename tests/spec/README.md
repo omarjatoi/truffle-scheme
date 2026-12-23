@@ -40,6 +40,7 @@ and removes the entry.
 | `tail-promise` | R7RS §4.2.5's `delay-force` loop and `stream-filter`, SRFI 45's `stream-ref`, and a `make-promise` chain, each forcing a million promises |
 | `tail-apply` | `apply` and the consumer of `call-with-values` in tail position |
 | `tail-lazy` | tail loops over a 3M-cell lazily built list under a 32 MB heap: a self tail loop, mutual tail calls and a named let, the last two entered from the body of a let holding the head |
+| `tail-marks` | 1M-iteration tail loops that set a continuation mark (SRFI 226) in every iteration keep one marked frame: a self tail loop, mutual tail calls, a mark read in tail position, a prompt's body |
 | `cont-escape` | escapes out of non-tail recursion |
 | `cont-reentry` | re-entry with pending operands; re-entry of a top-level form carries on through the following forms (design.md D6) |
 | `cont-multishot` | one continuation re-entered many times; frames are copies, assigned variables are shared |
@@ -49,9 +50,11 @@ and removes the entry.
 | `cont-deep` | capture 100k frames deep, re-entered twice; escape from 1M deep |
 | `cont-guard` | `guard` catching a `raise` from deep inside `dynamic-wind`s; `raise-continuable` returning |
 | `cont-exit` | `exit` runs the outstanding after-thunks |
+| `cont-marks` | a re-entered continuation brings back its frames' continuation marks (SRFI 226); a composable one's go over the marks of where it is applied |
 | `deep-recursion` | 1M-deep non-tail recursion, building and walking a 1M-element list non-tail-recursively |
 | `deep-error` | an uncaught error 1M frames deep |
 | `deep-read` | a 100k-deep nested list in program text |
 | `deep-code` | expressions nested 10k deep in program text (the compiler) |
 | `deep-write` | `write` and `display` of a 100k-deep nested list |
 | `deep-equal` | `equal?` on 1M-deep data, and on circular data |
+| `deep-marks` | a 1M-deep non-tail recursion whose every frame has a continuation mark (SRFI 226) |
