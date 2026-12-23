@@ -117,7 +117,7 @@ public class SyntaxTest {
         Random random = new Random(7);
         List<Scope> all = new ArrayList<>();
         for (int i = 0; i < 300; i++) {
-            all.add(i % 3 == 0 ? Scope.introduction() : new Scope());
+            all.add(i % 3 == 0 ? Scope.introduction() : i % 7 == 1 ? Scope.topLevel() : new Scope());
         }
         for (int round = 0; round < 400; round++) {
             TreeSet<Integer> a = new TreeSet<>();
@@ -186,6 +186,9 @@ public class SyntaxTest {
         assertEquals(fresh, set);
         assertEquals(fresh.hashCode(), set.hashCode());
         assertEquals(expected.size(), set.scopes().size());
+        List<Scope> binding = new ArrayList<>(set.scopes());
+        binding.removeIf(scope -> !scope.keepsBindings());
+        assertEquals(binding, set.bindingScopes());
     }
 
     @Test

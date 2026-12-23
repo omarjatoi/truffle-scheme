@@ -27,11 +27,14 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
     private final int hash;
     /** Whether a scope of the set is a macro-introduction scope ({@link Scope#introduction()}). */
     private final boolean introduction;
+    /** Whether a scope of the set may keep top-level bindings ({@link Scope#keepsBindings()}). */
+    private final boolean keepsBindings;
 
-    ScopeSet(int size, int hash, boolean introduction) {
+    ScopeSet(int size, int hash, boolean introduction, boolean keepsBindings) {
         this.size = size;
         this.hash = hash;
         this.introduction = introduction;
+        this.keepsBindings = keepsBindings;
     }
 
     /** No scope or 2 to {@link #SMALL} of them, sorted by id. */
@@ -39,7 +42,7 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
         final Scope[] scopes;
 
         Small(Scope[] scopes, int hash) {
-            super(scopes.length, hash, anyIntroduction(scopes));
+            super(scopes.length, hash, anyIntroduction(scopes), anyKeepsBindings(scopes));
             this.scopes = scopes;
         }
     }
@@ -49,7 +52,7 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
         final Scope scope;
 
         Leaf(Scope scope) {
-            super(1, mix(scope), scope.isIntroduction());
+            super(1, mix(scope), scope.isIntroduction(), scope.keepsBindings());
             this.scope = scope;
         }
     }
@@ -62,7 +65,7 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
         final ScopeSet right;
 
         Branch(long prefix, long bit, ScopeSet left, ScopeSet right) {
-            super(left.size + right.size, left.hash + right.hash, left.introduction || right.introduction);
+            super(left.size + right.size, left.hash + right.hash, left.introduction || right.introduction, left.keepsBindings || right.keepsBindings);
             this.prefix = prefix;
             this.bit = bit;
             this.left = left;
@@ -73,6 +76,15 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
     private static boolean anyIntroduction(Scope[] scopes) {
         for (Scope scope : scopes) {
             if (scope.isIntroduction()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean anyKeepsBindings(Scope[] scopes) {
+        for (Scope scope : scopes) {
+            if (scope.keepsBindings()) {
                 return true;
             }
         }
@@ -316,6 +328,44 @@ public abstract sealed class ScopeSet permits ScopeSet.Small, ScopeSet.Leaf, Sco
             }
         }
         return result;
+    }
+
+    /**
+     * The scopes that may keep top-level bindings ({@link Scope#keepsBindings()}), in id order: a few
+     * of a deeply nested identifier's many, found without walking the others.
+     */
+    public final List<Scope> bindingScopes() {
+        if (!keepsBindings) {
+            return List.of();
+        }
+        if (this instanceof Leaf l) {
+            return List.of(l.scope);
+        }
+        List<Scope> result = new ArrayList<>(4);
+        if (this instanceof Small s) {
+            for (Scope scope : s.scopes) {
+                if (scope.keepsBindings()) {
+                    result.add(scope);
+                }
+            }
+        } else {
+            addBindingScopes(this, result);
+        }
+        return result;
+    }
+
+    /** Adds a trie's scopes that may keep bindings, in id order; it recurses at most once per bit of an id. */
+    private static void addBindingScopes(ScopeSet t, List<Scope> result) {
+        ScopeSet rest = t;
+        while (rest.keepsBindings) {
+            if (rest instanceof Branch b) {
+                addBindingScopes(b.left, result);
+                rest = b.right;
+            } else {
+                result.add(((Leaf) rest).scope);
+                return;
+            }
+        }
     }
 
     private static Scope[] elements(ScopeSet set) {

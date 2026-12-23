@@ -117,9 +117,9 @@ public final class ProgramCompiler implements SchemeCompiler {
         Ast.Lambda program;
         CompilerState.TopLevel topLevel = null;
         if (mayBeProgram && Expander.isProgram(forms)) {
-            Scope scope = new Scope();
+            Scope scope = Scope.topLevel();
             GlobalEnvironment namespace = new GlobalEnvironment();
-            state.top.registerNamespace(scope, namespace);
+            SyntacticEnvironment.registerNamespace(scope, namespace);
             topLevel = new CompilerState.TopLevel(scope, namespace, true);
             program = new Expander(context.symbols, namespace, state.top, scope, state.libraries, dir).expandIsolatedProgram(forms);
         } else {
@@ -150,7 +150,7 @@ public final class ProgramCompiler implements SchemeCompiler {
             return environment;
         }
         // A fresh top-level scope and namespace, like a library's (design.md D7).
-        Scope scope = new Scope();
+        Scope scope = Scope.topLevel();
         GlobalEnvironment namespace = new GlobalEnvironment();
         Expander expander = new Expander(context.symbols, namespace, state.top, scope, state.libraries, new SourceDir.Files(context.getEnv(), null));
         Map<SSymbol, Object> bindings = new LinkedHashMap<>();
@@ -168,7 +168,7 @@ public final class ProgramCompiler implements SchemeCompiler {
         for (Map.Entry<SSymbol, Object> e : bindings.entrySet()) {
             state.top.bind(e.getKey(), ScopeSet.EMPTY.add(scope), e.getValue());
         }
-        state.top.registerNamespace(scope, namespace);
+        SyntacticEnvironment.registerNamespace(scope, namespace);
         environment = new SEnvironment(new CompilerState.Environment(scope, namespace, false));
         state.environments.put(key.toString(), environment);
         return environment;
@@ -265,7 +265,7 @@ public final class ProgramCompiler implements SchemeCompiler {
     @TruffleBoundary
     public List<SSymbol> interactionVariables(SchemeContext context) {
         CompilerState state = (CompilerState) context.compilerState;
-        Set<SSymbol> names = new LinkedHashSet<>(state.top.entries().keySet());
+        Set<SSymbol> names = new LinkedHashSet<>(SyntacticEnvironment.at(state.interactionScope).entries().keySet());
         for (GlobalCell cell : state.interaction.cells()) {
             names.add(cell.name);
         }
@@ -308,8 +308,8 @@ public final class ProgramCompiler implements SchemeCompiler {
      */
     private static Object resolveInteraction(CompilerState state, SSymbol name) {
         ScopeSet scopes = ScopeSet.EMPTY.add(state.interactionScope);
-        SyntacticEnvironment.Entry best = null;
-        for (SyntacticEnvironment.Entry entry : state.top.candidates(name)) {
+        Bindings.Entry best = null;
+        for (Bindings.Entry entry : state.top.candidates(name, scopes)) {
             if (entry.scopes().isSubsetOf(scopes) && (best == null || entry.scopes().size() > best.scopes().size())) {
                 best = entry;
             }
