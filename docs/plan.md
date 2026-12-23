@@ -3364,7 +3364,7 @@ it).
     type itself. Until then a violation is an error object, with 226's
     constructor, predicate and accessor. Four of the SRFI's tests wait for
     M15-60's `guard`, `parameterize` and `with-exception-handler`
-    (`tests/srfi-ours/226/core.scm` names them). And one program without
+    (`tests/srfi-ours/226/core-part.scm` names them). And one program without
     marks or prompts is slower: a loop of `guard`s, 1-2% in the JIT's
     steady state (D4). M15-60 rewrites `guard`.
 - [ ] **M15-60 · The rest of SRFI 226, and 248**
