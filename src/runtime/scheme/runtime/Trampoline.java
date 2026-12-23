@@ -261,8 +261,10 @@ public final class Trampoline extends Node {
      * frame suspends with its node, which the driver that resumes it pops; when an error leaves
      * them, the call site raises it with the node in place, and pops it after
      * ({@link SchemeRootNode#raiseHere}).
+     *
+     * <p>{@code cache} is the one that met the request.
      */
-    Object mark(VirtualFrame frame, MarkFrame.Request request, Object[] arguments) {
+    Object mark(VirtualFrame frame, MarkFrame.Request request, Object[] arguments, Node cache) {
         Object owner = inDriver ? PromptDriver.owner(frame) : frame.getArguments();
         SchemeContext context = SchemeContext.get(this);
         DynEnv env = context.getDynamicEnv();
@@ -277,6 +279,11 @@ public final class Trampoline extends Node {
         if (owned) {
             context.setDynamicEnv(top.set(env, arguments[1], arguments[2]));
             return thunk;
+        }
+        if (marked != null && cache == marked.rest) {
+            // In that loop the frame's node is on top, so this isn't reached; but partial evaluation
+            // can't tell, and would inline the loop into itself without end.
+            CompilerDirectives.transferToInterpreter();
         }
         context.setDynamicEnv(MarkFrame.push(env, owner, arguments[1], arguments[2]));
         Assumption noMarks = SchemeLanguage.get(this).noMarks;
@@ -455,7 +462,7 @@ public final class Trampoline extends Node {
                         @Cached(value = "of(node)", neverDefault = true, adopt = false) Trampoline trampoline,
                         @Cached ForeignNodes.CallNode foreign) {
             if (procedure instanceof MarkFrame.Request request) {
-                return trampoline.mark(frame, request, arguments);
+                return trampoline.mark(frame, request, arguments, node);
             }
             return foreign.execute(procedure, arguments);
         }

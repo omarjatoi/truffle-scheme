@@ -175,4 +175,22 @@ public class ContinuationMarksTest {
                         "(list (wcm 'k 1 (let ((r (%call-with-prompt tag (lambda () (wcm 'k 2 (list (%capture-to-prompt tag (lambda (k) 'aborted)))))))) (list r (marks 'k))))" +
                         "      (%marks-depth))"));
     }
+
+    /**
+     * A frame marked again, run often enough to be compiled so: at a call site, in a prompt's body and
+     * in a tail loop. The loop that makes a marked frame's tail calls meets the second mark; partial
+     * evaluation once followed that into the same loop, without end, so none of these compiled.
+     */
+    @Test
+    public void aFrameMarkedAgainCompiles() {
+        assertEquals("(100)", eval("""
+                        (define (f n) (wcm 'a n (wcm 'b n (marks 'a))))
+                        (let loop ((i 0)) (if (= i 100) (f i) (begin (f i) (loop (+ i 1)))))"""));
+        assertEquals("(100)", eval("""
+                        (define (f n) (%call-with-prompt 'tag (lambda () (wcm 'a n (wcm 'b n (marks 'a))))))
+                        (let loop ((i 0)) (if (= i 100) (f i) (begin (f i) (loop (+ i 1)))))"""));
+        assertEquals("(0)", eval("""
+                        (define (f n) (if (= n 0) (marks 'a) (wcm 'a (- n 1) (f (- n 1)))))
+                        (let loop ((i 0)) (if (= i 100) (f i) (begin (f i) (loop (+ i 1)))))"""));
+    }
 }

@@ -79,6 +79,9 @@ public final class SchemeContext {
      * (stack-depth spill, design.md "Continuations"): see {@link StackBudget}.
      */
     int stackUse;
+
+    /** Written, and never read, where compiled code leaves for the interpreter at a spill check ({@code SchemeRootNode.Call}). */
+    boolean leavesAtSpillCheck;
     /**
      * In code with tools, the call that an internal prompt's driver is making
      * ({@link PromptDriver#callWithProcedure}): its procedure, and the {@link #stackUse} its frame

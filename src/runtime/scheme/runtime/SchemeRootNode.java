@@ -532,36 +532,28 @@ public abstract class SchemeRootNode extends RootNode implements BytecodeRootNod
          * behind.
          */
         private static boolean spills(Node node, InlinedBranchProfile checked, InlinedBranchProfile spilled, int use, int nested, SchemeContext context) {
-            enter(checked, node);
+            enter(checked, node, context);
             if (nested <= context.stackLimit ? !StackBudget.crosses(use, nested) || !StackBudget.pastLimit(context)
                             : StackBudget.extend(context, nested) && !StackBudget.pastLimit(context)) {
                 return false;
             }
-            enter(spilled, node);
+            enter(spilled, node, context);
             return true;
         }
 
         /**
-         * Enters one of the spill check's profiles. Compiled code sets it first, behind a boundary,
-         * and then leaves for the interpreter: were it left to the interpreter to set, as the
-         * profile's own way is, the interpreter might never come here. Where this is the first call
-         * of a level inlined into another, the interpreter goes on from the outer level, before a
-         * call that had no side effect; and as a call costs it more of the stack
-         * ({@link StackBudget#callCost}), it may be that call that spills. The code was then
-         * compiled again as it was, and left here at the next spill, until Graal took it for a
-         * deoptimization cycle (design.md "A deopt in an inlined level of a recursion").
+         * Enters one of the spill check's profiles. Compiled code that leaves for the interpreter to
+         * do it writes a field first, so that the interpreter goes on from here and does. Without a
+         * side effect it goes on from the last one: where this is the first call of a level inlined
+         * into another, from the outer level, before a call that had none; and as a call costs it
+         * more of the stack ({@link StackBudget#callCost}), it may be that call that spills. The code
+         * was then compiled again as it was, and left here at the next spill, until Graal took it
+         * for a deoptimization cycle (design.md "A deopt in an inlined level of a recursion").
          */
-        private static void enter(InlinedBranchProfile profile, Node node) {
+        private static void enter(InlinedBranchProfile profile, Node node, SchemeContext context) {
             if (CompilerDirectives.inCompiledCode() && !profile.wasEntered(node)) {
-                enterFromCompiledCode(profile, node);
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                return;
+                context.leavesAtSpillCheck = true;
             }
-            profile.enter(node);
-        }
-
-        @TruffleBoundary
-        private static void enterFromCompiledCode(InlinedBranchProfile profile, Node node) {
             profile.enter(node);
         }
 
