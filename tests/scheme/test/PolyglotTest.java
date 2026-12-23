@@ -457,6 +457,13 @@ public class PolyglotTest {
                             (list (eq? (java-type "java.lang.String") (java-type "java.lang.String"))
                                   (eq? (java-type "java.lang.String") (java-type "java.lang.Integer")))
                             """));
+            // So is a method read as a member: the same method of the same object.
+            assertEquals("(#t #f #f)", show(context, """
+                            (define a (foreign-new (java-type "java.util.ArrayList")))
+                            (define b (foreign-new (java-type "java.util.ArrayList")))
+                            (list (eq? (foreign-ref a 'size) (foreign-ref a 'size)) (eq? (foreign-ref a 'size) (foreign-ref b 'size))
+                                  (eq? (foreign-ref a 'size) (foreign-ref a 'isEmpty)))
+                            """));
         }
     }
 
@@ -883,6 +890,20 @@ public class PolyglotTest {
                     assertEquals("(#t 5 (\"x\") 3 (1 2 3) #t 42 20 (#t \"from the host, with 0 arguments\") \"foreign-length: not supported by this foreign value\")", probe.execute(
                                     ProxyObject.fromMap(Map.of("x", 5)),
                                     ProxyArray.fromArray(1, 2, 3), twice, fail, List.of(1, 2)).toString());
+                }
+            }
+        }
+
+        @Test
+        public void hostValuesKeepTheirIdentityInTheIsolate() {
+            // A Java object, a proxy and a class are handles to the host's objects in the isolate;
+            // interop's identity holds across it (D10).
+            ProxyObject proxy = ProxyObject.fromMap(Map.of("x", 5));
+            List<Object> list = new ArrayList<>();
+            for (Context.Builder builder : List.of(isolated(), untrusted())) {
+                try (Context context = builder.build()) {
+                    Value same = run(context, "(lambda (a b c d) (list (eq? a b) (eq? c d) (eq? a c) (eq? (java-type \"java.lang.String\") (java-type \"java.lang.String\"))))");
+                    assertEquals("(#t #t #f #t)", same.execute(proxy, proxy, list, list).toString());
                 }
             }
         }

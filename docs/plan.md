@@ -4172,7 +4172,7 @@ or commented on from here: docs/upstream.md only.
     snippet evaluated many times is compiled once
     (`--engine.TraceCompilation`); docs/embedding.md says what a second
     run does; every torture mode passes; `bench-check` passes.
-- [ ] **M17-17 · Foreign objects' identity** *(early)*
+- [x] **M17-17 · Foreign objects' identity** *(early)*
   - A small one, and a wrong result too (`TR-FOREIGN-IDENTITY`).
     `HostObjects` gives a Java object one wrapper per context (D10), so
     it is `eq?` to itself, but only what `isHostObject` answers for. The
