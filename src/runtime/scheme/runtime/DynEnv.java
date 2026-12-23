@@ -30,17 +30,10 @@ public final class DynEnv implements TruffleObject {
      */
     public final MarkFrame marks;
 
-    /**
-     * The environment this one extends ({@link #outer()}), or for a composable continuation's copy
-     * of an environment ({@link Continuation#onto}), a {@link Copied}; null for a root prompt's.
-     */
-    private final Object outer;
+    /** The environment this one extends ({@link #outer()}), or null for a root prompt's. */
+    private final DynEnv outer;
 
-    /** What a copy extends, and the environment it is a copy of. */
-    private record Copied(DynEnv outer, DynEnv origin) {
-    }
-
-    private DynEnv(Object winders, Object parameterization, Object handlers, MarkFrame marks, Object outer) {
+    private DynEnv(Object winders, Object parameterization, Object handlers, MarkFrame marks, DynEnv outer) {
         this.winders = winders;
         this.parameterization = parameterization;
         this.handlers = handlers;
@@ -55,17 +48,17 @@ public final class DynEnv implements TruffleObject {
      * of the frame goes back to another ({@link Continuation#onto}). Null for a root prompt's.
      */
     public DynEnv outer() {
-        return outer instanceof Copied c ? c.outer : (DynEnv) outer;
-    }
-
-    /** This environment, or if it is a copy, the one that was captured. */
-    DynEnv origin() {
-        return outer instanceof Copied c ? c.origin : this;
+        return outer;
     }
 
     /** A form's environment, installed in this one. The frames' marks go on. */
     public DynEnv extend(Object newWinders, Object newParameterization, Object newHandlers) {
         return new DynEnv(newWinders, newParameterization, newHandlers, marks, this);
+    }
+
+    /** An environment that extends this one with all it is given: its marks are {@code newMarks}. */
+    DynEnv extend(Object newWinders, Object newParameterization, Object newHandlers, MarkFrame newMarks) {
+        return new DynEnv(newWinders, newParameterization, newHandlers, newMarks, this);
     }
 
     /** This environment with a frame's marks pushed: {@code newMarks}, over its own. */
@@ -76,11 +69,6 @@ public final class DynEnv implements TruffleObject {
     /** This environment with {@code newMarks} in the place of its marks. */
     DynEnv replace(MarkFrame newMarks) {
         return new DynEnv(winders, parameterization, handlers, newMarks, outer);
-    }
-
-    /** A copy of {@code original}, which extended another environment, that extends this one. */
-    DynEnv copy(DynEnv original, Object newWinders, Object newParameterization, Object newHandlers, MarkFrame newMarks) {
-        return new DynEnv(newWinders, newParameterization, newHandlers, newMarks, new Copied(this, original.origin()));
     }
 
     /**
@@ -99,7 +87,7 @@ public final class DynEnv implements TruffleObject {
      */
     @TruffleBoundary
     public DynEnv prompt(PromptTag tag) {
-        for (DynEnv e = this; e.outer != null; e = e.outer()) {
+        for (DynEnv e = this; e.outer != null; e = e.outer) {
             if (e.promptHere() == tag) {
                 return e;
             }
@@ -109,7 +97,7 @@ public final class DynEnv implements TruffleObject {
 
     /** The tag of the prompt entered in this environment, or null. */
     PromptTag promptHere() {
-        return outer == null || marks == null || marks == outer().marks ? null : (PromptTag) marks.lookup(MarkFrame.PROMPT, null);
+        return outer == null || marks == null || marks == outer.marks ? null : (PromptTag) marks.lookup(MarkFrame.PROMPT, null);
     }
 
     /** The root prompt's environment: the outermost. */
@@ -117,20 +105,9 @@ public final class DynEnv implements TruffleObject {
     public DynEnv root() {
         DynEnv e = this;
         while (e.outer != null) {
-            e = e.outer();
+            e = e.outer;
         }
         return e;
-    }
-
-    /** The nearest environment outward from this one that is a copy of {@code env}, or {@code env}. */
-    @TruffleBoundary
-    DynEnv copyOf(DynEnv env) {
-        for (DynEnv e = this; e != null; e = e.outer()) {
-            if (e.origin() == env.origin()) {
-                return e;
-            }
-        }
-        return env;
     }
 
     // Interop (design.md D10).

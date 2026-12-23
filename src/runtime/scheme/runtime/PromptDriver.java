@@ -208,7 +208,13 @@ final class PromptDriver extends Node {
                             case ESCAPE: {
                                 // An escape-only continuation invoked (M5-04): its prompt returns.
                                 if (capture.tag == tag) {
-                                    return capture.takeValue();
+                                    if (noPrompts.isValid() || capture.dynEnv == promptEnv) {
+                                        return capture.takeValue();
+                                    }
+                                    leavePending(frame, pending, null);
+                                    pending = null;
+                                    value = escaped(frame, null, context, capture, promptEnv);
+                                    continue;
                                 }
                                 SegmentList marker = SegmentList.markerOf(pending, capture.tag);
                                 if (marker == null) {
@@ -229,7 +235,8 @@ final class PromptDriver extends Node {
                                 // Its prompt is flattened into this driver's pending segments.
                                 leavePending(frame, pending, marker);
                                 pending = marker.tail;
-                                value = capture.takeValue();
+                                DynEnv markerEnv = ((Capture.PromptMarker) marker.head).dynEnv();
+                                value = noPrompts.isValid() || capture.dynEnv == markerEnv ? capture.takeValue() : escaped(frame, pending, context, capture, markerEnv);
                                 continue;
                             }
                             case TORTURE: {
@@ -523,6 +530,15 @@ final class PromptDriver extends Node {
      */
     private Object receive(VirtualFrame frame, SchemeContext context, Object receiver, Continuation k, DynEnv from, DynEnv to) {
         return callWithProcedure(frame, receiveProcedure(context), new Object[]{null, receiver, k, from, to});
+    }
+
+    /**
+     * The value of a {@code %call/ec} prompt entered in {@code to}, escaped to from another dynamic
+     * environment while SRFI 226's prompts are in use: the prelude's {@code %escape} rewinds first.
+     */
+    private Object escaped(VirtualFrame frame, SegmentList pending, SchemeContext context, Capture capture, DynEnv to) {
+        frame.setObject(PENDING_SLOT, pending);
+        return callWithProcedure(frame, context.escape, new Object[]{null, Boolean.FALSE, capture.dynEnv, to, capture.takeValue()});
     }
 
     /**

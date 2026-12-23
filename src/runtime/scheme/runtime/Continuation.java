@@ -195,8 +195,11 @@ public final class Continuation implements TruffleObject {
                 }
                 marks = new MarkFrame(owner, env.marks.marks, env.marks.below == outer.marks ? outerCopy.marks : env.marks.below);
             }
-            outerCopy = outerCopy.copy(env, env.winders == outer.winders ? outerCopy.winders : winders(env.winders, outer, outerCopy),
-                            env.parameterization == outer.parameterization ? outerCopy.parameterization : env.parameterization,
+            // One that changes nothing is a parameterize's without bindings, which installs the whole
+            // parameterization all the same, as SRFI 226's mark holds it.
+            boolean unchanged = env.winders == outer.winders && env.handlers == outer.handlers && env.marks == outer.marks;
+            outerCopy = outerCopy.extend(env.winders == outer.winders ? outerCopy.winders : winders(env.winders, outer, outerCopy),
+                            env.parameterization == outer.parameterization && !unchanged ? outerCopy.parameterization : env.parameterization,
                             env.handlers == outer.handlers ? outerCopy.handlers : env.handlers, marks);
             outer = env;
             copies.put(outer, outerCopy);
