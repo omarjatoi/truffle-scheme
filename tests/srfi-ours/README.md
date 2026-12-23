@@ -49,6 +49,16 @@ took 40.3 s`, the first file's with the JVM's start): ConformanceRunner gives
 a file 120 s, and a file compiled at once that takes more than about a minute
 on the executors runs in parts (below).
 
+A target has 900 s for all its files. One that takes more than half of it
+runs in Bazel shards, each with its share of the files on an executor of its
+own: `_SRFI_SHARDS` in `tests/harness/defs.bzl` gives the number, by mode and
+SRFI (SRFI 115 compiled at once: 6). A file runs in one shard, and more
+shards than files fail. A SRFI with Exceptions rows can't have shards, and
+its target fails if it does: a row doesn't name its test's file, so a shard
+couldn't tell whose it is. Each shard's log is in
+`bazel-testlogs/tests/<target>/shard_<n>_of_<m>/`; `conformance-report` adds
+the shards up.
+
 ## Kinds, and how each runs
 
 | Kind | Runs as |
