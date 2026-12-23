@@ -173,6 +173,7 @@ Don't edit it by hand.
 | SRFI 116 | `srfi-116-test-1.scm` (r7rs-program), `srfi-116-test-2.scm` (r7rs-program), `departures.scm` (r7rs-program) | 691 | 691 | 0 |
 | SRFI 117 | `list-queues.scm` (r7rs-program), `departures.scm` (r7rs-program) | 46 | 46 | 0 |
 | SRFI 125 | `tables-test.sps` (r7rs-program), `built-in.scm` (r7rs-program), `built-in-strings.scm` (r7rs-program), `user.scm` (r7rs-program), `user-2.scm` (r7rs-program), `default-comparator.scm` (r7rs-program), `tables.scm` (r7rs-program) | 423 | 423 | 0 |
+| SRFI 126 | `test-suite.r7rs.scm` (r7rs-program) | 185 | 185 | 0 |
 | SRFI 128 | `tests/srfi-128-test.sps` (r6rs-program), `departures.scm` (r7rs-program) | 169 | 169 | 0 |
 | SRFI 129 | `titlecase.scm` (r7rs-program), `departures.scm` (r7rs-program) | 40 | 40 | 0 |
 | SRFI 130 | `srfi-130-test.scm` (r7rs-program), `checks.scm` (r7rs-program), `api.scm` (r7rs-program) | 887 | 887 | 0 |
@@ -212,9 +213,10 @@ Don't edit it by hand.
 | SRFI 232 | `curried.scm` (r7rs-program) | 25 | 25 | 0 |
 | SRFI 236 | `srfi-236-tests.scm` (r7rs-program) | 5 | 5 | 0 |
 | SRFI 244 | `tests.sps` (r6rs-program) | 1 | 1 | 0 |
+| SRFI 250 | `test-1.scm` (r7rs-program), `test-2.scm` (r7rs-program), `test-3.scm` (r7rs-program), `test-4.scm` (r7rs-program), `test-5.scm` (r7rs-program), `test-6.scm` (r7rs-program), `test-7.scm` (r7rs-program), `test-8.scm` (r7rs-program), `test-9.scm` (r7rs-program), `test-10.scm` (r7rs-program), `test-11.scm` (r7rs-program), `test-12.scm` (r7rs-program), `test-13.scm` (r7rs-program), `test-14.scm` (r7rs-program), `test-15.scm` (r7rs-program), `test-16.scm` (r7rs-program), `test-17.scm` (r7rs-program), `test-18.scm` (r7rs-program) | 21967641 | 21967641 | 0 |
 | SRFI 251 | `bodies.scm` (r7rs-program) | 15 | 15 | 0 |
 | SRFI 269 | `definitions.scm` (r7rs-program), `definitions-2.scm` (r7rs-program), `examples.scm` (r7rs-program) | 121 | 121 | 0 |
-| **Total** | | **17909** | **17904** | **5** |
+| **Total** | | **21985735** | **21985730** | **5** |
 <!-- srfi-tests:end -->
 
 ## The survey

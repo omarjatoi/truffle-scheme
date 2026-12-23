@@ -1,8 +1,10 @@
 ;; SRFI 125, Intermediate hash tables (design.md D21, "Hash tables"; docs/srfi.md; plan.md
 ;; M15-22): ours, not the sample implementation, which is built on SRFI 126's hashtables. Every
-;; table is one Java value (SHashTable); one over eq?, eqv?, equal?, string=?, string-ci=? or
-;; symbol=? hashes and compares its keys in Java (SrfiHashPrimitives), and 125/125.scm calls the
-;; hash function and equality predicate of one over any other (AGENTS.md rule 1).
+;; table is one Java value (SHashTable), the same for (srfi 126) and (srfi 250) (M15-23); one over
+;; eq?, eqv?, equal?, string=?, string-ci=? or symbol=? hashes and compares its keys in Java
+;; (SrfiHashPrimitives), and 125/core.scm calls the hash function and equality predicate of one
+;; over any other (AGENTS.md rule 1). make-hash-table's weak-keys and weak-values make a weak
+;; table, as SRFI 126's weakness does.
 ;;
 ;; The deprecated hash functions are (srfi 128)'s, which take SRFI 69's optional bound (SRFI 125
 ;; says they "should ignore" it): hash is default-hash, string-hash and string-ci-hash are 128's,
@@ -66,4 +68,4 @@
   (export (rename default-hash hash) string-hash string-ci-hash hash-by-identity
           hash-table-equivalence-function hash-table-hash-function
           hash-table-exists? hash-table-walk hash-table-merge!)
-  (include "125/125.scm"))
+  (include "125/core.scm" "125/125.scm"))
