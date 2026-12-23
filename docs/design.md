@@ -2868,6 +2868,36 @@ Each entry: the decision, why, and what was rejected.
   within 2%) and in the smallest heap they run in (9 MB, 9 MB, 5-6 MB).
   *Rejected:* tries for every size: 148's tests needed 12 MB instead of 9,
   most sets having a few scopes, which a trie spends a node each on.
+- **Where top-level bindings are kept (plan.md M17-15).** A top-level
+  binding (an import, a definition's or a keyword's) is kept at a scope,
+  the newest of its own that can keep any: a unit's top-level scope, or a
+  macro use's or a top-level splicing form's. A unit's namespace is kept at
+  its top-level scope. No table of the context's lists the units, their
+  namespaces or their bindings. A lookup goes through the scopes of its
+  identifier that can keep bindings, and finds every binding it may refer
+  to, since a binding's scopes are all among those of an identifier that
+  refers to it. This is Racket's expander's design, for its two reasons
+  (racket/src/expander/syntax/scope.rkt): *"we pick the most recently
+  allocated scope to make a binding search faster and to improve GC, since
+  non-nested binding contexts will generally not share a most-recent
+  scope"*. What it is for here is D15's "What a context keeps of a finished
+  program". A lexical binding form's scope keeps nothing: an expansion's
+  own bindings stay in a table of that expansion's, as before. A scope set
+  knows whether it, and each subtree of a big one, has a scope that can
+  keep bindings, so a deeply nested identifier's lookup doesn't walk its
+  many lexical scopes.
+  - *The prelude image* (D13) writes what is reachable from the interaction
+    environment, the libraries' exports and their bodies: each scope found,
+    with what it keeps, until no new one turns up.
+  - *Rejected:* a map in the context, weak in the scope (a namespace's
+    closures reach their code, whose top level is the scope, so an entry's
+    value keeps its key); the bindings kept at the unit's top-level scope
+    whatever their other scopes (one that a library's macro introduces has
+    the library's top-level scope and the macro use's, not the program's,
+    so every program's would gather at the library, which lives as long as
+    the context); taking a program's bindings back when its run ends
+    (`eval` in a debugger, a continuation and a returned procedure can all
+    still use them).
 - **Template extensions (SRFI 149, plan.md M15-56).** R7RS's `syntax-rules`
   here has had them since M3-03: a pattern variable followed in a template
   by more ellipses than in its pattern, and an ellipsis after a template
@@ -3187,6 +3217,18 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
   audit, a runtime call on every `set!` of a global in compiled code: a
   compiled loop of two `set!`s took 1.75 times as long (0.124 s against 0.071
   s an iteration, 3 interleaved JVMs each).
+- **A read of a global keeps no value (plan.md M17-15).** While a cell's
+  assumption holds, the cell has its value in a second field that partial
+  evaluation takes for final (`GlobalCell.stableValue`,
+  `@CompilationFinal`), which the first assignment or redefinition clears
+  as it invalidates the assumption. `GlobalRef` reads that field, and caches
+  only the assumption. It used to cache the value, which a read that never
+  runs again, as a top-level form's never does, kept after the global was
+  assigned.
+  - *Rejected:* the value cached weakly (`@Cached(weak = true)`). It folds
+    to the same compiled code, but it is a `WeakReference` for every read in
+    the program's code, which each collection processes, and one more load
+    in the interpreter, for what one field of the cell does.
 - Standard libraries are `.sld` files under `src/prelude/`, built on an
   internal primitive library `(r7rs %primitives)`. User libraries are found on
   a search path (`-I dir`).
@@ -5948,6 +5990,22 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
 - Why: §5.1 and §5.2 define a program's environment by its imports;
   isolation is what makes `(import (only (scheme base) car))` mean something,
   and it is how libraries already work (M3-04).
+- **What a context keeps of a finished program (plan.md M17-15)** is what
+  something still uses. Its namespace and bindings are kept at its top-level
+  scope (D3, "Where top-level bindings are kept"), which only its code and
+  its syntax reach, so its globals' values go with its code: once no
+  procedure, continuation or macro of it is left, and the embedder's
+  `Source` is gone (Truffle's source cache keeps the parsed program for as
+  long as that lives, and drops it at a later `eval`). A program's roots
+  refer to each other, so a procedure that a program returned keeps all its
+  globals, not only those the procedure names; a program that returns one
+  and is done with some data sets the variable (D7). Libraries it
+  imported stay instantiated (D7). So does, up to an inline cache's limit,
+  the code of programs that passed procedures to a library's: the call in
+  the library that ran them has them cached. That is bounded (4 programs a
+  call, 12 for a tail call after the first), where the namespaces and bindings, kept in the
+  context's tables until M17-15, grew with every program, and the time a
+  lookup took with them.
 
 ### D16. Macro-introduced top-level definitions are hygienic
 
