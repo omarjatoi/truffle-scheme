@@ -2318,16 +2318,78 @@ Each entry: the decision, why, and what was rejected.
       Zimmermann's Karatsuba square root on this division, in place of the
       JDK's: 0.83 to 1.02 times the JDK's time at `pi`'s sizes up to 104
       digits, 0.57 to 0.73 at 125 to 208 (6 calls each per run); not taken
-      here, a follow-up.
+      here, a follow-up (M17-10's is in place, and faster: below).
+  - **Integer square roots (M17-10).** `exact-integer-sqrt`, and `sqrt` of
+    an exact number, take the root of an integer of 3 to 2,048 32-bit digits
+    by Zimmermann's Karatsuba square root (*Karatsuba Square Root*, INRIA
+    RR-3805) on 64-bit digits (`ArithmeticSqrt`): the algorithm the JDK's
+    `sqrtAndRemainder` runs too, but the whole recursion works in the
+    operand's own array, with M13-06's division, where the JDK's makes new
+    numbers of 32-bit digits at every level.
+    - **Thresholds**, measured (Apple M3 Max, GraalVM 25.6, medians of 15
+      interleaved batches on random operands, a 1-minute load of 6.6 to 8.1
+      on the JVM and 5.8 to 8.6 natively; ours over the JDK's time, by the
+      operand's 32-bit digits):
+
+      | | 3 | 5 | 8 | 11 | 26 | 52 | 104 | 208 | 512 | 1,024 | 2,048 | 3,000 | 8,192 |
+      |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+      | JIT | 0.69 | 0.58 | 0.58 | 0.45 | 0.50 | 0.43 | 0.39 | 0.34 | 0.41 | 0.61 | 0.93 | 1.34 | 2.15 |
+      | Native | 0.56 | 0.59 | 0.52 | 0.47 | 0.51 | 0.47 | 0.45 | 0.44 | 0.47 | 0.63 | 0.87 | 1.21 | 1.84 |
+
+      Up to two digits the JDK's is one `Math.sqrt` and a check; past 2,048
+      its division and multiplication are subquadratic and ours are not.
+      `NumbersTest` checks root and remainder against `sqrtAndRemainder` on
+      random operands at and around each threshold and each 64-bit digit's
+      edge, on squares and their neighbours, and on roots of long runs of
+      ones, which make the rare steps (a quotient of 2^64, a root one too
+      large) happen. The largest takes 0.3 ms, so it needs no poll of its
+      own (D17, "Interrupts").
   - **Powers (M17-10).** `expt` of an exact real number to an exact integer
     raises the numerator and the denominator apart, each by
     `BigInteger.pow`'s algorithm (`Arithmetic.pow`): the powers of two of the
     base are shifted, and the rest is squared from the exponent's top bit,
     multiplying by the base alone (not, as before, by ever larger squares).
     It is our loop, not one call to `pow`, so that it polls a safepoint
-    between multiplications (D17, "Interrupts", with what it gains).
+    between multiplications (D17, "Interrupts", with what it gains), and that
+    costs nothing: measured as the square roots were (a load of 6.4 to 6.6 on
+    the JVM, 6.4 to 7.9 natively), ours over `pow`'s time is 0.74 to 0.99
+    for results of 160 to 16,000 bits, and 0.98 to 1.01 up to 16 million, on
+    both. Over the loop before, `(expt 3 10000)` takes 0.66 times as long on
+    the JVM and 0.55 natively, `(expt 3 10000000)` 0.55 and 0.52, and a power
+    of two is a shift: `(expt 2 1000000)` takes 1 to 3 µs, not 2 ms.
     `NumbersTest` checks it against `pow` on random bases and exponents of
-    both signs.
+    both signs. Only for a result that fits in a `long` is `pow` faster (6
+    to 24 ns against 27 to 79): there the fixnum's power is
+    `long` multiplications (`fixnumPower`), when the base's bits times the
+    exponent are at most 63.
+  - **Generic arithmetic (M17-10).** `chudnovsky`'s steady state, in JFR's
+    execution samples (1 ms, the JIT) before: 32% in `expt` (of small
+    fixnums: `(expt b 3)`, `(expt -1 b)`), 25% in `*`, 19% in `quotient`, 16%
+    in `exact-integer-sqrt`; by the innermost frame, `Arithmetic.apply`,
+    `real`, `numerator` and `denominator` were a fifth of it. What was ours:
+    `expt`'s general path for a fixnum's fixnum power, now `fixnumPower`;
+    and `+`, `-` and `*` of two exact integers going through the tests for
+    complex numbers, flonums and rationals (two denominators made and
+    compared with one), now the first case `apply` tests. After, `expt` is out
+    of the profile's top, and the rest is 34% in `*`, 26% in `quotient` and
+    16% in the square root (117 samples, so rough): `BigInteger`'s products
+    and our division, on `BigInteger`s made for the fixnums among the
+    operands.
+  - **Measured (M17-10)**, all of it together (interleaved: main `716a19e`,
+    the change, and a second copy of each, A/A; 8 rounds of fresh processes,
+    25 iterations each, at the report's counts, `pi` 10 and `chudnovsky` 100;
+    the median over processes of the first iteration and of the median of the
+    last 10; a 1-minute load of 6.6 to 8.5, none left out; ms, main and its
+    copy → the change and its copy):
+
+    | | `pi` first | `pi` steady | `chudnovsky` first | `chudnovsky` steady |
+    |---|--:|--:|--:|--:|
+    | JIT | 117, 118 → 111, 111 | 19.4, 19.3 → 14.6, 14.8 | 174, 177 → 169, 172 | 15.4, 15.1 → 10.8, 10.7 |
+    | Native | 29.2, 28.9 → 23.6, 22.8 | 23.5, 23.4 → 17.8, 17.9 | 43.5, 42.7 → 32.8, 33.1 | 21.1, 21.1 → 11.3, 11.5 |
+
+    `pi` takes 0.76 times as long in the steady state on both, and
+    `chudnovsky` 0.70 with the JIT and 0.54 natively; natively the first
+    iterations take 0.80 and 0.76. Peak RSS is within 4%.
 - **Literal pairs are immutable (M10-07).** R7RS §3.4 (*"literal
   constants ... are immutable ... it is an error to attempt to store a new
   value into a location that is denoted by an immutable object"*) and
@@ -6154,7 +6216,8 @@ implement what follows; the sample implementation (R6RS, Chez Scheme's
       One `BigInteger` call can't poll, and holds an interrupt, a limit or
       `close(true)` off until it returns. How long one takes (ms; Apple M3
       Max, GraalVM 25.6's JIT, random operands of so many bits, the best of up
-      to 3 calls, a 1-minute load of 9.5 before and 7.8 after):
+      to 3 calls, a 1-minute load of 9.5 before and 7.8 after; natively about
+      1.3 times as long, the gcd 1.8):
 
       | Bits | multiply | square | 2n / n bits | square root | gcd | to decimal |
       |--:|--:|--:|--:|--:|--:|--:|

@@ -98,17 +98,34 @@ final class ArithmeticDivision {
             shiftLeft(u, m + n, s);
         }
         long[] q = new long[m + 1];
+        divide(u, 0, m + 1, v, n, q, 0);
+        // D8: the remainder is u[0 .. n-1], unnormalized.
+        if (s != 0) {
+            for (int i = 0; i < n - 1; i++) {
+                u[i] = (u[i] >>> s) | (u[i + 1] << -s);
+            }
+            u[n - 1] >>>= s;
+        }
+        return new BigInteger[]{bigInteger(q, m + 1, a.signum() * b.signum()), bigInteger(u, n, a.signum())};
+    }
+
+    /**
+     * D2 to D7: the m + n digits at u[i], the top n of them less than v's n digits, whose top bit is
+     * set, divided by v: the quotient's m digits go to q[k], and the remainder's n to u[i], with
+     * zeros above them.
+     */
+    static void divide(long[] u, int i, int m, long[] v, int n, long[] q, int k) {
         long v1 = v[n - 1];
-        long v2 = v[n - 2];
+        long v2 = n > 1 ? v[n - 2] : 0;
         long inverse = reciprocal(v1);
         int work = 0;
-        for (int j = m; j >= 0; j--) {
+        for (int j = i + m - 1; j >= i; j--) {
             work += n;
             if (work >= POLL_DIGITS) {
                 work = 0;
                 TruffleSafepoint.poll(null);
             }
-            long qhat = quotientDigit(u[j + n], u[j + n - 1], u[j + n - 2], v1, v2, inverse);
+            long qhat = quotientDigit(u[j + n], u[j + n - 1], n > 1 ? u[j + n - 2] : 0, v1, v2, inverse);
             // D4: u[j .. j+n] -= q̂ v.
             long borrow = multiplySubtract(u, v, n, j, qhat);
             long t = u[j + n];
@@ -118,16 +135,8 @@ final class ArithmeticDivision {
                 qhat--;
                 u[j + n] += add(u, v, n, j);
             }
-            q[j] = qhat;
+            q[k + j - i] = qhat;
         }
-        // D8: the remainder is u[0 .. n-1], unnormalized.
-        if (s != 0) {
-            for (int i = 0; i < n - 1; i++) {
-                u[i] = (u[i] >>> s) | (u[i + 1] << -s);
-            }
-            u[n - 1] >>>= s;
-        }
-        return new BigInteger[]{bigInteger(q, m + 1, a.signum() * b.signum()), bigInteger(u, n, a.signum())};
     }
 
     /** x[0 .. len-1] shifted left by s (0 < s < 64) in place, the top bits dropped. */

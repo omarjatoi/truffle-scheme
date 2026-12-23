@@ -200,6 +200,9 @@ final class Arithmetic {
      */
     @TruffleBoundary
     static Object apply(String who, Op op, Object a, Object b, int position) {
+        if (op != Op.DIV && isExactInteger(a) && isExactInteger(b)) {
+            return integer(who, op, numerator(a), numerator(b));
+        }
         check(who, 1, a);
         check(who, position, b);
         if (op == Op.DIV && b instanceof Long d && d == 0) {
@@ -340,6 +343,17 @@ final class Arithmetic {
         return e >= Double.MIN_EXPONENT ? e : Math.getExponent(x * 0x1p54) - 54;
     }
 
+    /** {@link #apply} of two exact integers, but /. */
+    private static Object integer(String who, Op op, BigInteger a, BigInteger b) {
+        try {
+            return SBigInteger.normalize(op == Op.MUL ? a.multiply(b) : op == Op.ADD ? a.add(b) : a.subtract(b));
+        } catch (ArithmeticException e) {
+            // BigInteger's only ArithmeticException here: a result past its range, which it
+            // reports before allocating the result (design.md D8, "Running out of memory").
+            throw outOfRange(who);
+        }
+    }
+
     private static Object real(String who, Op op, Object a, Object b) {
         if (a instanceof Double || b instanceof Double) {
             double x = flo(a);
@@ -355,14 +369,10 @@ final class Arithmetic {
         BigInteger ad = denominator(a);
         BigInteger bn = numerator(b);
         BigInteger bd = denominator(b);
+        if (op != Op.DIV && ad.equals(BigInteger.ONE) && bd.equals(BigInteger.ONE)) {
+            return integer(who, op, an, bn);
+        }
         try {
-            if (ad.equals(BigInteger.ONE) && bd.equals(BigInteger.ONE) && op != Op.DIV) {
-                return SBigInteger.normalize(switch (op) {
-                    case ADD -> an.add(bn);
-                    case SUB -> an.subtract(bn);
-                    default -> an.multiply(bn);
-                });
-            }
             return switch (op) {
                 case ADD -> SRational.make(an.multiply(bd).add(bn.multiply(ad)), ad.multiply(bd));
                 case SUB -> SRational.make(an.multiply(bd).subtract(bn.multiply(ad)), ad.multiply(bd));
@@ -376,8 +386,6 @@ final class Arithmetic {
                 }
             };
         } catch (ArithmeticException e) {
-            // BigInteger's only ArithmeticException here: a result past its range, which it
-            // reports before allocating the result (design.md D8, "Running out of memory").
             throw outOfRange(who);
         }
     }
@@ -784,8 +792,8 @@ final class Arithmetic {
         if (isExact(z) && !(z instanceof SComplex)) {
             boolean negative = sign(z) < 0;
             Object a = negative ? sub(0L, z) : z;
-            BigInteger[] n = numerator(a).sqrtAndRemainder();
-            BigInteger[] d = denominator(a).sqrtAndRemainder();
+            BigInteger[] n = ArithmeticSqrt.sqrtAndRemainder(numerator(a));
+            BigInteger[] d = ArithmeticSqrt.sqrtAndRemainder(denominator(a));
             if (n[1].signum() == 0 && d[1].signum() == 0) {
                 Object root = SRational.make(n[0], d[0]);
                 return negative ? SComplex.make(0L, root) : root;
@@ -907,6 +915,20 @@ final class Arithmetic {
         return Math.floor(log2 * power) + 1 > Integer.MAX_VALUE;
     }
 
+    /** x to the e, e >= 0, whose e factors' bits add up to 63 at most: it fits in a fixnum. */
+    private static long fixnumPower(long x, int e) {
+        long result = 1;
+        long square = x;
+        for (int k = e; k != 0; k >>= 1) {
+            if ((k & 1) != 0) {
+                result *= square;
+            }
+            // The last square, unused, may wrap.
+            square *= square;
+        }
+        return result;
+    }
+
     /** An exact complex number to the e, by repeated squaring, polling as {@link #pow} does. */
     private static Object complexPower(Object base, int e) {
         Object result = 1L;
@@ -968,6 +990,9 @@ final class Arithmetic {
     /** {@code (expt z1 z2)}: exact for an exact base and exact integer power. */
     @TruffleBoundary
     static Object expt(Object base, Object power) {
+        if (base instanceof Long b && power instanceof Long p && p >= 0 && p < Long.SIZE && (Long.SIZE - Long.numberOfLeadingZeros(Math.abs(b))) * p < Long.SIZE) {
+            return fixnumPower(b, (int) (long) p);
+        }
         check("expt", 1, base);
         check("expt", 2, power);
         if (isExactInteger(power) && (isExact(base) || base instanceof Double)) {

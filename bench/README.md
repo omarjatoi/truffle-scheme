@@ -470,7 +470,9 @@ is M11's report's, to its two decimals. In seconds, first iteration / steady sta
   Since M13-06, `quotient` divides by algorithm D on 64-bit digits
   (design.md D1, "Integer division"): the steady state takes 0.65 times as
   long with the JIT and 0.72 natively (GraalVM 25.6), and
-  `exact-integer-sqrt`, the JDK's, is now the larger part.
+  `exact-integer-sqrt`, the JDK's, was then the larger part. Since M17-10 it
+  is ours too, in place on 64-bit digits (design.md D1, "Integer square
+  roots"): 0.76 times as long again on both.
 - `chudnovsky`: likewise `java.math` (55% of the samples, half of it
   division), and 36% our arithmetic behind its boundaries
   (`Arithmetic.real` and `apply`, `SBigInteger.normalize`) and the
@@ -479,7 +481,9 @@ is M11's report's, to its two decimals. In seconds, first iteration / steady sta
   interprets until the arithmetic is compiled, where the native image's
   interpreter is compiled ahead of time.
   M13-06's division: 0.92 times as long in the JIT's steady state, 0.88
-  natively.
+  natively. M17-10's square root, powers of small fixnums and shorter path
+  for two exact integers: 0.70 and 0.54 times (design.md D1, "Generic
+  arithmetic").
 - `compiler`, `dynamic` and `matrix`, first iterations: the interpreter's,
   until the many procedures they run are compiled. `compiler` makes 748
   compilations over three iterations (665 first-tier), 17 s of the compiler

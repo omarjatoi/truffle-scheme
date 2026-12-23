@@ -1111,6 +1111,46 @@ public class NumbersTest {
     }
 
     /**
+     * M17-10: {@code exact-integer-sqrt} (the builtins' {@code ArithmeticSqrt}, between two sizes)
+     * against {@link BigInteger#sqrtAndRemainder}, on random operands at and around each threshold
+     * and each of its 64-bit digits' edges, and on operands that make its rare steps happen: squares
+     * and the numbers next to them, (s+1)^2 - 1 (the largest remainder), and roots of long runs of
+     * ones, whose quotient digits reach 2^64.
+     */
+    @Test
+    public void bigSquareRootsMatchTheJdk() {
+        Random random = new Random(1712);
+        List<BigInteger> cases = new ArrayList<>();
+        for (int digits : new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 17, 33, 64, 65, 2047, 2048, 2049}) {
+            for (int bits = 32 * digits - 2; bits <= 32 * digits + 2; bits++) {
+                for (int kind = 0; kind < 4; kind++) {
+                    cases.add(operand(random, bits, kind).abs());
+                }
+            }
+        }
+        for (int i = 0; i < 2000; i++) {
+            int bits = 1 + random.nextInt(i % 20 == 0 ? 5000 : 700);
+            BigInteger s = switch (i % 4) {
+                case 0 -> new BigInteger(bits, random);
+                case 1 -> BigInteger.ONE.shiftLeft(bits).subtract(BigInteger.ONE.shiftLeft(random.nextInt(bits)));
+                case 2 -> BigInteger.ONE.shiftLeft(bits).subtract(new BigInteger(1 + random.nextInt(bits), random));
+                default -> operand(random, bits, random.nextInt(4)).abs();
+            };
+            // s^2 - 1, s^2, s^2 + 1, or the same around s^2 + 2s.
+            BigInteger near = s.multiply(s).add(random.nextBoolean() ? s.shiftLeft(1) : BigInteger.ZERO);
+            cases.add(near.add(BigInteger.valueOf(random.nextInt(3) - 1)).max(BigInteger.ZERO));
+        }
+        StringBuilder program = new StringBuilder("(map (lambda (x) (call-with-values (lambda () (exact-integer-sqrt x)) list)) '(");
+        StringBuilder expected = new StringBuilder("(");
+        for (BigInteger x : cases) {
+            program.append(x).append(' ');
+            BigInteger[] sr = x.sqrtAndRemainder();
+            expected.append(expected.length() == 1 ? "(" : " (").append(sr[0]).append(' ').append(sr[1]).append(')');
+        }
+        assertEquals(expected.append(')').toString(), write(program.append("))").toString()));
+    }
+
+    /**
      * M17-10: {@code expt} of an exact number to an exact integer (the builtins' {@code
      * Arithmetic.pow}, which polls between its multiplications) against {@link BigInteger#pow}, on
      * random bases of both signs, with and without powers of two (shifted, not multiplied), and
